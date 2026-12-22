@@ -20,6 +20,7 @@ use std::time::Duration;
 
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter, Manager};
+use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{Child, ChildStdin, Command};
@@ -346,7 +347,78 @@ impl SidecarManager {
                 }
                 Ok(Value::Null)
             }
-            "host:clearAuthStorage" => Ok(Value::Null),
+            "host:showSaveDialog" => {
+                let opts = params.first().cloned().unwrap_or(Value::Null);
+                let app = self.app.clone();
+                let picked = tokio::task::spawn_blocking(move || {
+                    let mut builder = app.dialog().file();
+                    if let Some(title) = opts.get("title").and_then(|v| v.as_str()) {
+                        builder = builder.set_title(title);
+                    }
+                    if let Some(default_path) = opts.get("defaultPath").and_then(|v| v.as_str()) {
+                        builder = builder.set_file_name(default_path);
+                    }
+                    if let Some(filters) = opts.get("filters").and_then(|v| v.as_array()) {
+                        for f in filters {
+                            let name = f.get("name").and_then(|v| v.as_str()).unwrap_or("Files");
+                            let exts: Vec<&str> = f
+                                .get("extensions")
+                                .and_then(|v| v.as_array())
+                                .map(|a| a.iter().filter_map(|v| v.as_str()).collect())
+                                .unwrap_or_default();
+                            if !exts.is_empty() {
+                                builder = builder.add_filter(name, &exts);
+                            }
+                        }
+                    }
+                    builder.blocking_save_file()
+                })
+                .await
+                .map_err(|e| e.to_string())?;
+                match picked.and_then(|p| p.into_path().ok()) {
+                    Some(path) => Ok(json!({ "canceled": false, "filePath": path.to_string_lossy() })),
+                    None => Ok(json!({ "canceled": true })),
+                }
+            }
+            "host:showOpenDialog" => {
+                let opts = params.first().cloned().unwrap_or(Value::Null);
+                let app = self.app.clone();
+                let picked = tokio::task::spawn_blocking(move || {
+                    let mut builder = app.dialog().file();
+                    if let Some(title) = opts.get("title").and_then(|v| v.as_str()) {
+                        builder = builder.set_title(title);
+                    }
+                    if let Some(filters) = opts.get("filters").and_then(|v| v.as_array()) {
+                        for f in filters {
+                            let name = f.get("name").and_then(|v| v.as_str()).unwrap_or("Files");
+                            let exts: Vec<&str> = f
+                                .get("extensions")
+                                .and_then(|v| v.as_array())
+                                .map(|a| a.iter().filter_map(|v| v.as_str()).collect())
+                                .unwrap_or_default();
+                            if !exts.is_empty() {
+                                builder = builder.add_filter(name, &exts);
+                            }
+                        }
+                    }
+                    builder.blocking_pick_file()
+                })
+                .await
+                .map_err(|e| e.to_string())?;
+                match picked.and_then(|p| p.into_path().ok()) {
+                    Some(path) => Ok(json!({ "canceled": false, "filePaths": [path.to_string_lossy()] })),
+                    None => Ok(json!({ "canceled": true, "filePaths": [] })),
+                }
+            }
+            "host:clearAuthStorage" => {
+                for label in ["auth-spotify", "auth-apple"] {
+                    if let Some(win) = self.app.get_webview_window(label) {
+                        let _ = win.clear_all_browsing_data();
+                        let _ = win.destroy();
+                    }
+                }
+                Ok(Value::Null)
+            }
             _ => Err(format!("Unsupported host RPC: {method}")),
         }
     }
@@ -454,25 +526,56 @@ fn build_sidecar_command(app: &AppHandle) -> Result<Command, String> {
         }
     }
 
-    // Release (or dev fallback): launch the compiled SEA executable next to the app binary.
-    let exe_dir = std::env::current_exe()
-        .ok()
-        .and_then(|p| p.parent().map(|d| d.to_path_buf()))
-        .or_else(|| app.path().resource_dir().ok())
-        .ok_or_else(|| "cannot resolve executable directory".to_string())?;
-    let name = if cfg!(target_os = "windows") {
-        "bytune-sidecar.exe"
+    // Release (or dev fallback): locate the compiled Node 24 SEA executable.
+    let ext = if cfg!(target_os = "windows") { ".exe" } else { "" };
+    let plain_name = format!("bytune-sidecar{ext}");
+    let compile_triple = option_env!("BYTUNE_TARGET_TRIPLE").unwrap_or("");
+    let triple_name = if compile_triple.is_empty() {
+        None
     } else {
-        "bytune-sidecar"
+        Some(format!("bytune-sidecar-{compile_triple}{ext}"))
     };
-    let bin = exe_dir.join(name);
-    if bin.exists() {
-        return Ok(Command::new(bin));
+
+    let mut search_dirs: Vec<PathBuf> = Vec::new();
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            search_dirs.push(dir.to_path_buf());
+        }
+    }
+    if let Ok(res_dir) = app.path().resource_dir() {
+        search_dirs.push(res_dir);
+    }
+    if cfg!(debug_assertions) {
+        search_dirs.push(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("binaries"));
+    }
+
+    for dir in &search_dirs {
+        let plain = dir.join(&plain_name);
+        if plain.exists() {
+            return Ok(Command::new(plain));
+        }
+        if let Some(ref tname) = triple_name {
+            let suffixed = dir.join(tname);
+            if suffixed.exists() {
+                return Ok(Command::new(suffixed));
+            }
+        }
+        // Windows cross-toolchain dev fallback: accept either gnu or msvc SEA binary.
+        #[cfg(target_os = "windows")]
+        for fallback in [
+            "bytune-sidecar-x86_64-pc-windows-msvc.exe",
+            "bytune-sidecar-x86_64-pc-windows-gnu.exe",
+            "bytune-sidecar-aarch64-pc-windows-msvc.exe",
+        ] {
+            let cand = dir.join(fallback);
+            if cand.exists() {
+                return Ok(Command::new(cand));
+            }
+        }
     }
 
     Err(format!(
-        "ByTune sidecar not found (expected dist-sidecar/sidecar.cjs in dev or {})",
-        bin.display()
+        "ByTune sidecar not found (expected dist-sidecar/sidecar.cjs in dev or {plain_name})"
     ))
 }
 

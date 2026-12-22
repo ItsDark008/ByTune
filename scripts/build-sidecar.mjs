@@ -89,7 +89,10 @@ const sidecarPlugin = {
 };
 
 function targetTriple() {
+  const targetFlagIdx = process.argv.indexOf("--target");
+  if (targetFlagIdx !== -1 && process.argv[targetFlagIdx + 1]) return process.argv[targetFlagIdx + 1];
   if (process.env.TAURI_ENV_TARGET_TRIPLE) return process.env.TAURI_ENV_TARGET_TRIPLE;
+  if (process.env.CARGO_BUILD_TARGET) return process.env.CARGO_BUILD_TARGET;
   const archMap = { x64: "x86_64", arm64: "aarch64", ia32: "i686" };
   const arch = archMap[process.arch] ?? process.arch;
   if (process.platform === "win32") return `${arch}-pc-windows-msvc`;

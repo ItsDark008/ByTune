@@ -333,6 +333,17 @@ async function adopt(cookie: string): Promise<void> {
   s.problem = null;
 }
 
+/** Adopts an HttpOnly sp_dc cookie captured by the native Tauri auth window. */
+export async function adoptSpotifyCookie(cookie: string): Promise<SpotifyStatus> {
+  try {
+    await adopt(cookie);
+  } catch (err) {
+    here().problem = err instanceof SpotifySessionError ? err.message : CHANGED;
+    console.warn("[bytune] spotify: connect:", err instanceof Error ? err.message : err);
+  }
+  return spotifyStatus();
+}
+
 const SIGN_IN_HOST = /^(?:[a-z0-9-]+\.)*spotify\.com$|^accounts\.google\.com$|^appleid\.apple\.com$|^(?:www|m)\.facebook\.com$/i;
 function signInUrl(url: string): boolean {
   try {

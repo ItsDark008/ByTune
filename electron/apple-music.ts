@@ -207,6 +207,17 @@ async function adopt(mut: string): Promise<void> {
   problem = null;
 }
 
+/** Adopts an HttpOnly media-user-token cookie captured by the native Tauri auth window. */
+export async function adoptAppleToken(mut: string): Promise<AppleStatus> {
+  try {
+    await adopt(mut);
+  } catch (err) {
+    problem = { owner: currentOwner(), text: err instanceof AppleSessionError ? err.message : CHANGED };
+    console.warn("[bytune] apple music: connect:", err instanceof Error ? err.message : err);
+  }
+  return appleStatus();
+}
+
 const SIGN_IN_HOST = /^(?:[a-z0-9-]+\.)*(?:apple\.com|icloud\.com|mzstatic\.com)$/i;
 function signInUrl(url: string): boolean {
   try {

@@ -668,6 +668,8 @@ async function dispatch(method: string, params: unknown[]): Promise<unknown> {
     // Spotify & Apple Music
     case "spotify:status":
       return spotify.spotifyStatus();
+    case "spotify:adoptCookie":
+      return spotify.adoptSpotifyCookie(String(params[0] ?? ""));
     case "spotify:disconnect":
       await spotify.disconnectSpotify();
       return spotify.spotifyStatus();
@@ -692,6 +694,8 @@ async function dispatch(method: string, params: unknown[]): Promise<unknown> {
     }
     case "apple:status":
       return appleMusic.appleStatus();
+    case "apple:adoptToken":
+      return appleMusic.adoptAppleToken(String(params[0] ?? ""));
     case "apple:disconnect":
       await appleMusic.disconnectAppleMusic();
       return appleMusic.appleStatus();

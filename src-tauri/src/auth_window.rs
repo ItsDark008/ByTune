@@ -1,0 +1,311 @@
+//! Isolated native WebView sign-in windows for Spotify and Apple Music.
+//!
+//! Security guarantees (matching `electron/spotify.ts` & `electron/apple-music.ts`):
+//! - Uses an ephemeral incognito WebView (`incognito(true)`).
+//! - Enforces strict HTTPS host allowlist via `.on_navigation(...)`.
+//! - Reads `HttpOnly` cookies (`sp_dc` / `media-user-token`) via Tauri v2's native
+//!   Rust WebView cookie API (`webview.cookies_for_url(...)` / `webview.cookies()`),
+//!   NEVER `document.cookie`.
+//! - Clears all browsing data and closes the auth window immediately after capture.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use serde_json::Value;
+use tauri::{AppHandle, Manager, State, WebviewUrl, WebviewWindowBuilder, Window, WindowEvent};
+use tokio::sync::{oneshot, Mutex};
+use url::Url;
+
+use crate::AppState;
+
+const SPOTIFY_LOGIN_URL: &str = "https://accounts.spotify.com/login?continue=https%3A%2F%2Fopen.spotify.com%2F";
+const APPLE_LOGIN_URL: &str = "https://music.apple.com/us/browse";
+
+/// Pure domain suffix check: matches exact domain or any subdomain (e.g. `open.spotify.com` matches `spotify.com`).
+pub fn domain_matches(host: &str, root: &str) -> bool {
+    let h = host.trim_start_matches('.').to_ascii_lowercase();
+    let r = root.to_ascii_lowercase();
+    h == r || h.ends_with(&format!(".{r}"))
+}
+
+/// Spotify sign-in host allowlist (matches `SIGN_IN_HOST` in `electron/spotify.ts`).
+pub fn is_spotify_sign_in_url(raw: &str) -> bool {
+    let Ok(u) = Url::parse(raw) else {
+        return false;
+    };
+    if u.scheme() != "https" {
+        return false;
+    }
+    let Some(host) = u.host_str() else {
+        return false;
+    };
+    let h = host.to_ascii_lowercase();
+    domain_matches(&h, "spotify.com")
+        || h == "accounts.google.com"
+        || h == "appleid.apple.com"
+        || h == "www.facebook.com"
+        || h == "m.facebook.com"
+}
+
+/// Apple Music sign-in host allowlist (matches `SIGN_IN_HOST` in `electron/apple-music.ts`).
+pub fn is_apple_sign_in_url(raw: &str) -> bool {
+    let Ok(u) = Url::parse(raw) else {
+        return false;
+    };
+    if u.scheme() != "https" {
+        return false;
+    }
+    let Some(host) = u.host_str() else {
+        return false;
+    };
+    domain_matches(host, "apple.com")
+        || domain_matches(host, "icloud.com")
+        || domain_matches(host, "mzstatic.com")
+}
+
+/// Validates RFC 6265 cookie-value characters and length (20..=8192).
+pub fn is_valid_cookie_value(val: &str) -> bool {
+    if !(20..=8192).contains(&val.len()) {
+        return false;
+    }
+    val.bytes()
+        .all(|b| b == 0x21 || (0x23..=0x2B).contains(&b) || (0x2D..=0x3A).contains(&b) || (0x3C..=0x5B).contains(&b) || (0x5D..=0x7E).contains(&b))
+}
+
+#[derive(Clone, Copy)]
+enum Provider {
+    Spotify,
+    Apple,
+}
+
+impl Provider {
+    fn label(self) -> &'static str {
+        match self {
+            Provider::Spotify => "auth-spotify",
+            Provider::Apple => "auth-apple",
+        }
+    }
+
+    fn title(self) -> &'static str {
+        match self {
+            Provider::Spotify => "Connect Spotify",
+            Provider::Apple => "Connect Apple Music",
+        }
+    }
+
+    fn start_url(self) -> &'static str {
+        match self {
+            Provider::Spotify => SPOTIFY_LOGIN_URL,
+            Provider::Apple => APPLE_LOGIN_URL,
+        }
+    }
+
+    fn size(self) -> (f64, f64) {
+        match self {
+            Provider::Spotify => (480.0, 760.0),
+            Provider::Apple => (1040.0, 780.0),
+        }
+    }
+
+    fn cookie_name(self) -> &'static str {
+        match self {
+            Provider::Spotify => "sp_dc",
+            Provider::Apple => "media-user-token",
+        }
+    }
+
+    fn cookie_domain(self) -> &'static str {
+        match self {
+            Provider::Spotify => "spotify.com",
+            Provider::Apple => "apple.com",
+        }
+    }
+
+    fn cookie_probe_urls(self) -> &'static [&'static str] {
+        match self {
+            Provider::Spotify => &["https://open.spotify.com/", "https://accounts.spotify.com/"],
+            Provider::Apple => &["https://music.apple.com/", "https://amp-api.music.apple.com/"],
+        }
+    }
+
+    fn allow_url(self, url: &str) -> bool {
+        match self {
+            Provider::Spotify => is_spotify_sign_in_url(url),
+            Provider::Apple => is_apple_sign_in_url(url),
+        }
+    }
+
+    fn adopt_rpc(self) -> &'static str {
+        match self {
+            Provider::Spotify => "spotify:adoptCookie",
+            Provider::Apple => "apple:adoptToken",
+        }
+    }
+
+    fn status_rpc(self) -> &'static str {
+        match self {
+            Provider::Spotify => "spotify:status",
+            Provider::Apple => "apple:status",
+        }
+    }
+}
+
+async fn run_auth_flow(app: &AppHandle, state: &AppState, provider: Provider) -> Result<Value, String> {
+    let label = provider.label();
+    if let Some(existing) = app.get_webview_window(label) {
+        let _ = existing.set_focus();
+        return state.sidecar.call(provider.status_rpc(), vec![]).await;
+    }
+
+    let start_url = Url::parse(provider.start_url()).map_err(|e| e.to_string())?;
+    let (w, h) = provider.size();
+    let builder = WebviewWindowBuilder::new(app, label, WebviewUrl::External(start_url))
+        .title(provider.title())
+        .inner_size(w, h)
+        .incognito(true)
+        .resizable(true)
+        .on_navigation(move |url| provider.allow_url(url.as_str()));
+
+    let win = builder.build().map_err(|e| format!("failed to open auth window: {e}"))?;
+
+    let (close_tx, mut close_rx) = oneshot::channel::<()>();
+    let close_tx = Arc::new(Mutex::new(Some(close_tx)));
+    let close_tx_evt = Arc::clone(&close_tx);
+    win.on_window_event(move |event| {
+        if matches!(event, WindowEvent::Destroyed | WindowEvent::CloseRequested { .. }) {
+            if let Ok(mut guard) = close_tx_evt.try_lock() {
+                if let Some(tx) = guard.take() {
+                    let _ = tx.send(());
+                }
+            }
+        }
+    });
+
+    // Poll native Rust WebView cookies (HttpOnly-safe) until the target cookie appears or the window closes.
+    let captured: Option<String> = loop {
+        if close_rx.try_recv().is_ok() {
+            break None;
+        }
+        let Some(live_win) = app.get_webview_window(label) else {
+            break None;
+        };
+
+        let mut found: Option<String> = None;
+        for probe in provider.cookie_probe_urls() {
+            if let Ok(probe_url) = Url::parse(probe) {
+                if let Ok(cookies) = live_win.cookies_for_url(probe_url) {
+                    for c in cookies {
+                        let domain = c.domain().unwrap_or(provider.cookie_domain());
+                        if c.name() == provider.cookie_name()
+                            && domain_matches(domain, provider.cookie_domain())
+                            && is_valid_cookie_value(c.value())
+                        {
+                            found = Some(c.value().to_string());
+                            break;
+                        }
+                    }
+                }
+            }
+            if found.is_some() {
+                break;
+            }
+        }
+        // Fallback: enumerate all cookies in the isolated incognito store if `cookies_for_url` missed subdomain scope.
+        if found.is_none() {
+            if let Ok(all_cookies) = live_win.cookies() {
+                for c in all_cookies {
+                    let domain = c.domain().unwrap_or("");
+                    if c.name() == provider.cookie_name()
+                        && domain_matches(domain, provider.cookie_domain())
+                        && is_valid_cookie_value(c.value())
+                    {
+                        found = Some(c.value().to_string());
+                        break;
+                    }
+                }
+            }
+        }
+
+        if let Some(val) = found {
+            break Some(val);
+        }
+
+        tokio::select! {
+            _ = &mut close_rx => break None,
+            _ = tokio::time::sleep(Duration::from_millis(350)) => {}
+        }
+    };
+
+    // Always wipe browsing data and close the isolated auth window.
+    if let Some(live_win) = app.get_webview_window(label) {
+        let _ = live_win.clear_all_browsing_data();
+        let _ = live_win.destroy();
+    }
+
+    if let Some(secret_val) = captured {
+        state
+            .sidecar
+            .call(provider.adopt_rpc(), vec![Value::String(secret_val)])
+            .await
+    } else {
+        state.sidecar.call(provider.status_rpc(), vec![]).await
+    }
+}
+
+#[tauri::command]
+pub async fn spotify_connect(
+    app: AppHandle,
+    window: Window,
+    state: State<'_, AppState>,
+) -> Result<Value, String> {
+    crate::require_main_window(&window)?;
+    run_auth_flow(&app, &state, Provider::Spotify).await
+}
+
+#[tauri::command]
+pub async fn apple_connect(
+    app: AppHandle,
+    window: Window,
+    state: State<'_, AppState>,
+) -> Result<Value, String> {
+    crate::require_main_window(&window)?;
+    run_auth_flow(&app, &state, Provider::Apple).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{domain_matches, is_apple_sign_in_url, is_spotify_sign_in_url, is_valid_cookie_value};
+
+    #[test]
+    fn enforces_spotify_sign_in_allowlist() {
+        assert!(is_spotify_sign_in_url("https://accounts.spotify.com/login"));
+        assert!(is_spotify_sign_in_url("https://open.spotify.com/"));
+        assert!(is_spotify_sign_in_url("https://accounts.google.com/o/oauth2/v2/auth"));
+        assert!(is_spotify_sign_in_url("https://appleid.apple.com/auth/authorize"));
+        assert!(is_spotify_sign_in_url("https://www.facebook.com/login.php"));
+        // Reject HTTP, spoofed subdomains, and unrelated domains
+        assert!(!is_spotify_sign_in_url("http://accounts.spotify.com/login"));
+        assert!(!is_spotify_sign_in_url("https://spotify.com.evil.example/login"));
+        assert!(!is_spotify_sign_in_url("https://evil.com/"));
+    }
+
+    #[test]
+    fn enforces_apple_sign_in_allowlist() {
+        assert!(is_apple_sign_in_url("https://music.apple.com/us/browse"));
+        assert!(is_apple_sign_in_url("https://idmsa.apple.com/appleauth/auth/signin"));
+        assert!(is_apple_sign_in_url("https://www.icloud.com/"));
+        assert!(!is_apple_sign_in_url("http://music.apple.com/us/browse"));
+        assert!(!is_apple_sign_in_url("https://apple.com.attacker.test/"));
+    }
+
+    #[test]
+    fn validates_cookie_values_and_domains() {
+        assert!(domain_matches(".spotify.com", "spotify.com"));
+        assert!(domain_matches("open.spotify.com", "spotify.com"));
+        assert!(!domain_matches("notspotify.com", "spotify.com"));
+        assert!(is_valid_cookie_value("AQA1234567890_abcdef-1234567890"));
+        assert!(!is_valid_cookie_value("too_short"));
+        assert!(!is_valid_cookie_value("contains space 12345678901234567890"));
+        assert!(!is_valid_cookie_value("contains;semicolon12345678901234567890"));
+    }
+}

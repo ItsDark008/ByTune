@@ -372,7 +372,58 @@ function installDragRegionAdapter(): void {
       if (!isInDragRegion(e.target)) return;
       fireAndForget(getCurrentWindow().toggleMaximize());
     });
+
+    // Chrome-style F11 OS fullscreen toggle (works even when a text field is focused).
+    window.addEventListener(
+      "keydown",
+      (e) => {
+        if (e.key === "F11" && !e.altKey && !e.ctrlKey && !e.metaKey) {
+          e.preventDefault();
+          const win = getCurrentWindow();
+          fireAndForget(win.isFullscreen().then((fs) => win.setFullscreen(!fs)));
+        }
+      },
+      true
+    );
   }
+}
+
+/**
+ * On Windows WebView2, custom URI schemes registered via Tauri's
+ * `register_uri_scheme_protocol("localart", ...)` are routed under
+ * `http://localart.localhost/<path>` rather than raw `localart://<path>`.
+ *
+ * This transparent DOM hook rewrites `localart://` only at the `<img>`
+ * element boundary on Windows so React state, Zustand stores, `artworkUrlOk()`,
+ * and `localArtBytes("localart://...")` remain 100% untouched.
+ */
+function installLocalArtWindowsHook(platform: string): void {
+  if (platform !== "win32" || typeof HTMLImageElement === "undefined") return;
+
+  const rewrite = (value: string): string =>
+    /^localart:\/\//i.test(value) ? `http://localart.localhost/${value.slice("localart://".length).replace(/^\/+/, "")}` : value;
+
+  const desc = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "src");
+  if (desc?.set && desc.get) {
+    Object.defineProperty(HTMLImageElement.prototype, "src", {
+      configurable: true,
+      enumerable: desc.enumerable,
+      get() {
+        return desc.get!.call(this);
+      },
+      set(val: string) {
+        desc.set!.call(this, typeof val === "string" ? rewrite(val) : val);
+      },
+    });
+  }
+
+  const origSetAttribute = HTMLImageElement.prototype.setAttribute;
+  HTMLImageElement.prototype.setAttribute = function (name: string, value: string): void {
+    if (name.toLowerCase() === "src" && typeof value === "string") {
+      return origSetAttribute.call(this, name, rewrite(value));
+    }
+    return origSetAttribute.call(this, name, value);
+  };
 }
 
 /**
@@ -385,6 +436,7 @@ export function installTauriBridge(): void {
   if (window.bytune) return;
   const api = createTauriApi(window.__BYTUNE_RUNTIME__);
   window.bytune = api;
+  installLocalArtWindowsHook(api.platform);
   installDragRegionAdapter();
 
   // Refresh version metadata asynchronously if initialization_script wasn't present.

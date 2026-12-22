@@ -1,15 +1,32 @@
+pub mod auth_window;
+pub mod deeplink;
+pub mod files;
+pub mod media;
+pub mod menu;
+pub mod pip;
 pub mod sidecar;
 pub mod stream_proxy;
+pub mod updater;
+pub mod window;
 
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
 use serde::Serialize;
 use serde_json::Value;
-use tauri::{Manager, State, WebviewUrl, WebviewWindowBuilder, Window};
+use tauri::{Manager, State, Window};
+use tauri_plugin_deep_link::DeepLinkExt;
 use tokio::sync::OnceCell;
 
+use crate::deeplink::DeepLinkState;
+use crate::files::FilesState;
+use crate::media::MediaControlsManager;
+use crate::menu::MenuStateStore;
+use crate::pip::PipManager;
 use crate::sidecar::{SidecarManager, SidecarStreamBackend};
 use crate::stream_proxy::StreamProxy;
+use crate::updater::UpdaterManager;
+use crate::window::WindowManager;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct RuntimeVersions {
@@ -29,6 +46,13 @@ pub struct RuntimeInfo {
 pub struct AppState {
     pub sidecar: Arc<SidecarManager>,
     pub proxy: OnceCell<StreamProxy>,
+    pub window: WindowManager,
+    pub pip: PipManager,
+    pub menu: MenuStateStore,
+    pub media: Arc<MediaControlsManager>,
+    pub files: FilesState,
+    pub deeplink: DeepLinkState,
+    pub updater: Arc<UpdaterManager>,
 }
 
 impl AppState {
@@ -55,7 +79,7 @@ pub fn node_platform_name(os: &str) -> &'static str {
     }
 }
 
-fn build_runtime_info(app: &tauri::AppHandle) -> RuntimeInfo {
+pub fn build_runtime_info(app: &tauri::AppHandle) -> RuntimeInfo {
     RuntimeInfo {
         platform: node_platform_name(std::env::consts::OS).to_string(),
         versions: RuntimeVersions {
@@ -68,13 +92,18 @@ fn build_runtime_info(app: &tauri::AppHandle) -> RuntimeInfo {
     }
 }
 
+pub fn runtime_init_script(info: &RuntimeInfo) -> String {
+    let serialized = serde_json::to_string(info).unwrap_or_else(|_| "{}".to_string());
+    format!("window.__BYTUNE_RUNTIME__ = {serialized};")
+}
+
 #[tauri::command]
 fn get_runtime_info(app: tauri::AppHandle) -> RuntimeInfo {
     build_runtime_info(&app)
 }
 
 /// Main-window-only guard matching `electron/main.ts` (`isTrustedSender(event, mainWindow)`).
-fn require_main_window(window: &Window) -> Result<(), String> {
+pub fn require_main_window(window: &Window) -> Result<(), String> {
     if window.label() != "main" {
         return Err("Untrusted IPC sender".to_string());
     }
@@ -96,6 +125,8 @@ async fn sidecar_call(
         || method == "init"
         || method == "app:shutdown"
         || method == "app:approveDir"
+        || method == "spotify:adoptCookie"
+        || method == "apple:adoptToken"
     {
         return Err("Method not allowed".to_string());
     }
@@ -153,45 +184,6 @@ async fn library_track_url(
     Ok(Some(proxy.proxy_url_for_local(&id)))
 }
 
-fn runtime_init_script(info: &RuntimeInfo) -> String {
-    let serialized = serde_json::to_string(info).unwrap_or_else(|_| "{}".to_string());
-    format!("window.__BYTUNE_RUNTIME__ = {serialized};")
-}
-
-fn create_main_window(app: &tauri::App) -> tauri::Result<()> {
-    let info = build_runtime_info(app.handle());
-    let mut builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
-        .title("ByTune")
-        .inner_size(1280.0, 820.0)
-        .min_inner_size(1000.0, 640.0)
-        .visible(false)
-        .background_color(tauri::window::Color(10, 10, 10, 255))
-        .initialization_script(&runtime_init_script(&info));
-
-    #[cfg(target_os = "macos")]
-    {
-        builder = builder
-            .title_bar_style(tauri::TitleBarStyle::Overlay)
-            .hidden_title(true);
-    }
-
-    #[cfg(not(target_os = "macos"))]
-    {
-        builder = builder.decorations(false);
-    }
-
-    #[cfg(target_os = "windows")]
-    {
-        // Keep Chromium's built-in SMTC disabled so ByTuneMedia.exe owns the
-        // Windows media flyout with full-resolution cover art.
-        builder = builder.additional_browser_args("--disable-features=HardwareMediaKeyHandling");
-    }
-
-    let window = builder.build()?;
-    let _ = window.show();
-    Ok(())
-}
-
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let app = tauri::Builder::default()
@@ -202,31 +194,113 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.unminimize();
-                let _ = window.show();
-                let _ = window.set_focus();
+        .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+            window::show_main_window(app);
+            for arg in &argv {
+                if arg.to_ascii_lowercase().starts_with("bytune://") {
+                    deeplink::handle_deep_link_url(app, arg);
+                }
             }
+            let audio = files::audio_files_in(if argv.len() > 1 { &argv[1..] } else { &[] });
+            files::queue_open_files(app, audio);
         }))
+        .register_uri_scheme_protocol("localart", |ctx, request| {
+            files::handle_localart_request(ctx.app_handle(), request)
+        })
+        .on_menu_event(|app, event| {
+            menu::handle_menu_event(app, event.id().as_ref());
+        })
         .invoke_handler(tauri::generate_handler![
             get_runtime_info,
             sidecar_call,
             music_stream,
             library_track_url,
+            // Window & input
+            window::window_activity_get,
+            window::window_intro_done,
+            window::window_set_overlay_chrome,
+            window::input_natural_scrolling,
+            // PiP miniplayer
+            pip::pip_toggle,
+            pip::pip_is_open,
+            pip::pip_close,
+            pip::pip_minimize,
+            pip::pip_set_compact,
+            pip::pip_show_main,
+            pip::pip_send_state,
+            pip::pip_send_command,
+            // Menu & media controls
+            menu::menu_push_state,
+            media::media_set_metadata,
+            media::media_set_position,
+            // Files, dialogs & Replay export
+            files::files_take,
+            files::app_pick_folder,
+            files::app_reveal_path,
+            files::app_open_path,
+            files::playlist_export,
+            files::playlist_import,
+            files::replay_save_image,
+            files::replay_copy_image,
+            // Deep link & Rooms
+            deeplink::room_take_invite,
+            // Native auth windows (HttpOnly cookies)
+            auth_window::spotify_connect,
+            auth_window::apple_connect,
+            // Updater
+            updater::updates_state,
+            updater::updates_check,
+            updater::updates_install,
+            updater::updates_restart,
         ])
         .setup(|app| {
-            let sidecar = SidecarManager::new(app.handle().clone());
+            let handle = app.handle().clone();
+            let sidecar = SidecarManager::new(handle.clone());
+            let media_mgr = MediaControlsManager::new(handle.clone());
+            let updater_mgr = UpdaterManager::new(app.package_info().version.to_string());
+
             let state = AppState {
                 sidecar: Arc::clone(&sidecar),
                 proxy: OnceCell::new(),
+                window: WindowManager::default(),
+                pip: PipManager::default(),
+                menu: MenuStateStore::default(),
+                media: Arc::clone(&media_mgr),
+                files: FilesState::default(),
+                deeplink: DeepLinkState::default(),
+                updater: Arc::clone(&updater_mgr),
             };
             app.manage(state);
 
+            // Platform menus, tray, media helper, updater background checks.
+            menu::apply_macos_menu(&handle, &menu::MenuPlaybackState::default());
+            window::create_windows_tray(&handle);
+            media_mgr.start();
+            updater_mgr.start_background_checks(handle.clone());
+
+            // Listen for warm-launch deep links (macOS / Linux / Windows).
+            let dl_handle = handle.clone();
+            app.deep_link().on_open_url(move |event| {
+                window::show_main_window(&dl_handle);
+                for url in event.urls() {
+                    deeplink::handle_deep_link_url(&dl_handle, url.as_str());
+                }
+            });
+
+            // Handle cold-launch CLI arguments (bytune:// links and "Open with" audio files).
+            let boot_args: Vec<String> = std::env::args().skip(1).collect();
+            for arg in &boot_args {
+                if arg.to_ascii_lowercase().starts_with("bytune://") {
+                    deeplink::handle_deep_link_url(&handle, arg);
+                }
+            }
+            let boot_audio = files::audio_files_in(&boot_args);
+            files::queue_open_files(&handle, boot_audio);
+
             // Eagerly start the sidecar and local stream proxy in the background.
-            let handle = app.handle().clone();
+            let bg_handle = handle.clone();
             tauri::async_runtime::spawn(async move {
-                let st = handle.state::<AppState>();
+                let st = bg_handle.state::<AppState>();
                 if let Err(err) = st.sidecar.ensure_started().await {
                     eprintln!("[bytune] sidecar startup deferred/failed: {err}");
                 }
@@ -235,20 +309,47 @@ pub fn run() {
                 }
             });
 
-            create_main_window(app)?;
+            window::create_main_window(&handle)?;
             Ok(())
         })
         .build(tauri::generate_context!())
         .expect("error while building ByTune");
 
-    app.run(|app_handle, event| {
-        if let tauri::RunEvent::Exit = event {
+    app.run(|app_handle, event| match event {
+        #[cfg(target_os = "macos")]
+        tauri::RunEvent::Reopen { .. } => {
+            window::show_main_window(app_handle);
+        }
+        #[cfg(target_os = "macos")]
+        tauri::RunEvent::Opened { urls } => {
+            let mut audio_paths = Vec::new();
+            for url in urls {
+                if url.scheme() == "bytune" {
+                    deeplink::handle_deep_link_url(app_handle, url.as_str());
+                } else if url.scheme() == "file" {
+                    if let Ok(path) = url.to_file_path() {
+                        audio_paths.push(path.to_string_lossy().into_owned());
+                    }
+                }
+            }
+            let filtered = files::audio_files_in(&audio_paths);
+            files::queue_open_files(app_handle, filtered);
+        }
+        tauri::RunEvent::ExitRequested { .. } => {
             let st = app_handle.state::<AppState>();
+            st.window.quitting.store(true, Ordering::SeqCst);
+        }
+        tauri::RunEvent::Exit => {
+            let st = app_handle.state::<AppState>();
+            st.window.quitting.store(true, Ordering::SeqCst);
             let sidecar = Arc::clone(&st.sidecar);
+            let media = Arc::clone(&st.media);
             tauri::async_runtime::block_on(async move {
+                media.stop().await;
                 sidecar.shutdown().await;
             });
         }
+        _ => {}
     });
 }
 
