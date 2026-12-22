@@ -16,6 +16,7 @@ import {
   MoreHorizontal,
   Music2,
   QrCode,
+  Radio,
   RefreshCw,
   Settings2,
   Shield,
@@ -56,8 +57,11 @@ import {
 import { useSession } from "../lib/session";
 import { trackMenuItems } from "../lib/trackActions";
 import { useSortable } from "../lib/useSortable";
+import { describeRoomDiscordStatus } from "../lib/discordActivity";
+import { useDiscord } from "../stores/discord";
 import { usePlayer } from "../stores/player";
 import { useRoom } from "../stores/room";
+import { useSettings } from "../stores/settings";
 import { useUI } from "../stores/ui";
 import type { RoomMember, RoomState, RoomView as RoomViewData } from "../types";
 
@@ -422,6 +426,9 @@ function ActiveRoomView({ view }: { view: RoomViewData }) {
   const busy = useRoom((st) => st.busy);
   const recentTracks = useRoom((st) => st.recentTracks);
   const chatCount = useRoom((st) => st.chat.length);
+  const discordStatus = useDiscord((st) => st.status);
+  const discordShowRoomInfo = useSettings((st) => st.discordRpcShowRoomInfo);
+  const discordAllowJoin = useSettings((st) => st.discordRpcAllowJoin);
   const playing = usePlayer((st) => st.playing);
   const playerQueue = usePlayer((st) => st.queue);
   const playerIndex = usePlayer((st) => st.index);
@@ -537,6 +544,19 @@ function ActiveRoomView({ view }: { view: RoomViewData }) {
             <span className="text-[11px] text-ink-hi/50 tabular-nums shrink-0">
               {s.members.length}/{s.maxMembers ?? 10}
             </span>
+            {discordStatus.status === "connected" && (
+              <Tooltip
+                label={describeRoomDiscordStatus(discordStatus, s, {
+                  discordRpcShowRoomInfo: discordShowRoomInfo,
+                  discordRpcAllowJoin: discordAllowJoin,
+                })}
+              >
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-400/15 border border-indigo-400/30 text-[10.5px] font-semibold text-indigo-200 shrink-0">
+                  <Radio className="w-2.5 h-2.5" />
+                  Discord
+                </span>
+              </Tooltip>
+            )}
           </div>
 
           {s.track ? (

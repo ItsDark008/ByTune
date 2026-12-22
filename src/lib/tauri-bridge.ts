@@ -17,6 +17,9 @@ import type {
   ApplePlaylistInfo,
   AppleStatus,
   ArtistArtwork,
+  DiscordActivityPayload,
+  DiscordJoinRequest,
+  DiscordRpcStatus,
   DownloadProgress,
   ImportedPlaylist,
   ImportSong,
@@ -289,6 +292,21 @@ export function createTauriApi(runtime?: InjectedRuntime): ByTuneApi {
     onRoomState: (cb: (view: RoomView) => void) => subscribe("room:state", cb),
     onRoomEphemeral: (cb: (event: RoomEphemeralEvent) => void) => subscribe("room:ephemeral", cb),
     onRoomInvite: (cb: () => void) => subscribe("room:invite", () => cb()),
+
+    // Discord Rich Presence (native Rust IPC)
+    discordRpcUpdateConfig: (enabled: boolean): Promise<DiscordRpcStatus> =>
+      invoke("discord_rpc_update_config", { enabled }),
+    discordRpcSetActivity: (activity: DiscordActivityPayload | null): Promise<void> =>
+      invoke("discord_rpc_set_activity", { activity }),
+    discordRpcClearActivity: (): Promise<void> => invoke("discord_rpc_clear_activity"),
+    discordRpcGetStatus: (): Promise<DiscordRpcStatus> => invoke("discord_rpc_get_status"),
+    discordRpcReconnect: (): Promise<void> => invoke("discord_rpc_reconnect"),
+    discordRpcReplyJoinRequest: (userId: string, accept: boolean): Promise<void> =>
+      invoke("discord_rpc_reply_join_request", { userId, accept }),
+    onDiscordRpcStatus: (cb: (status: DiscordRpcStatus) => void) => subscribe("discord-rpc://status", cb),
+    onDiscordRpcJoin: (cb: (payload: { code: string }) => void) => subscribe("discord-rpc://join", cb),
+    onDiscordRpcJoinRequest: (cb: (req: Omit<DiscordJoinRequest, "receivedAt">) => void) =>
+      subscribe("discord-rpc://join-request", cb),
 
     // Replay image export/copy
     saveReplayImage: (png: Uint8Array, name: string): Promise<{ path?: string; cancelled?: boolean }> =>

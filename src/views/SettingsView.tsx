@@ -50,9 +50,12 @@ import {
   ListMusic,
   LogOut,
   Maximize2,
+  MessageSquare,
   MicVocal,
+  Music2,
   Palette,
   PanelBottom,
+  Radio,
   RefreshCw,
   Repeat2,
   Search,
@@ -77,6 +80,9 @@ import { pickSquareImage } from "../lib/imagePick";
 import { useLibrary } from "../stores/library";
 import { avatarSeed, dayText, shownName, useSession } from "../lib/session";
 import { setRoomAvatarPrivacy } from "../lib/rooms";
+import { reconnectDiscordRpc } from "../lib/discordRpc";
+import { useDiscord } from "../stores/discord";
+import { Tooltip } from "../components/Tooltip";
 import { openMoveCard } from "../components/MoveToDrive";
 import { displayNameProblem, normalizeDisplayName } from "../lib/account-validators";
 import { askToDisconnectSpotify, connectSpotify, ipcMessage, useSpotify } from "../lib/spotify";
@@ -110,6 +116,7 @@ const AVATAR_SHADOW = [{ x: 0, y: 10, blur: 26, alpha: 0.4 }];
 
 const CATEGORIES = [
   { id: "account", label: "Account", icon: UserRound, lede: "Your name, your backup and the services you've connected" },
+  { id: "discord", label: "Discord", icon: MessageSquare, lede: "Show what you're playing and invite friends to Rooms" },
   { id: "playback", label: "Playback", icon: CirclePlay, lede: "How songs start, end and follow each other" },
   { id: "sound", label: "Sound", icon: AudioLines, lede: "Quality, loudness, where it plays and how it's shaped" },
   { id: "lyrics", label: "Lyrics", icon: MicVocal, lede: "How lyrics follow the song" },
@@ -1688,8 +1695,199 @@ function AboutPane() {
   );
 }
 
+function DiscordPane() {
+  const status = useDiscord((s) => s.status);
+  const preview = useDiscord((s) => s.previewActivity);
+  const enabled = useSettings((s) => s.discordRpcEnabled);
+  const setEnabled = useSettings((s) => s.setDiscordRpcEnabled);
+  const showPaused = useSettings((s) => s.discordRpcShowPaused);
+  const setShowPaused = useSettings((s) => s.setDiscordRpcShowPaused);
+  const showIdle = useSettings((s) => s.discordRpcShowIdle);
+  const setShowIdle = useSettings((s) => s.setDiscordRpcShowIdle);
+  const showContext = useSettings((s) => s.discordRpcShowContext);
+  const setShowContext = useSettings((s) => s.setDiscordRpcShowContext);
+  const showTimestamps = useSettings((s) => s.discordRpcShowTimestamps);
+  const setShowTimestamps = useSettings((s) => s.setDiscordRpcShowTimestamps);
+  const showButtons = useSettings((s) => s.discordRpcShowButtons);
+  const setShowButtons = useSettings((s) => s.setDiscordRpcShowButtons);
+  const showRoomInfo = useSettings((s) => s.discordRpcShowRoomInfo);
+  const setShowRoomInfo = useSettings((s) => s.setDiscordRpcShowRoomInfo);
+  const allowJoin = useSettings((s) => s.discordRpcAllowJoin);
+  const setAllowJoin = useSettings((s) => s.setDiscordRpcAllowJoin);
+
+  const statusMeta: Record<typeof status.status, { dot: string; label: string; note: string }> = {
+    connected: {
+      dot: "bg-emerald-400",
+      label: status.username ? `Connected as ${status.username}` : "Connected to Discord",
+      note: "Your presence updates automatically while Discord is running.",
+    },
+    connecting: {
+      dot: "bg-amber-400",
+      label: "Connecting to Discord…",
+      note: "Looking for a local Discord desktop client.",
+    },
+    disconnected: {
+      dot: "bg-ink-hi/35",
+      label: "Discord not detected",
+      note: "Open Discord on this computer and ByTune will connect automatically.",
+    },
+    disabled: {
+      dot: "bg-ink-hi/25",
+      label: "Rich Presence is off",
+      note: "Turn on Discord Rich Presence below to share your listening activity.",
+    },
+    not_configured: {
+      dot: "bg-ink-hi/25",
+      label: "Not configured in this build",
+      note: "Official ByTune releases include the Discord Application ID automatically.",
+    },
+  };
+  const meta = statusMeta[status.status] ?? statusMeta.disconnected;
+
+  return (
+    <>
+      <Group title="Status">
+        <div data-setting-row className="st-row">
+          <span className="st-row-icon" aria-hidden>
+            <Radio className="w-[18px] h-[18px]" />
+          </span>
+          <div className="st-row-text">
+            <div className="st-row-title flex items-center gap-2">
+              <span className={`w-2 h-2 rounded-full shrink-0 ${meta.dot}`} />
+              <span className="truncate">{meta.label}</span>
+            </div>
+            <div className="st-row-note">{meta.note}</div>
+          </div>
+          {enabled && status.hasClientId && (
+            <div className="st-row-control">
+              <Tooltip label="Retry connecting to the local Discord client now">
+                <button
+                  type="button"
+                  onClick={() => void reconnectDiscordRpc()}
+                  className="inline-flex items-center gap-1.5 h-8 px-3 rounded-xl bg-ink-hi/[0.08] hover:bg-ink-hi/[0.14] text-[12px] font-semibold text-ink-hi transition-colors"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>Reconnect</span>
+                </button>
+              </Tooltip>
+            </div>
+          )}
+        </div>
+
+        {/* Live Discord-style mini preview card driven by the exact payload sent to Rust */}
+        <div data-setting-row className="px-4 py-3 border-t border-ink-hi/[0.06]">
+          <div className="micro-label text-ink-hi/45 mb-2">Live preview</div>
+          {preview ? (
+            <div className="rounded-xl bg-black/35 border border-ink-hi/[0.09] p-3 flex items-center gap-3">
+              <div className="w-12 h-12 rounded-lg overflow-hidden bg-ink-hi/[0.08] shrink-0 grid place-items-center">
+                {preview.assets?.largeImage ? (
+                  <img
+                    src={preview.assets.largeImage}
+                    alt=""
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <Music2 className="w-5 h-5 text-ink-hi/40" />
+                )}
+              </div>
+              <div className="min-w-0 flex-1 space-y-0.5">
+                <div className="text-[10.5px] font-bold uppercase tracking-wider text-indigo-300/90">
+                  {preview.type === 2 ? "Listening to ByTune" : "ByTune"}
+                </div>
+                {preview.details && (
+                  <div className="text-[13px] font-semibold text-ink-hi truncate">{preview.details}</div>
+                )}
+                {preview.state && (
+                  <div className="text-[12px] text-ink-hi/65 truncate">
+                    {preview.state}
+                    {preview.party ? ` (${preview.party.current} of ${preview.party.max})` : ""}
+                  </div>
+                )}
+                <div className="flex flex-wrap items-center gap-1.5 pt-0.5 text-[10.5px] text-ink-hi/50">
+                  {preview.assets?.smallText && <span>{preview.assets.smallText}</span>}
+                  {preview.timestamps?.start && preview.timestamps?.end && (
+                    <span className="px-1.5 py-0.5 rounded bg-ink-hi/[0.07] text-ink-hi/70">Timer live</span>
+                  )}
+                  {preview.secrets?.join && (
+                    <span className="px-1.5 py-0.5 rounded bg-emerald-400/15 text-emerald-300">Join enabled</span>
+                  )}
+                  {!preview.secrets?.join && preview.buttons && preview.buttons.length > 0 && (
+                    <span className="px-1.5 py-0.5 rounded bg-indigo-400/15 text-indigo-200">
+                      {preview.buttons.length} {preview.buttons.length === 1 ? "button" : "buttons"}
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="rounded-xl bg-ink-hi/[0.03] border border-dashed border-ink-hi/[0.08] px-3 py-3 text-[12px] text-ink-hi/45">
+              Nothing shared right now — play a song or join a Room to preview your Discord status.
+            </div>
+          )}
+        </div>
+      </Group>
+
+      <Group title="Presence">
+        <Row
+          icon={Radio}
+          title="Enable Discord Rich Presence"
+          note="Share what you're listening to on your Discord profile"
+          toggle={{ checked: enabled, onChange: setEnabled }}
+        />
+        <Row
+          icon={CirclePlay}
+          title="Show when paused"
+          note="Keep the current song visible while playback is paused"
+          toggle={{ checked: showPaused, onChange: setShowPaused, disabled: !enabled }}
+        />
+        <Row
+          icon={Activity}
+          title="Show when browsing"
+          note="Display your current ByTune section when no song is playing"
+          toggle={{ checked: showIdle, onChange: setShowIdle, disabled: !enabled }}
+        />
+        <Row
+          icon={ListMusic}
+          title="Show album & playlist context"
+          note="Include the album or playlist name alongside the artist"
+          toggle={{ checked: showContext, onChange: setShowContext, disabled: !enabled }}
+        />
+        <Row
+          icon={Timer}
+          title="Show progress timer"
+          note="Display elapsed and remaining track time on Discord"
+          toggle={{ checked: showTimestamps, onChange: setShowTimestamps, disabled: !enabled }}
+        />
+        <Row
+          icon={ExternalLink}
+          title="Show profile buttons"
+          note="Add quick links when not sharing a Room join invite"
+          toggle={{ checked: showButtons, onChange: setShowButtons, disabled: !enabled }}
+        />
+      </Group>
+
+      <Group title="Rooms on Discord">
+        <Row
+          icon={Users}
+          title="Show Room info & member count"
+          note="Share room name, your role, and live participant count (X of Y)"
+          toggle={{ checked: showRoomInfo, onChange: setShowRoomInfo, disabled: !enabled }}
+        />
+        <Row
+          icon={Sparkles}
+          title="Allow friends to join my Room"
+          note="Show a Listen Together / Ask to Join button when your room is open"
+          toggle={{ checked: allowJoin, onChange: setAllowJoin, disabled: !enabled || !showRoomInfo }}
+        />
+      </Group>
+    </>
+  );
+}
+
 const PANES: Record<CategoryId, () => ReactNode> = {
   account: () => <AccountPane />,
+  discord: () => <DiscordPane />,
   playback: () => <PlaybackPane />,
   sound: () => <SoundPane />,
   lyrics: () => <LyricsPane />,

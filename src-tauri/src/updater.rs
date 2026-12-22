@@ -351,9 +351,9 @@ impl UpdaterManager {
                         }
                     },
                     move || {
-                        // Drain & stop sidecar before NSIS/updater replaces binaries or kills the app.
-                        // Run on a dedicated OS thread so block_on never panics if invoked on a Tokio worker.
+                        // Clear Discord RPC & drain sidecar before NSIS/updater replaces binaries.
                         let st = app_before_exit.state::<AppState>();
+                        st.discord.shutdown();
                         let sidecar = Arc::clone(&st.sidecar);
                         let _ = std::thread::spawn(move || {
                             tauri::async_runtime::block_on(async move {
@@ -399,8 +399,9 @@ impl UpdaterManager {
         if self.snapshot().await.status != "ready" {
             return;
         }
-        // Flush and drain all pending sidecar writes before restarting into the new version.
+        // Clear Discord RPC and drain all pending sidecar writes before restarting.
         let st = app.state::<AppState>();
+        st.discord.shutdown();
         st.sidecar.shutdown().await;
         app.restart();
     }

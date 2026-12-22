@@ -145,7 +145,7 @@ test("Settings opens on Account, with every category in the rail and you at the 
   try {
     assert.deepEqual(
       h.$$(".st-nav-item").map((b) => b.textContent),
-      ["Account", "Playback", "Sound", "Lyrics", "Display", "Library", "Your data", "About"]
+      ["Account", "Discord", "Playback", "Sound", "Lyrics", "Display", "Library", "Your data", "About"]
     );
     assert.equal(h.$(".st-nav-item[aria-current='page']")?.textContent, "Account");
     assert.equal(h.title(), "Account");

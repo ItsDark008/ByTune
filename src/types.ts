@@ -361,6 +361,43 @@ export interface DownloadProgress {
   total: number;
 }
 
+export type DiscordRpcConnectionStatus = "disabled" | "not_configured" | "connecting" | "connected" | "disconnected";
+
+export interface DiscordRpcStatus {
+  status: DiscordRpcConnectionStatus;
+  username?: string;
+  hasClientId: boolean;
+}
+
+export interface DiscordActivityButton {
+  label: string;
+  url: string;
+}
+
+export interface DiscordActivityPayload {
+  type: 0 | 2;
+  details?: string;
+  state?: string;
+  timestamps?: { start?: number; end?: number };
+  assets?: { largeImage?: string; largeText?: string; smallText?: string };
+  party?: { id: string; current: number; max: number };
+  secrets?: { join?: string };
+  buttons?: DiscordActivityButton[];
+}
+
+export interface DiscordJoinRequest {
+  userId: string;
+  username: string;
+  displayName: string;
+  avatarUrl?: string;
+  receivedAt: number;
+}
+
+export interface DiscordPendingJoin {
+  code: string;
+  receivedAt: number;
+}
+
 /* ---------------- Lyrics ---------------- */
 
 /** A word (or syllable group) with its own timing — Apple TTML / rich LRC. */

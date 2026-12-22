@@ -53,6 +53,14 @@ export const SETTINGS_KEYS = new Set([
   "profilePhoto",
   "shareGoogleAvatarInRooms",
   "hiddenShortcuts",
+  "discordRpcEnabled",
+  "discordRpcShowPaused",
+  "discordRpcShowIdle",
+  "discordRpcShowContext",
+  "discordRpcShowTimestamps",
+  "discordRpcShowButtons",
+  "discordRpcShowRoomInfo",
+  "discordRpcAllowJoin",
 ]);
 
 /** Hidden sidebar shortcuts from a backup: only the four that can hide, Liked Songs never. */

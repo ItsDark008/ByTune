@@ -99,6 +99,16 @@ interface SettingsState {
   /** Sidebar shortcuts you've hidden: "spotify", "replay", "downloads", "local". Liked Songs always shows. */
   hiddenShortcuts: string[];
 
+  /* Discord Rich Presence */
+  discordRpcEnabled: boolean;
+  discordRpcShowPaused: boolean;
+  discordRpcShowIdle: boolean;
+  discordRpcShowContext: boolean;
+  discordRpcShowTimestamps: boolean;
+  discordRpcShowButtons: boolean;
+  discordRpcShowRoomInfo: boolean;
+  discordRpcAllowJoin: boolean;
+
   setDownloadDir(dir: string | null): void;
   setDownloadQuality(q: DownloadQuality): void;
   setExportDownloads(v: boolean): void;
@@ -135,6 +145,14 @@ interface SettingsState {
   setShareGoogleAvatarInRooms(v: boolean): void;
   setShortcutHidden(key: string, hidden: boolean): void;
   setCloseToTray(v: boolean): void;
+  setDiscordRpcEnabled(v: boolean): void;
+  setDiscordRpcShowPaused(v: boolean): void;
+  setDiscordRpcShowIdle(v: boolean): void;
+  setDiscordRpcShowContext(v: boolean): void;
+  setDiscordRpcShowTimestamps(v: boolean): void;
+  setDiscordRpcShowButtons(v: boolean): void;
+  setDiscordRpcShowRoomInfo(v: boolean): void;
+  setDiscordRpcAllowJoin(v: boolean): void;
 }
 
 export const useSettings = create<SettingsState>()(
@@ -182,6 +200,15 @@ export const useSettings = create<SettingsState>()(
       shareGoogleAvatarInRooms: true,
       hiddenShortcuts: [],
 
+      discordRpcEnabled: true,
+      discordRpcShowPaused: true,
+      discordRpcShowIdle: false,
+      discordRpcShowContext: true,
+      discordRpcShowTimestamps: true,
+      discordRpcShowButtons: true,
+      discordRpcShowRoomInfo: true,
+      discordRpcAllowJoin: true,
+
       setDownloadDir: (downloadDir) => set({ downloadDir }),
       setDownloadQuality: (downloadQuality) => set({ downloadQuality }),
       setExportDownloads: (exportDownloads) => set({ exportDownloads }),
@@ -222,6 +249,14 @@ export const useSettings = create<SettingsState>()(
       setHideVolumeBar: (hideVolumeBar) => set({ hideVolumeBar }),
       setProfilePhoto: (profilePhoto) => set({ profilePhoto }),
       setShareGoogleAvatarInRooms: (shareGoogleAvatarInRooms) => set({ shareGoogleAvatarInRooms }),
+      setDiscordRpcEnabled: (discordRpcEnabled) => set({ discordRpcEnabled }),
+      setDiscordRpcShowPaused: (discordRpcShowPaused) => set({ discordRpcShowPaused }),
+      setDiscordRpcShowIdle: (discordRpcShowIdle) => set({ discordRpcShowIdle }),
+      setDiscordRpcShowContext: (discordRpcShowContext) => set({ discordRpcShowContext }),
+      setDiscordRpcShowTimestamps: (discordRpcShowTimestamps) => set({ discordRpcShowTimestamps }),
+      setDiscordRpcShowButtons: (discordRpcShowButtons) => set({ discordRpcShowButtons }),
+      setDiscordRpcShowRoomInfo: (discordRpcShowRoomInfo) => set({ discordRpcShowRoomInfo }),
+      setDiscordRpcAllowJoin: (discordRpcAllowJoin) => set({ discordRpcAllowJoin }),
       setShortcutHidden: (key, hidden) =>
         set((s) => ({ hiddenShortcuts: hidden ? [...new Set([...s.hiddenShortcuts, key])] : s.hiddenShortcuts.filter((k) => k !== key) })),
       setCloseToTray: (closeToTray) => set({ closeToTray }),

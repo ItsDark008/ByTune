@@ -5,6 +5,9 @@ import type {
   ApplePlaylistInfo,
   AppleStatus,
   ArtistArtwork,
+  DiscordActivityPayload,
+  DiscordJoinRequest,
+  DiscordRpcStatus,
   DownloadProgress,
   ImportedPlaylist,
   ImportSong,
@@ -268,6 +271,17 @@ export interface ByTuneApi {
   onRoomState: (cb: (view: RoomView) => void) => () => void;
   onRoomEphemeral: (cb: (event: RoomEphemeralEvent) => void) => () => void;
   onRoomInvite: (cb: () => void) => () => void;
+
+  // Discord Rich Presence (native Rust IPC)
+  discordRpcUpdateConfig: (enabled: boolean) => Promise<DiscordRpcStatus>;
+  discordRpcSetActivity: (activity: DiscordActivityPayload | null) => Promise<void>;
+  discordRpcClearActivity: () => Promise<void>;
+  discordRpcGetStatus: () => Promise<DiscordRpcStatus>;
+  discordRpcReconnect: () => Promise<void>;
+  discordRpcReplyJoinRequest: (userId: string, accept: boolean) => Promise<void>;
+  onDiscordRpcStatus: (cb: (status: DiscordRpcStatus) => void) => () => void;
+  onDiscordRpcJoin: (cb: (payload: { code: string }) => void) => () => void;
+  onDiscordRpcJoinRequest: (cb: (req: Omit<DiscordJoinRequest, "receivedAt">) => void) => () => void;
 
   // Replay & podcasts
   saveReplayImage: (png: Uint8Array, name: string) => Promise<{ path?: string; cancelled?: boolean }>;

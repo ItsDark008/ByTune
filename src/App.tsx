@@ -21,6 +21,9 @@ import { listenForDownloadProgress } from "./lib/downloads";
 import { listenForOpenedFiles } from "./lib/openedFiles";
 import { watchSpotify } from "./lib/spotify";
 import { listenForRooms } from "./lib/rooms";
+import { listenForDiscordRpc } from "./lib/discordRpc";
+import { DiscordJoinModal } from "./components/DiscordJoinModal";
+import { DiscordJoinRequestBanner } from "./components/DiscordJoinRequestBanner";
 import { FileDropOverlay } from "./components/FileDropOverlay";
 import { LYRICS_NUDGE_STEP, useLyricsNudge } from "./lib/lyricsOffset";
 import { watchMenuCommands } from "./lib/menuCommands";
@@ -362,6 +365,7 @@ export default function App() {
   useEffect(() => listenForOpenedFiles(), []);
   useEffect(() => watchSpotify(), []);
   useEffect(() => listenForRooms(), []);
+  useEffect(() => listenForDiscordRpc(), []);
 
   // Native miniplayer bridge: push playback snapshots to the PiP window and
   // execute transport commands coming back from it.
@@ -548,6 +552,8 @@ export default function App() {
       <PlaylistPicker />
       <ContextMenu />
       <FileDropOverlay />
+      <DiscordJoinRequestBanner />
+      <DiscordJoinModal />
       <Toasts />
     </div>
   );

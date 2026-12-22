@@ -1,5 +1,6 @@
 pub mod auth_window;
 pub mod deeplink;
+pub mod discord_rpc;
 pub mod files;
 pub mod media;
 pub mod menu;
@@ -19,6 +20,7 @@ use tauri_plugin_deep_link::DeepLinkExt;
 use tokio::sync::OnceCell;
 
 use crate::deeplink::DeepLinkState;
+use crate::discord_rpc::DiscordRpcManager;
 use crate::files::FilesState;
 use crate::media::MediaControlsManager;
 use crate::menu::MenuStateStore;
@@ -53,6 +55,7 @@ pub struct AppState {
     pub files: FilesState,
     pub deeplink: DeepLinkState,
     pub updater: Arc<UpdaterManager>,
+    pub discord: Arc<DiscordRpcManager>,
 }
 
 impl AppState {
@@ -251,6 +254,13 @@ pub fn run() {
             updater::updates_check,
             updater::updates_install,
             updater::updates_restart,
+            // Discord Rich Presence
+            discord_rpc::discord_rpc_update_config,
+            discord_rpc::discord_rpc_set_activity,
+            discord_rpc::discord_rpc_clear_activity,
+            discord_rpc::discord_rpc_get_status,
+            discord_rpc::discord_rpc_reconnect,
+            discord_rpc::discord_rpc_reply_join_request,
         ])
         .setup(|app| {
             let handle = app.handle().clone();
@@ -267,6 +277,7 @@ pub fn run() {
             let sidecar = SidecarManager::new(handle.clone());
             let media_mgr = MediaControlsManager::new(handle.clone());
             let updater_mgr = UpdaterManager::new(app.package_info().version.to_string(), updater_plugin_ready);
+            let discord_mgr = DiscordRpcManager::new(handle.clone());
 
             let state = AppState {
                 sidecar: Arc::clone(&sidecar),
@@ -278,6 +289,7 @@ pub fn run() {
                 files: FilesState::default(),
                 deeplink: DeepLinkState::default(),
                 updater: Arc::clone(&updater_mgr),
+                discord: Arc::clone(&discord_mgr),
             };
             app.manage(state);
 
@@ -352,6 +364,7 @@ pub fn run() {
         tauri::RunEvent::Exit => {
             let st = app_handle.state::<AppState>();
             st.window.quitting.store(true, Ordering::SeqCst);
+            st.discord.shutdown();
             let sidecar = Arc::clone(&st.sidecar);
             let media = Arc::clone(&st.media);
             tauri::async_runtime::block_on(async move {

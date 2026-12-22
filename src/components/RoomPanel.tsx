@@ -13,6 +13,7 @@ import {
   Maximize2,
   MoreHorizontal,
   QrCode,
+  Radio,
   RefreshCw,
   Shield,
   Users,
@@ -38,6 +39,8 @@ import {
 import { joinRoom, leaveRoom, resyncRoom, setRoomAvatarPrivacy, startRoom, updateRoomSettings } from "../lib/rooms";
 import { inviteLink, ROOM_PRESET_ALL_DJ, roomCodeIn } from "../lib/roomSync";
 import { useSession } from "../lib/session";
+import { describeRoomDiscordStatus } from "../lib/discordActivity";
+import { useDiscord } from "../stores/discord";
 import { useRoom } from "../stores/room";
 import { useSettings } from "../stores/settings";
 import { useUI } from "../stores/ui";
@@ -145,6 +148,9 @@ function InRoom({ view }: { view: RoomView }) {
   const s = view.state!;
   const busy = useRoom((st) => st.busy);
   const shareAvatar = useSettings((st) => st.shareGoogleAvatarInRooms);
+  const discordStatus = useDiscord((st) => st.status);
+  const discordShowRoomInfo = useSettings((st) => st.discordRpcShowRoomInfo);
+  const discordAllowJoin = useSettings((st) => st.discordRpcAllowJoin);
   const [inviteOpen, setInviteOpen] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [resyncing, setResyncing] = useState(false);
@@ -223,6 +229,22 @@ function InRoom({ view }: { view: RoomView }) {
             {view.offsetMs >= 0 ? "+" : ""}
             {view.offsetMs}ms
           </span>
+          {discordStatus.status === "connected" && (
+            <>
+              <span aria-hidden>·</span>
+              <Tooltip
+                label={describeRoomDiscordStatus(discordStatus, s, {
+                  discordRpcShowRoomInfo: discordShowRoomInfo,
+                  discordRpcAllowJoin: discordAllowJoin,
+                })}
+              >
+                <span className="inline-flex items-center gap-1 text-indigo-300 font-medium shrink-0">
+                  <Radio className="w-2.5 h-2.5" />
+                  Discord
+                </span>
+              </Tooltip>
+            </>
+          )}
         </div>
 
         <div className="flex gap-1.5">
