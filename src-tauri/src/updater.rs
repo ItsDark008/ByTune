@@ -94,12 +94,13 @@ pub fn download_page(platform: &str) -> String {
 }
 
 pub struct UpdaterManager {
+    plugin_enabled: bool,
     state: Mutex<UpdateState>,
     checking: Mutex<bool>,
 }
 
 impl UpdaterManager {
-    pub fn new(app_version: String) -> Arc<Self> {
+    pub fn new(app_version: String, plugin_enabled: bool) -> Arc<Self> {
         let test_ver = if cfg!(debug_assertions) {
             std::env::var("BYTUNE_UPDATE_TEST_VERSION").ok().filter(|s| !s.trim().is_empty())
         } else {
@@ -107,8 +108,10 @@ impl UpdaterManager {
         };
         let current = test_ver.unwrap_or(app_version);
         let platform = crate::node_platform_name(std::env::consts::OS);
-        let installs = !cfg!(debug_assertions) && (platform == "win32" || platform == "linux");
+        let installs =
+            plugin_enabled && !cfg!(debug_assertions) && (platform == "win32" || platform == "linux");
         Arc::new(Self {
+            plugin_enabled,
             state: Mutex::new(UpdateState {
                 status: "idle".to_string(),
                 current,
@@ -303,7 +306,7 @@ impl UpdaterManager {
         if snap.status == "downloading" || snap.version.is_none() {
             return;
         }
-        if !snap.installs || snap.status == "error" {
+        if !self.plugin_enabled || !snap.installs || snap.status == "error" {
             let _ = app.opener().open_url(&snap.page, None::<&str>);
             return;
         }

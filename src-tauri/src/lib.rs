@@ -193,7 +193,6 @@ pub fn run() {
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_shell::init())
-        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
             window::show_main_window(app);
             for arg in &argv {
@@ -255,9 +254,19 @@ pub fn run() {
         ])
         .setup(|app| {
             let handle = app.handle().clone();
+            let updater_plugin_ready = match app.config().plugins.0.get("updater") {
+                Some(v) if !v.is_null() => match handle.plugin(tauri_plugin_updater::Builder::new().build()) {
+                    Ok(()) => true,
+                    Err(err) => {
+                        eprintln!("[bytune] updater plugin disabled: {err}");
+                        false
+                    }
+                },
+                _ => false,
+            };
             let sidecar = SidecarManager::new(handle.clone());
             let media_mgr = MediaControlsManager::new(handle.clone());
-            let updater_mgr = UpdaterManager::new(app.package_info().version.to_string());
+            let updater_mgr = UpdaterManager::new(app.package_info().version.to_string(), updater_plugin_ready);
 
             let state = AppState {
                 sidecar: Arc::clone(&sidecar),
