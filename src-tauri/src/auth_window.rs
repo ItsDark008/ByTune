@@ -8,6 +8,7 @@
 //!   NEVER `document.cookie`.
 //! - Clears all browsing data and closes the auth window immediately after capture.
 
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -20,6 +21,17 @@ use crate::AppState;
 
 const SPOTIFY_LOGIN_URL: &str = "https://accounts.spotify.com/login?continue=https%3A%2F%2Fopen.spotify.com%2F";
 const APPLE_LOGIN_URL: &str = "https://music.apple.com/us/browse";
+static AUTH_SESSION_SEQ: AtomicU64 = AtomicU64::new(1);
+
+fn desktop_chrome_ua() -> &'static str {
+    if cfg!(target_os = "macos") {
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36"
+    } else if cfg!(target_os = "linux") {
+        "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36"
+    } else {
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36"
+    }
+}
 
 /// Pure domain suffix check: matches exact domain or any subdomain (e.g. `open.spotify.com` matches `spotify.com`).
 pub fn domain_matches(host: &str, root: &str) -> bool {
@@ -28,8 +40,11 @@ pub fn domain_matches(host: &str, root: &str) -> bool {
     h == r || h.ends_with(&format!(".{r}"))
 }
 
-/// Spotify sign-in host allowlist (matches `SIGN_IN_HOST` in `electron/spotify.ts`).
+/// Spotify sign-in host allowlist (allows `about:blank`, Spotify, OAuth providers, and bot-challenge hosts).
 pub fn is_spotify_sign_in_url(raw: &str) -> bool {
+    if raw == "about:blank" {
+        return true;
+    }
     let Ok(u) = Url::parse(raw) else {
         return false;
     };
@@ -41,14 +56,22 @@ pub fn is_spotify_sign_in_url(raw: &str) -> bool {
     };
     let h = host.to_ascii_lowercase();
     domain_matches(&h, "spotify.com")
-        || h == "accounts.google.com"
-        || h == "appleid.apple.com"
-        || h == "www.facebook.com"
-        || h == "m.facebook.com"
+        || domain_matches(&h, "google.com")
+        || domain_matches(&h, "gstatic.com")
+        || domain_matches(&h, "googleapis.com")
+        || domain_matches(&h, "apple.com")
+        || domain_matches(&h, "facebook.com")
+        || domain_matches(&h, "cloudflare.com")
+        || domain_matches(&h, "hcaptcha.com")
+        || domain_matches(&h, "recaptcha.net")
+        || domain_matches(&h, "arkoselabs.com")
 }
 
-/// Apple Music sign-in host allowlist (matches `SIGN_IN_HOST` in `electron/apple-music.ts`).
+/// Apple Music sign-in host allowlist (allows `about:blank` and Apple sign-in hosts).
 pub fn is_apple_sign_in_url(raw: &str) -> bool {
+    if raw == "about:blank" {
+        return true;
+    }
     let Ok(u) = Url::parse(raw) else {
         return false;
     };
@@ -159,12 +182,33 @@ async fn run_auth_flow(app: &AppHandle, state: &AppState, provider: Provider) ->
 
     let start_url = Url::parse(provider.start_url()).map_err(|e| e.to_string())?;
     let (w, h) = provider.size();
-    let builder = WebviewWindowBuilder::new(app, label, WebviewUrl::External(start_url))
+    let seq = AUTH_SESSION_SEQ.fetch_add(1, Ordering::SeqCst);
+    let temp_profile_dir = std::env::temp_dir().join(format!(
+        "bytune-{}-{}-{}",
+        label,
+        std::process::id(),
+        seq
+    ));
+    let _ = std::fs::create_dir_all(&temp_profile_dir);
+
+    let mut builder = WebviewWindowBuilder::new(app, label, WebviewUrl::External(start_url))
         .title(provider.title())
         .inner_size(w, h)
-        .incognito(true)
         .resizable(true)
+        .user_agent(desktop_chrome_ua())
         .on_navigation(move |url| provider.allow_url(url.as_str()));
+
+    // On Windows/Linux use a dedicated ephemeral profile directory so WebView2/WebKitGTK
+    // never shares cookies with the main app and never hits WebView2's incognito-environment
+    // conflict; on macOS WKWebView uses ephemeral incognito store natively.
+    #[cfg(target_os = "macos")]
+    {
+        builder = builder.incognito(true);
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        builder = builder.data_directory(temp_profile_dir.clone());
+    }
 
     let win = builder.build().map_err(|e| format!("failed to open auth window: {e}"))?;
 
@@ -236,11 +280,16 @@ async fn run_auth_flow(app: &AppHandle, state: &AppState, provider: Provider) ->
         }
     };
 
-    // Always wipe browsing data and close the isolated auth window.
+    // Always wipe browsing data, close the isolated auth window, and remove the ephemeral profile directory.
     if let Some(live_win) = app.get_webview_window(label) {
         let _ = live_win.clear_all_browsing_data();
         let _ = live_win.destroy();
     }
+    let dir_to_clean = temp_profile_dir.clone();
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(800)).await;
+        let _ = std::fs::remove_dir_all(&dir_to_clean);
+    });
 
     if let Some(secret_val) = captured {
         state

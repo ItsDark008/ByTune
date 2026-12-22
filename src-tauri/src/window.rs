@@ -653,9 +653,74 @@ const THUMBAR_NEXT_PNG: &[u8] = include_bytes!("../assets/thumbar/next-32.png");
 
 #[cfg(target_os = "windows")]
 static THUMBAR_ADDED: AtomicBool = AtomicBool::new(false);
+#[cfg(target_os = "windows")]
+static THUMBAR_HOOKED: AtomicBool = AtomicBool::new(false);
+#[cfg(target_os = "windows")]
+static ORIG_MAIN_WNDPROC: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
+#[cfg(target_os = "windows")]
+static THUMBAR_APP: std::sync::OnceLock<AppHandle> = std::sync::OnceLock::new();
+
+#[cfg(target_os = "windows")]
+unsafe extern "system" fn thumbar_wnd_proc(
+    hwnd: windows::Win32::Foundation::HWND,
+    msg: u32,
+    wparam: windows::Win32::Foundation::WPARAM,
+    lparam: windows::Win32::Foundation::LPARAM,
+) -> windows::Win32::Foundation::LRESULT {
+    use windows::Win32::Foundation::LRESULT;
+    use windows::Win32::UI::Shell::THBN_CLICKED;
+    use windows::Win32::UI::WindowsAndMessaging::{CallWindowProcW, DefWindowProcW, WM_COMMAND, WNDPROC};
+
+    if msg == WM_COMMAND {
+        let notify = ((wparam.0 >> 16) & 0xFFFF) as u32;
+        if notify == THBN_CLICKED {
+            let cmd = match (wparam.0 & 0xFFFF) as u32 {
+                1001 => Some("previous"),
+                1002 => Some("play-pause"),
+                1003 => Some("next"),
+                _ => None,
+            };
+            if let (Some(cmd), Some(app)) = (cmd, THUMBAR_APP.get()) {
+                let _ = app.emit_to("main", "menu:command", cmd);
+                return LRESULT(0);
+            }
+        }
+    }
+
+    let orig = ORIG_MAIN_WNDPROC.load(Ordering::SeqCst);
+    if orig != 0 {
+        let prev: WNDPROC = std::mem::transmute(orig);
+        CallWindowProcW(prev, hwnd, msg, wparam, lparam)
+    } else {
+        DefWindowProcW(hwnd, msg, wparam, lparam)
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn install_windows_thumbar_hook(app: &AppHandle, hwnd: windows::Win32::Foundation::HWND) {
+    use windows::Win32::UI::WindowsAndMessaging::{SetWindowLongPtrW, GWLP_WNDPROC};
+    if THUMBAR_HOOKED.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let _ = THUMBAR_APP.set(app.clone());
+    unsafe {
+        let prev = SetWindowLongPtrW(hwnd, GWLP_WNDPROC, thumbar_wnd_proc as *const () as isize);
+        if prev != 0 {
+            ORIG_MAIN_WNDPROC.store(prev, Ordering::SeqCst);
+        }
+    }
+}
 
 #[cfg(target_os = "windows")]
 pub fn apply_windows_thumbar(app: &AppHandle, playing: bool) {
+    let app_handle = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        apply_windows_thumbar_on_main(&app_handle, playing);
+    });
+}
+
+#[cfg(target_os = "windows")]
+fn apply_windows_thumbar_on_main(app: &AppHandle, playing: bool) {
     use windows::Win32::Foundation::HWND;
     use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED};
     use windows::Win32::UI::Shell::{ITaskbarList3, TaskbarList, THBF_ENABLED, THUMBBUTTON, THB_FLAGS, THB_ICON, THB_TOOLTIP};
@@ -668,6 +733,7 @@ pub fn apply_windows_thumbar(app: &AppHandle, playing: bool) {
         return;
     };
     let hwnd = HWND(hwnd_raw.0);
+    install_windows_thumbar_hook(app, hwnd);
 
     unsafe {
         let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
