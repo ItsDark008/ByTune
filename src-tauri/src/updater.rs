@@ -327,6 +327,7 @@ impl UpdaterManager {
                 return Err("the release has no update for this app yet".to_string());
             };
             let app_clone = app.clone();
+            let app_before_exit = app.clone();
             let mut downloaded: usize = 0;
             update
                 .download_and_install(
@@ -349,7 +350,18 @@ impl UpdaterManager {
                             }
                         }
                     },
-                    || {},
+                    move || {
+                        // Drain & stop sidecar before NSIS/updater replaces binaries or kills the app.
+                        // Run on a dedicated OS thread so block_on never panics if invoked on a Tokio worker.
+                        let st = app_before_exit.state::<AppState>();
+                        let sidecar = Arc::clone(&st.sidecar);
+                        let _ = std::thread::spawn(move || {
+                            tauri::async_runtime::block_on(async move {
+                                sidecar.shutdown().await;
+                            });
+                        })
+                        .join();
+                    },
                 )
                 .await
                 .map_err(|e| e.to_string())?;
@@ -387,6 +399,9 @@ impl UpdaterManager {
         if self.snapshot().await.status != "ready" {
             return;
         }
+        // Flush and drain all pending sidecar writes before restarting into the new version.
+        let st = app.state::<AppState>();
+        st.sidecar.shutdown().await;
         app.restart();
     }
 }

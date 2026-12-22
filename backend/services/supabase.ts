@@ -140,9 +140,12 @@ function supabase(): SupabaseClient {
       persistSession: false, // we persist ourselves, sealed
     },
   });
-  client.auth.onAuthStateChange((_event, session) => {
+  client.auth.onAuthStateChange((event, session) => {
+    if (event === "INITIAL_SESSION" && !session) return;
     currentSession = session;
-    void persistSession(session);
+    // Never wipe persisted auth.json from a background auth event (e.g. offline refresh failure);
+    // explicit signOut() / dropLegacySession() handles clearing disk storage.
+    if (session) void persistSession(session);
   });
   return client;
 }

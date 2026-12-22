@@ -35,7 +35,7 @@ http-body-util = "0.1"
 bytes = "1"
 futures-util = "0.3"
 url = "2"
-keyring = "3"
+getrandom = "0.2"
 base64 = "0.22"
 png = "0.17"
 arboard = { version = "3", default-features = false, features = ["image-data"] }
@@ -44,6 +44,7 @@ arboard = { version = "3", default-features = false, features = ["image-data"] }
 tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
+keyring = { version = "3", features = ["windows-native"] }
 window-vibrancy = "0.6"
 windows = { version = "0.58", features = [
   "Win32_Foundation",
@@ -58,6 +59,10 @@ windows = { version = "0.58", features = [
 ] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
+keyring = { version = "3", features = ["apple-native"] }
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", features = ["NSWindow", "NSButton", "NSView", "NSWorkspace"] }
 objc2-foundation = { version = "0.3", features = ["NSGeometry", "NSNotification", "NSString"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+keyring = { version = "3", features = ["async-secret-service", "crypto-rust", "tokio"] }

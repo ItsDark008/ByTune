@@ -27,9 +27,11 @@ function supabase(): SupabaseClient {
   client = createClient(url, SUPABASE_ANON_KEY, {
     auth: { autoRefreshToken: true, persistSession: false, detectSessionInUrl: false },
   });
-  client.auth.onAuthStateChange((_event, next) => {
+  client.auth.onAuthStateChange((event, next) => {
+    if (event === "INITIAL_SESSION" && !next) return;
+    if (!next && event !== "SIGNED_OUT") return;
     session = next;
-    void save();
+    if (next) void save();
   });
   return client;
 }

@@ -262,7 +262,7 @@ impl SidecarManager {
             }
         });
 
-        let init_cfg = build_init_payload(&self.app);
+        let init_cfg = build_init_payload(&self.app).await;
         let _ = self.call_raw("init", vec![init_cfg]).await?;
         Ok(())
     }
@@ -591,7 +591,7 @@ fn build_sidecar_command(app: &AppHandle) -> Result<Command, String> {
     ))
 }
 
-fn build_init_payload(app: &AppHandle) -> Value {
+async fn build_init_payload(app: &AppHandle) -> Value {
     let resolver = app.path();
     let app_data = resolver
         .data_dir()
@@ -618,7 +618,13 @@ fn build_init_payload(app: &AppHandle) -> Value {
         .map(|s| s.to_ascii_uppercase())
         .unwrap_or_default();
 
-    let master_key_hex = load_or_create_master_key();
+    // Run OS keyring access off the Tokio worker thread (avoids blocking and avoids
+    // nested-runtime panics on Linux async-secret-service).
+    let ud_clone = user_data.clone();
+    let master_key_hex = std::thread::spawn(move || load_or_create_master_key(&ud_clone))
+        .join()
+        .ok()
+        .flatten();
 
     json!({
         "paths": {
@@ -636,21 +642,120 @@ fn build_init_payload(app: &AppHandle) -> Value {
     })
 }
 
+fn is_valid_master_key_hex(s: &str) -> bool {
+    s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+fn read_fallback_master_key(user_data: &std::path::Path) -> Option<String> {
+    let path = user_data.join(".master-key");
+    let raw = std::fs::read_to_string(path).ok()?;
+    let trimmed = raw.trim();
+    if is_valid_master_key_hex(trimmed) {
+        Some(trimmed.to_string())
+    } else {
+        None
+    }
+}
+
+fn write_fallback_master_key(user_data: &std::path::Path, hex: &str) -> bool {
+    if std::fs::create_dir_all(user_data).is_err() {
+        return false;
+    }
+    let path = user_data.join(".master-key");
+    let tmp = user_data.join(format!(".master-key.{}.tmp", std::process::id()));
+    if std::fs::write(&tmp, hex.as_bytes()).is_err() {
+        return false;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600));
+    }
+    if std::fs::rename(&tmp, &path).is_ok() {
+        true
+    } else {
+        let _ = std::fs::remove_file(&tmp);
+        false
+    }
+}
+
 /// Retrieves (or creates once) a 256-bit master key stored in the OS keyring
 /// (Windows Credential Manager / macOS Keychain / Linux Secret Service).
-fn load_or_create_master_key() -> Option<String> {
-    let entry = keyring::Entry::new("com.bytune.music", "master-key").ok()?;
-    if let Ok(existing) = entry.get_password() {
-        if existing.len() == 64 && existing.bytes().all(|b| b.is_ascii_hexdigit()) {
-            return Some(existing);
+///
+/// Safety guarantees:
+/// - Never overwrites an existing OS keyring entry on transient OS errors; only creates a
+///   fresh key when the keyring reports `NoEntry`.
+/// - On minimal Linux environments without a Secret Service daemon, falls back to a
+///   permission-locked `userData/.master-key` file so logins survive restarts and updates.
+fn load_or_create_master_key(user_data: &std::path::Path) -> Option<String> {
+    if let Ok(entry) = keyring::Entry::new("com.bytune.music", "master-key") {
+        match entry.get_password() {
+            Ok(existing) if is_valid_master_key_hex(&existing) => return Some(existing),
+            Ok(_) => {
+                // Corrupted entry in keyring: fall through to regenerate only if no fallback key exists.
+                if let Some(fb) = read_fallback_master_key(user_data) {
+                    let _ = entry.set_password(&fb);
+                    return Some(fb);
+                }
+            }
+            Err(keyring::Error::NoEntry) => {
+                // If a fallback key already existed from a prior run without keyring, adopt it.
+                if let Some(fb) = read_fallback_master_key(user_data) {
+                    let _ = entry.set_password(&fb);
+                    return Some(fb);
+                }
+                let mut raw = [0u8; 32];
+                if fill_random_bytes(&mut raw).is_err() {
+                    return None;
+                }
+                let hex: String = raw.iter().map(|b| format!("{b:02x}")).collect();
+                if entry.set_password(&hex).is_ok() {
+                    return Some(hex);
+                }
+                // Keyring rejected write: persist in fallback file instead of losing key on restart.
+                return if write_fallback_master_key(user_data, &hex) {
+                    Some(hex)
+                } else {
+                    None
+                };
+            }
+            Err(keyring::Error::NoStorageAccess(err)) => {
+                // Keyring daemon unavailable (e.g. minimal Linux without Secret Service):
+                // safe to use/create the permission-locked fallback file.
+                eprintln!("[bytune] OS keyring unavailable ({err}); using fallback key file");
+                if let Some(fb) = read_fallback_master_key(user_data) {
+                    return Some(fb);
+                }
+                let mut raw = [0u8; 32];
+                if fill_random_bytes(&mut raw).is_err() {
+                    return None;
+                }
+                let hex: String = raw.iter().map(|b| format!("{b:02x}")).collect();
+                return if write_fallback_master_key(user_data, &hex) {
+                    Some(hex)
+                } else {
+                    None
+                };
+            }
+            Err(err) => {
+                // Transient OS error (e.g. locked keyring): NEVER mint a divergent key in
+                // `.master-key` or overwrite the OS keyring entry.
+                eprintln!("[bytune] OS keyring read failed ({err}); refusing to mint divergent key");
+                return read_fallback_master_key(user_data);
+            }
         }
+    }
+
+    // Keyring entry constructor failed (unsupported environment): use fallback file.
+    if let Some(fb) = read_fallback_master_key(user_data) {
+        return Some(fb);
     }
     let mut raw = [0u8; 32];
     if fill_random_bytes(&mut raw).is_err() {
         return None;
     }
     let hex: String = raw.iter().map(|b| format!("{b:02x}")).collect();
-    if entry.set_password(&hex).is_ok() {
+    if write_fallback_master_key(user_data, &hex) {
         Some(hex)
     } else {
         None
@@ -658,19 +763,5 @@ fn load_or_create_master_key() -> Option<String> {
 }
 
 fn fill_random_bytes(dest: &mut [u8]) -> Result<(), ()> {
-    // Use OS-seeded randomness via std HashMap RandomState fallback-free entropy
-    // mixed with high-res timestamps; replaced by cryptographic RNG if available.
-    use std::collections::hash_map::RandomState;
-    use std::hash::{BuildHasher, Hasher};
-    for chunk in dest.chunks_mut(8) {
-        let mut h = RandomState::new().build_hasher();
-        let nanos = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0);
-        h.write_u128(nanos);
-        let bytes = h.finish().to_ne_bytes();
-        chunk.copy_from_slice(&bytes[..chunk.len()]);
-    }
-    Ok(())
+    getrandom::getrandom(dest).map_err(|_| ())
 }

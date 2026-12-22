@@ -224,7 +224,9 @@ async function tokenRequest(params: Record<string, string>): Promise<Record<stri
   const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
   if (!res.ok) {
     if (body.error === "invalid_grant") throw new GoogleAuthError("Your Google sign-in has expired. Sign in again to keep syncing.", "expired");
-    if (res.status >= 500) throw new GoogleAuthError("Google isn't answering right now. Please try again.", "network");
+    if (res.status === 408 || res.status === 429 || res.status >= 500) {
+      throw new GoogleAuthError("Google isn't answering right now. Please try again.", "network");
+    }
     throw new GoogleAuthError("Google sign-in didn't finish. Please try again.", "failed");
   }
   return body;
@@ -348,6 +350,14 @@ export async function signOut(): Promise<void> {
 export function forgetLocal(): void {
   cancelSignIn();
   stored = null;
+  access = null;
+  idToken = null;
+  expired = false;
+}
+
+/** Resets in-memory cache without touching disk (used by tests to simulate an app restart/update). */
+export function reloadFromDiskForTest(): void {
+  stored = undefined;
   access = null;
   idToken = null;
   expired = false;

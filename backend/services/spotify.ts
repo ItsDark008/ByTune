@@ -65,7 +65,9 @@ interface Saved {
 }
 
 export class SpotifySessionError extends Error {}
+export class SpotifyNetworkError extends Error {}
 const CHANGED = "Spotify changed something, so ByTune couldn't read it. Try again later, or reconnect Spotify.";
+const OFFLINE = "Couldn't reach Spotify. Check your connection and try again.";
 const EXPIRED = "Your Spotify session has ended. Connect Spotify again.";
 
 const saved = (): Saved => (persist.readData(STORE) as Saved | null) ?? {};
@@ -79,8 +81,12 @@ function saveAccount(patch: Partial<Account> | null, owner = currentOwner()): Pr
   return save({ owners });
 }
 
-function get(url: string, init: RequestInit = {}): Promise<Response> {
-  return fetch(url, { ...init, headers: { "User-Agent": UA, ...(init.headers as Record<string, string>) }, signal: AbortSignal.timeout(TIMEOUT_MS) });
+async function get(url: string, init: RequestInit = {}): Promise<Response> {
+  try {
+    return await fetch(url, { ...init, headers: { "User-Agent": UA, ...(init.headers as Record<string, string>) }, signal: AbortSignal.timeout(TIMEOUT_MS) });
+  } catch {
+    throw new SpotifyNetworkError(OFFLINE);
+  }
 }
 
 /** In-session state of the current owner's connection: its token, and why it last failed. */
@@ -125,6 +131,7 @@ async function query(op: Operation, variables: Record<string, unknown>, token: s
     body: JSON.stringify({ variables, operationName: op, extensions: { persistedQuery: { version: 1, sha256Hash: hashOf(op) } } }),
   });
   if (res.status === 401) throw new SpotifySessionError(EXPIRED);
+  if (res.status === 408 || res.status === 429 || res.status >= 500) throw new SpotifyNetworkError(OFFLINE);
   const body = (await res.json().catch(() => null)) as { errors?: { message?: string }[]; data?: unknown } | null;
   if (!retried && body?.errors?.some((e) => /PersistedQueryNotFound/i.test(e?.message ?? ""))) {
     await readPlayer();
@@ -194,6 +201,7 @@ async function mint(cookie: string, fresh = false): Promise<{ token: string; exp
   const res = await get(`${WEB}/api/token?${params}`, { headers: { Cookie: `sp_dc=${cookie}` } });
   const body = (await res.json().catch(() => ({}))) as { accessToken?: unknown; accessTokenExpirationTimestampMs?: unknown; isAnonymous?: unknown; totpVerExpired?: unknown };
   if (res.status === 401 || body.isAnonymous === true) throw new SpotifySessionError(EXPIRED);
+  if (res.status === 408 || res.status === 429 || res.status >= 500) throw new SpotifyNetworkError(OFFLINE);
   if (!fresh && (res.status === 400 || body.totpVerExpired)) return mint(cookie, true);
   if (typeof body.accessToken !== "string") throw new web.SpotifyFormatError(`Spotify's token answered ${res.status}`);
   const expiresAt = typeof body.accessTokenExpirationTimestampMs === "number" ? body.accessTokenExpirationTimestampMs : Date.now() + 3_600_000;
@@ -224,7 +232,7 @@ async function signedIn<T>(read: (token: string) => Promise<T>): Promise<T> {
     s.problem = null;
     return result;
   } catch (err) {
-    s.problem = err instanceof SpotifySessionError ? err.message : CHANGED;
+    s.problem = err instanceof SpotifySessionError || err instanceof SpotifyNetworkError ? err.message : CHANGED;
     console.warn("[bytune] spotify:", err instanceof Error ? err.message : err);
     throw new Error(s.problem);
   }
@@ -276,6 +284,7 @@ export async function spotifyCanvas(searchTerm: string, pick: (hit: web.SpotifyT
 export function spotifyStatus(): SpotifyStatus {
   const a = account();
   if (!a.cookie) return { connected: false };
+  if (!openSecret(a.cookie)) return { connected: false, problem: EXPIRED };
   const { problem } = here();
   return { connected: true, ...(a.name ? { name: a.name } : {}), ...(problem ? { problem } : {}) };
 }

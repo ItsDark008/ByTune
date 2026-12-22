@@ -40,13 +40,60 @@ function safeName(name: string): string {
   return clean || "store";
 }
 
-export function readData(name: string): unknown {
-  const file = path.join(dataDir(), `${safeName(name)}.json`);
+/** Critical auth stores keep a `.bak` copy so a mid-write crash/update kill never wipes logins. */
+const BACKED_UP_STORES = new Set(["google-auth", "rooms-auth", "auth", "spotify", "apple-music", "profile"]);
+
+function tryReadJson(file: string): { ok: true; value: unknown } | { ok: false } {
   try {
-    if (!fs.existsSync(file)) return null;
-    return JSON.parse(fs.readFileSync(file, "utf-8"));
+    if (!fs.existsSync(file)) return { ok: false };
+    const raw = fs.readFileSync(file, "utf-8");
+    if (!raw.trim()) return { ok: false };
+    return { ok: true, value: JSON.parse(raw) };
   } catch {
-    return null;
+    return { ok: false };
+  }
+}
+
+export function readData(name: string): unknown {
+  const clean = safeName(name);
+  const file = path.join(dataDir(), `${clean}.json`);
+  const primary = tryReadJson(file);
+  if (primary.ok) return primary.value;
+  if (BACKED_UP_STORES.has(clean)) {
+    const bak = `${file}.bak`;
+    const backup = tryReadJson(bak);
+    if (backup.ok) {
+      // Self-heal the primary file from the last known good backup.
+      try {
+        fs.copyFileSync(bak, file);
+      } catch {
+        /* ignore */
+      }
+      return backup.value;
+    }
+  }
+  return null;
+}
+
+function updateAuthBackup(file: string, json: string, keepBackup: boolean): void {
+  if (!keepBackup) return;
+  const bak = `${file}.bak`;
+  // Explicit clear (e.g. signOut writing `null`) must also remove the backup so sign-out sticks.
+  if (json === "null") {
+    try {
+      fs.unlinkSync(bak);
+    } catch {
+      /* absent */
+    }
+    return;
+  }
+  // Preserve the previous valid primary file as `.bak` before replacing it.
+  if (tryReadJson(file).ok) {
+    try {
+      fs.copyFileSync(file, bak);
+    } catch {
+      /* best effort */
+    }
   }
 }
 
@@ -54,12 +101,13 @@ export function readData(name: string): unknown {
  * Rename can lose a race with file-system filters (antivirus) on Windows —
  * retry briefly, then fall back to an in-place write so data is never lost.
  */
-async function writeAtomic(file: string, json: string, current: () => boolean): Promise<void> {
+async function writeAtomic(file: string, json: string, current: () => boolean, keepBackup = false): Promise<void> {
   if (!current()) return;
   const tmp = `${file}.${Date.now()}.${Math.random().toString(36).slice(2, 8)}.tmp`;
   activeTemps.add(tmp);
   try {
     await fs.promises.writeFile(tmp, json, "utf-8");
+    updateAuthBackup(file, json, keepBackup);
     for (let attempt = 0; attempt < 4; attempt++) {
       if (!current()) return;
       try {
@@ -92,15 +140,17 @@ export async function drainWrites(): Promise<void> {
 
 export async function writeData(name: string, data: unknown): Promise<void> {
   if (resetting) throw new Error("App data reset in progress");
+  const clean = safeName(name);
   const dir = dataDir();
-  const file = path.join(dir, `${safeName(name)}.json`);
+  const file = path.join(dir, `${clean}.json`);
+  const keepBackup = BACKED_UP_STORES.has(clean);
   // Capture mutable callers (notably sync-meta) before waiting for disk.
   const json = JSON.stringify(data);
   const previous = pendingWrites.get(file) ?? Promise.resolve();
   const generation = resetGeneration;
   const syncVersion = syncVersions.get(file) ?? 0;
   const current = (): boolean => !resetting && generation === resetGeneration && syncVersion === (syncVersions.get(file) ?? 0);
-  const write = previous.catch(() => undefined).then(() => writeAtomic(file, json, current));
+  const write = previous.catch(() => undefined).then(() => writeAtomic(file, json, current, keepBackup));
   pendingWrites.set(file, write);
   try {
     await write;
@@ -117,8 +167,9 @@ export async function writeData(name: string, data: unknown): Promise<void> {
  */
 export function writeDataSync(name: string, data: unknown): void {
   if (resetting) throw new Error("App data reset in progress");
+  const clean = safeName(name);
   const dir = dataDir();
-  const file = path.join(dir, `${safeName(name)}.json`);
+  const file = path.join(dir, `${clean}.json`);
   const json = JSON.stringify(data);
   // Invalidate older queued/in-flight snapshots. Async writes only prepare
   // temp files off-thread; their generation check + commit is synchronous.
@@ -126,6 +177,7 @@ export function writeDataSync(name: string, data: unknown): void {
   const tmp = `${file}.${Date.now()}.${Math.random().toString(36).slice(2, 8)}.tmp`;
   try {
     fs.writeFileSync(tmp, json, "utf-8");
+    updateAuthBackup(file, json, BACKED_UP_STORES.has(clean));
     try {
       fs.renameSync(tmp, file);
     } catch {
@@ -192,10 +244,12 @@ export async function resetAppData(): Promise<void> {
         if (f.startsWith("owner-") && f.endsWith(".json")) names.add(f.slice(0, -5));
       }
       for (const name of names) {
-        try {
-          await fs.promises.unlink(path.join(dir, `${name}.json`));
-        } catch (err) {
-          if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+        for (const ext of [".json", ".json.bak"]) {
+          try {
+            await fs.promises.unlink(path.join(dir, `${name}${ext}`));
+          } catch (err) {
+            if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+          }
         }
       }
       // Do not report success for an incomplete reset (e.g. a locked file).
