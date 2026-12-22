@@ -56,6 +56,7 @@ import { ReplayView } from "./views/ReplayView";
 import { PodcastView } from "./views/PodcastView";
 import { PodcastsView } from "./views/PodcastsView";
 import { MoodView } from "./views/MoodView";
+import { RoomView } from "./views/RoomView";
 import { SearchView } from "./views/SearchView";
 import { SettingsView } from "./views/SettingsView";
 import { prepareSmoothCovers } from "./lib/smoothCovers";
@@ -312,6 +313,8 @@ function CurrentView(): ReactNode {
       return <PodcastsView />;
     case "mood":
       return view.param ? <MoodView params={view.param} /> : null;
+    case "room":
+      return <RoomView />;
     case "settings":
       return <SettingsView />;
     default:

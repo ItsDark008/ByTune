@@ -299,7 +299,10 @@ export function PlayerBar() {
   const toggleLyrics = useUI((s) => s.toggleLyrics);
   const toggleQueue = useUI((s) => s.toggleQueue);
   const toggleRoom = useUI((s) => s.toggleRoom);
-  const roomCode = useRoom((s) => s.view.state?.code ?? null);
+  const viewName = useUI((s) => s.view.name);
+  const roomState = useRoom((s) => s.view.state);
+  const roomCode = roomState?.code ?? null;
+  const roomCount = roomState?.members.length ?? 0;
   const toggleNowPlaying = useUI((s) => s.toggleNowPlaying);
 
   // The miniplayer is a separate native always-on-top window (see
@@ -434,7 +437,22 @@ export function PlayerBar() {
           <BarButton onClick={toggleQueue} title="Queue" active={rightPanel === "queue"}>
             <SpQueue />
           </BarButton>
-          {/* In a room the button stays lit, as the sleep timer's moon does while it runs. */}
+          {/* In a room: live pill opens the expanded RoomView; Users button toggles the compact RightRail panel. */}
+          {roomCode && (
+            <button
+              type="button"
+              onClick={() => useUI.getState().navigate({ name: "room" })}
+              title={`Open Room ${roomCode}`}
+              className={`mr-1 inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full text-[11.5px] font-semibold transition-colors ${
+                viewName === "room"
+                  ? "bg-emerald-400/20 text-emerald-200 border border-emerald-400/40"
+                  : "bg-ink-hi/[0.08] text-ink-hi/85 hover:bg-ink-hi/[0.14] border border-ink-hi/[0.10]"
+              }`}
+            >
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
+              <span className="tabular-nums">{roomCount}</span>
+            </button>
+          )}
           <BarButton onClick={toggleRoom} title={roomCode ? `Room ${roomCode}` : "Room"} active={rightPanel === "room" || !!roomCode}>
             <Users size={16} strokeWidth={2} />
           </BarButton>

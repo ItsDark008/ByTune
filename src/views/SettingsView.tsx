@@ -64,6 +64,7 @@ import {
   Timer,
   Trash2,
   UserRound,
+  Users,
   Volume2,
   VolumeX,
   Wifi,
@@ -75,6 +76,7 @@ import { isWindows } from "../lib/platform";
 import { pickSquareImage } from "../lib/imagePick";
 import { useLibrary } from "../stores/library";
 import { avatarSeed, dayText, shownName, useSession } from "../lib/session";
+import { setRoomAvatarPrivacy } from "../lib/rooms";
 import { openMoveCard } from "../components/MoveToDrive";
 import { displayNameProblem, normalizeDisplayName } from "../lib/account-validators";
 import { askToDisconnectSpotify, connectSpotify, ipcMessage, useSpotify } from "../lib/spotify";
@@ -443,6 +445,7 @@ function AccountPane() {
   const toast = useUI((st) => st.toast);
   const openDialog = useUI((st) => st.openDialog);
   const session = useSession();
+  const shareGoogleAvatarInRooms = useSettings((st) => st.shareGoogleAvatarInRooms);
   const [status, setStatus] = useState<{ lastSyncAt: number | null; state: SyncState; lastError: string | null } | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -650,6 +653,19 @@ function AccountPane() {
         </Group>
       )}
       <ConnectedServices />
+      {signedIn && (
+        <Group title="Rooms">
+          <Row
+            icon={Users}
+            title="Show Google photo in Rooms"
+            note="Share your Google profile picture thumbnail with other listeners, or stay with initials"
+            toggle={{
+              checked: shareGoogleAvatarInRooms,
+              onChange: (v) => void setRoomAvatarPrivacy(v),
+            }}
+          />
+        </Group>
+      )}
       {signedIn && (
         <Group title="Session">
           <Row

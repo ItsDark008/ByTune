@@ -17,7 +17,9 @@ import { useUI, type MenuItem } from "../stores/ui";
 import { dontPlay, useAutoplayInfo } from "../lib/autoplay";
 import { confirmClearHistory, historyMenuItems, trackMenuItems } from "../lib/trackActions";
 import { Artwork, Btn, EqBars, IconBtn, Switch } from "./primitives";
+import { RoomAvatar } from "./RoomAvatar";
 import { RoomPanel } from "./RoomPanel";
+import { canQueueEdit, canSkip } from "../lib/roomSync";
 import { useRoom } from "../stores/room";
 import { upgradeArtwork, wideArtwork } from "../lib/artwork";
 import { useDrag, useTrackDrop } from "../lib/dnd";
@@ -34,8 +36,14 @@ import { playSource } from "../lib/recs/playback";
 import { GlassBackdrop, useGlassDrawn } from "./GlassBackdrop";
 import { DitherGlow } from "./DitherGlow";
 
+interface QueueAuthor {
+  userId: string;
+  name: string;
+  avatarUrl?: string | null;
+}
+
 /** The queue's "Now playing" row — draggable like every other song row. */
-function QueueCurrentRow({ track }: { track: Track }) {
+function QueueCurrentRow({ track, addedBy }: { track: Track; addedBy?: QueueAuthor | null }) {
   const drag = useDrag({ track });
   // Read here, not in QueuePanel: play/pause then doesn't re-render every queue row.
   const playing = usePlayer((s) => s.playing);
@@ -56,7 +64,15 @@ function QueueCurrentRow({ track }: { track: Track }) {
           <FitText text={shortTitle(track.title)} full={track.title} />
           {playing && <EqBars />}
         </div>
-        <FitText text={track.artist} className="text-[12px] text-ink-hi/55 mt-0.5" />
+        <div className="flex items-center gap-1.5 mt-0.5 min-w-0">
+          <FitText text={track.artist} className="text-[12px] text-ink-hi/55" />
+          {addedBy && (
+            <span className="inline-flex items-center gap-1 shrink-0 text-[10.5px] text-ink-hi/50" title={`Added by ${addedBy.name}`}>
+              <RoomAvatar userId={addedBy.userId} name={addedBy.name} avatarUrl={addedBy.avatarUrl} size="xs" />
+              <span className="truncate max-w-[72px]">{addedBy.name}</span>
+            </span>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -64,6 +80,7 @@ function QueueCurrentRow({ track }: { track: Track }) {
 
 function TrackRow({
   track,
+  addedBy,
   isCurrent,
   isPlaying,
   onPlay,
@@ -74,9 +91,10 @@ function TrackRow({
   style,
 }: {
   track: Track;
+  addedBy?: QueueAuthor | null;
   isCurrent?: boolean;
   isPlaying?: boolean;
-  onPlay: () => void;
+  onPlay?: () => void;
   onRemove?: () => void;
   /** hover-only buttons shown before the duration */
   actions?: ReactNode;
@@ -97,7 +115,7 @@ function TrackRow({
           ? (e) => {
               if (e.key === "Enter" && e.target === e.currentTarget) {
                 e.preventDefault();
-                onPlay();
+                onPlay?.();
               } else sortable.onKeyDown(e);
             }
           : undefined
@@ -107,7 +125,7 @@ function TrackRow({
         e.preventDefault();
         useUI.getState().openContextMenu(e.clientX, e.clientY, menu());
       }}
-      className={`fit-host group relative flex items-center gap-3 h-12 px-2 rounded-lg cursor-pointer select-none transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40 ${
+      className={`fit-host group relative flex items-center gap-3 h-12 px-2 rounded-lg ${onPlay ? "cursor-pointer" : "cursor-default"} select-none transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40 ${
         isCurrent ? "bg-ink-hi/[0.14]" : "hover:bg-ink-hi/[0.05]"
       } ${drag.dragging ? "opacity-40" : ""} ${
         // Long queues: off-screen rows skip layout and paint. 3rem is the row's own height (h-12),
@@ -118,7 +136,14 @@ function TrackRow({
       <Artwork src={track.thumb} className="w-9 h-9 rounded-md shrink-0" iconClassName="w-3.5 h-3.5" alt="" />
       <div className="flex-1 min-w-0">
         <FitText text={shortTitle(track.title)} full={track.title} className="text-[13px] font-semibold text-ink-hi" />
-        <FitText text={track.artist} className="text-[11.5px] text-ink-hi/55 mt-0.5" />
+        <div className="flex items-center gap-1.5 mt-0.5 min-w-0">
+          <FitText text={track.artist} className="text-[11.5px] text-ink-hi/55" />
+          {addedBy && (
+            <span className="inline-flex items-center gap-1 shrink-0 text-[10.5px] text-ink-hi/45" title={`Added by ${addedBy.name}`}>
+              <RoomAvatar userId={addedBy.userId} name={addedBy.name} avatarUrl={addedBy.avatarUrl} size="xs" />
+            </span>
+          )}
+        </div>
       </div>
       {isCurrent && isPlaying && <EqBars />}
       {/* Hover buttons sit before the duration on every row, so durations line up. */}
@@ -168,7 +193,20 @@ export function QueuePanel({ onClose }: { onClose: () => void }) {
   const autoplay = useSettings((s) => s.autoplay);
   const setAutoplay = useSettings((s) => s.setAutoplay);
   /** In a room the queue is everyone's, and AutoPlay sits out. */
-  const inRoom = useRoom((s) => s.view.state !== null);
+  const roomView = useRoom((s) => s.view);
+  const roomState = roomView.state;
+  const inRoom = roomState !== null;
+  const allowRoomQueueEdit = !inRoom || canQueueEdit(roomState, roomView.me);
+  const allowRoomSkip = !inRoom || canSkip(roomState, roomView.me);
+  const roomAuthorFor = (t: Track | null | undefined): QueueAuthor | null => {
+    if (!inRoom || !t?.addedBy) return null;
+    const m = roomState.members.find((x) => x.userId === t.addedBy!.userId);
+    return {
+      userId: t.addedBy.userId,
+      name: m?.name ?? t.addedBy.name,
+      avatarUrl: m?.avatarUrl ?? null,
+    };
+  };
   const { seedTitle, loading } = useAutoplayInfo();
   const liked = useLibrary((s) => s.liked);
   const likedIds = useMemo(() => new Set(liked.map((l) => l.id)), [liked]);
@@ -199,7 +237,7 @@ export function QueuePanel({ onClose }: { onClose: () => void }) {
     scrollRef,
     // Your songs and AutoPlay's suggestions each reorder on their own side of the line.
     clamp: (from, target) => (from < line ? Math.min(target, line - 1) : Math.max(target, line + 1)),
-    canDrag: (p) => (p < line ? line > 1 : p > line && suggestions.length > 1),
+    canDrag: (p) => (p < line ? allowRoomQueueEdit && line > 1 : p > line && suggestions.length > 1),
     onCommit: (from, to) => usePlayer.getState().moveUpcoming(queueIndexOf(from), queueIndexOf(to)),
   });
   // Long queues: only the rows near the view are built (art, scrolling titles, drag
@@ -262,17 +300,22 @@ export function QueuePanel({ onClose }: { onClose: () => void }) {
         <TrackRow
           key={stableKey(t.id)}
           track={t}
+          addedBy={roomAuthorFor(t)}
           style={sortable.styleFor(p)}
-          sortable={sortable.rowProps(p)}
-          onPlay={() => jumpTo(index + 1 + p)}
-          onRemove={() => {
-            // Removing a row shifts the list up under a stationary
-            // pointer — the row now under it never fires mouseenter,
-            // so clear the hover wash here (navigate() does the same
-            // for view changes).
-            useUI.getState().setTintThumb(null);
-            removeAt(index + 1 + p);
-          }}
+          sortable={allowRoomQueueEdit ? sortable.rowProps(p) : undefined}
+          onPlay={allowRoomSkip ? () => jumpTo(index + 1 + p) : undefined}
+          onRemove={
+            allowRoomQueueEdit
+              ? () => {
+                  // Removing a row shifts the list up under a stationary
+                  // pointer — the row now under it never fires mouseenter,
+                  // so clear the hover wash here (navigate() does the same
+                  // for view changes).
+                  useUI.getState().setTintThumb(null);
+                  removeAt(index + 1 + p);
+                }
+              : undefined
+          }
         />
       );
     }),
@@ -378,7 +421,7 @@ export function QueuePanel({ onClose }: { onClose: () => void }) {
           </div>
           <div className="px-2 pb-2">
             {current ? (
-              <QueueCurrentRow track={current} />
+              <QueueCurrentRow track={current} addedBy={roomAuthorFor(current)} />
             ) : (
               <div className="px-3 py-6 text-center text-[13px] text-ink-hi/45">
                 Nothing playing — start a track to see your queue here.
@@ -390,7 +433,7 @@ export function QueuePanel({ onClose }: { onClose: () => void }) {
             <div ref={scrollRef} className="flex-1 min-h-0 overflow-y-auto px-2 pb-3">
               <div className="flex items-center gap-3 px-2 pt-2 pb-1.5">
                 <h2 className="flex-1 text-[15px] font-bold tracking-[-0.2px] text-ink-hi">{inRoom ? "Up next in the room" : "Up next"}</h2>
-                {own.length > 0 && (
+                {own.length > 0 && allowRoomQueueEdit && (
                   <button
                     onClick={() => usePlayer.getState().clearUpcoming()}
                     className="text-[13px] font-semibold text-ink-hi/75 hover:text-ink-hi transition-colors"

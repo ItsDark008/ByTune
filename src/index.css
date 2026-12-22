@@ -1862,6 +1862,13 @@ html[data-visual-visible="false"] * {
   -webkit-backdrop-filter: none !important;
 }
 
+/* Rooms hero surface: tinted by artwork/custom --page-* vars, zero heavy blur. */
+.room-hero {
+  background:
+    radial-gradient(620px 340px at 8% -18%, rgb(var(--page-accent) / 0.16), transparent 65%),
+    linear-gradient(180deg, rgb(var(--page-elevated) / 0.52), rgb(var(--page-bg) / 0.72));
+}
+
 /* ---------- text helpers ---------- */
 .micro-label {
   @apply text-[11px] font-semibold uppercase tracking-[0.18em];

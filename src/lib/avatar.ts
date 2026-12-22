@@ -23,6 +23,45 @@ function avatarColor(seed: string): string {
 
 const GOOGLE_AVATAR_HOST = /^lh\d+\.googleusercontent\.com$/i;
 const MAX_AVATAR_URL_LEN = 512;
+export const MAX_FAILED_AVATAR_URLS = 64;
+
+const failedAvatarUrls = new Set<string>();
+
+/** Records an avatar URL that failed to load, evicting the oldest entry past 64 URLs (FIFO). */
+export function rememberFailedAvatarUrl(url: string): void {
+  if (!url) return;
+  if (failedAvatarUrls.has(url)) return;
+  if (failedAvatarUrls.size >= MAX_FAILED_AVATAR_URLS) {
+    const oldest = failedAvatarUrls.values().next().value;
+    if (oldest !== undefined) failedAvatarUrls.delete(oldest);
+  }
+  failedAvatarUrls.add(url);
+}
+
+export function isFailedAvatarUrl(url: string): boolean {
+  return failedAvatarUrls.has(url);
+}
+
+export function clearFailedAvatarUrls(): void {
+  failedAvatarUrls.clear();
+}
+
+export function failedAvatarCacheSize(): number {
+  return failedAvatarUrls.size;
+}
+
+/** Deterministic two-stop gradient for room avatar fallbacks. */
+export function roomAvatarStyle(seed: string, name: string): { letter: string; background: string; color: string } {
+  const base = avatarColor(seed.trim().toLowerCase() || "guest");
+  const idx = AVATAR_COLORS.indexOf(base);
+  const next = AVATAR_COLORS[(idx + 2) % AVATAR_COLORS.length];
+  const letter = name.trim() ? Array.from(name.trim())[0].toUpperCase() : "?";
+  return {
+    letter,
+    color: base,
+    background: `linear-gradient(135deg, ${base} 0%, ${next} 100%)`,
+  };
+}
 
 /**
  * Validates and normalizes a Google profile photo URL for Rooms:

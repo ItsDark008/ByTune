@@ -22,6 +22,7 @@ export type ViewName =
   | "podcast"
   | "podcasts"
   | "mood"
+  | "room"
   | "settings"
   /** a playlist being imported (lib/importSongs) */
   | "import"
