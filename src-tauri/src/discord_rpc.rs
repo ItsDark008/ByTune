@@ -284,6 +284,10 @@ pub fn sanitize_activity(input: &DiscordActivityInput) -> Value {
         .and_then(|raw| parse_room_join_secret(raw).map(|code| format!("bytune-room:v1:{code}")));
 
     if let Some(join_secret) = valid_join {
+        // Discord Desktop only enables chat "+ Invite" and "Ask to Join" buttons when
+        // `type` is 0 (Playing) and `instance` is true alongside `party` + `secrets.join`.
+        obj.insert("type".to_string(), json!(0));
+        obj.insert("instance".to_string(), json!(true));
         obj.insert("secrets".to_string(), json!({ "join": join_secret }));
         // Discord strictly forbids combining `secrets` and `buttons` in the same activity.
     } else if let Some(ref buttons) = input.buttons {
@@ -1041,7 +1045,8 @@ mod tests {
         };
 
         let out = sanitize_activity(&input);
-        assert_eq!(out["type"], 2);
+        assert_eq!(out["type"], 0, "joinable room uses type 0 so Discord enables chat/profile invites");
+        assert_eq!(out["instance"], true, "joinable room sets instance=true for Discord invites");
         assert_eq!(out["details"].as_str().unwrap().chars().count(), 128);
         assert!(out["state"].as_str().unwrap().chars().count() >= 2);
         assert!(out["assets"].get("large_image").is_none(), "http:// image stripped");
@@ -1068,6 +1073,8 @@ mod tests {
             ]),
         };
         let solo_out = sanitize_activity(&solo);
+        assert_eq!(solo_out["type"], 2);
+        assert!(solo_out.get("instance").is_none());
         assert_eq!(solo_out["assets"]["large_image"], "https://i.ytimg.com/vi/abc/hqdefault.jpg");
         assert_eq!(solo_out["buttons"].as_array().unwrap().len(), 1);
         assert_eq!(solo_out["buttons"][0]["label"], "Get ByTune");

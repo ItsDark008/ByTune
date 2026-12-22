@@ -218,6 +218,7 @@ test("buildDiscordActivity enforces Room party.size, secrets.join mutual exclusi
     offsetMs: 0,
     nowMs: now,
   });
+  assert.equal(openRoom.type, 0, "joinable room uses type 0 so Discord shows Invite / Ask to Join");
   assert.deepEqual(openRoom.party, { id: "bytune-party-room-uuid-1", current: 3, max: 10 });
   assert.equal(openRoom.secrets.join, "bytune-room:v1:K7M2QX");
   assert.equal(openRoom.buttons, undefined, "never combine buttons and secrets");
@@ -237,6 +238,7 @@ test("buildDiscordActivity enforces Room party.size, secrets.join mutual exclusi
     offsetMs: 0,
     nowMs: now,
   });
+  assert.equal(locked.type, 2, "non-joinable locked room stays Listening");
   assert.equal(locked.secrets, undefined);
   assert.match(locked.assets.smallText, /locked room · 3\/10/i);
 

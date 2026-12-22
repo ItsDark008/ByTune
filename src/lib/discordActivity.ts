@@ -234,7 +234,8 @@ export function buildDiscordActivity(ctx: DiscordActivityContext): DiscordActivi
           : roomSmallText;
 
       return {
-        type: 2,
+        // Discord Desktop only exposes "+ Invite" in chat and "Ask to Join" on type 0 (Playing).
+        type: secrets ? 0 : 2,
         details,
         state,
         ...(timestamps ? { timestamps } : {}),
