@@ -254,6 +254,13 @@ pub fn register_window_activity(app: &AppHandle, win: &WebviewWindow, window_id:
     let _ = st.window.snapshot_for(&label, win, window_id);
 }
 
+pub fn unregister_window_activity(app: &AppHandle, label: &str) {
+    let st = app.state::<AppState>();
+    if let Ok(mut map) = st.window.activities.lock() {
+        map.remove(label);
+    };
+}
+
 /* ------------------------------------------------------------------ */
 /* Main window creation & OS chrome                                   */
 /* ------------------------------------------------------------------ */

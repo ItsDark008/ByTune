@@ -36,7 +36,15 @@ if (process.env.BYTUNE_SIDECAR_TEST !== "1") {
   console.debug = writeStderr;
 
   // YouTube pages can send >16 KB response headers (Node default limit).
-  setGlobalDispatcher(new Agent({ maxHeaderSize: 64 * 1024 }));
+  // Cap idle connection retention so undici releases sockets and buffers promptly.
+  setGlobalDispatcher(
+    new Agent({
+      maxHeaderSize: 64 * 1024,
+      keepAliveTimeout: 10_000,
+      keepAliveMaxTimeout: 30_000,
+      connections: 16,
+    })
+  );
 
   process.on("uncaughtException", (err) => {
     console.error("[bytune-sidecar] uncaught exception:", err);

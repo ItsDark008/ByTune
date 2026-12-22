@@ -265,6 +265,7 @@ impl PipManager {
             WindowEvent::Destroyed => {
                 let st = app_evt.state::<AppState>();
                 st.pip.stop_cursor_watch();
+                crate::window::unregister_window_activity(&app_evt, "pip");
                 let _ = app_evt.emit_to("main", "pip:open-changed", false);
             }
             _ => {}

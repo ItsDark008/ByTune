@@ -15,10 +15,22 @@ export interface ShadowPicture {
 }
 
 const made = new Map<string, Promise<ShadowPicture | null>>();
-const MAX_KEPT = 64;
+const MAX_KEPT = 48;
 /** Pictures on screen, by URL: one dropped from the cache while shown is let go once nothing shows it. */
 const shown = new Map<string, number>();
 const dropped = new Set<string>();
+
+/** Revoke cached shadow blob URLs that are not currently mounted on screen. */
+export function trimShadowCache(): void {
+  for (const [key, picture] of made) {
+    made.delete(key);
+    void picture.then((p) => {
+      if (!p) return;
+      if (shown.has(p.url)) dropped.add(p.url);
+      else URL.revokeObjectURL(p.url);
+    });
+  }
+}
 
 /** Marks a picture as shown; the returned function lets it go. */
 export function holdPicture(url: string): () => void {

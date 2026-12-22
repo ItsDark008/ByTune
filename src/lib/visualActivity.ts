@@ -1,6 +1,10 @@
 import { useCallback, useRef, useSyncExternalStore } from "react";
+import { clearCoverBitmapCache } from "./ditherGlow";
+import { trimShadowCache } from "./softShadow";
 import { createVisualActivity } from "./visualActivityCore";
 import { activityState, observeWindowActivity, type WindowActivity } from "./windowActivity";
+
+const HIDDEN_CACHE_TRIM_MS = 15_000;
 
 /** Decorative motion needs focus; functional presentation only needs visibility.
  * Each renderer owns these stores for its own native BrowserWindow. */
@@ -33,6 +37,13 @@ export function useVisualSnapshot<T>(subscribe: (notify: () => void) => () => vo
 export function initializeVisualActivity(): () => void {
   const bridge = window.bytune;
   let native: WindowActivity | null = null;
+  let hiddenTrimTimer: number | null = null;
+  const clearHiddenTrim = (): void => {
+    if (hiddenTrimTimer !== null) {
+      window.clearTimeout(hiddenTrimTimer);
+      hiddenTrimTimer = null;
+    }
+  };
   const update = (): void => {
     const visible = document.visibilityState !== "hidden";
     const state = native?.state ?? (bridge ? "hidden" : activityState({ visible, minimized: false, focused: document.hasFocus() }));
@@ -43,6 +54,17 @@ export function initializeVisualActivity(): () => void {
     document.documentElement.dataset.visualVisible = String(windowVisible);
     visualActivity.setActive(active);
     visibleActivity.setActive(windowVisible);
+    if (windowVisible) {
+      clearHiddenTrim();
+    } else if (hiddenTrimTimer === null) {
+      hiddenTrimTimer = window.setTimeout(() => {
+        hiddenTrimTimer = null;
+        if (!visibleActivity.getSnapshot()) {
+          clearCoverBitmapCache();
+          trimShadowCache();
+        }
+      }, HIDDEN_CACHE_TRIM_MS);
+    }
   };
   update();
   const off = bridge ? observeWindowActivity(bridge, (state) => { native = state; update(); }) : () => {};
@@ -53,6 +75,7 @@ export function initializeVisualActivity(): () => void {
     window.addEventListener("blur", update);
   }
   const dispose = (): void => {
+    clearHiddenTrim();
     off();
     document.removeEventListener("visibilitychange", update);
     window.removeEventListener("focus", update);

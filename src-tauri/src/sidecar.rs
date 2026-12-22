@@ -92,6 +92,7 @@ pub struct SidecarManager {
     app: AppHandle,
     next_id: AtomicU64,
     quitting: AtomicBool,
+    start_lock: Mutex<()>,
     process: Mutex<Option<RunningProcess>>,
     pending: Arc<Mutex<PendingMap>>,
 }
@@ -102,13 +103,22 @@ impl SidecarManager {
             app,
             next_id: AtomicU64::new(1),
             quitting: AtomicBool::new(false),
+            start_lock: Mutex::new(()),
             process: Mutex::new(None),
             pending: Arc::new(Mutex::new(HashMap::new())),
         })
     }
 
     /// Starts the sidecar (if not already running) and performs the `init` handshake.
+    /// Serialized by `start_lock` so concurrent boot callers never spawn duplicate processes.
     pub async fn ensure_started(self: &Arc<Self>) -> Result<(), String> {
+        {
+            let guard = self.process.lock().await;
+            if guard.is_some() {
+                return Ok(());
+            }
+        }
+        let _start_guard = self.start_lock.lock().await;
         {
             let guard = self.process.lock().await;
             if guard.is_some() {
@@ -523,7 +533,7 @@ fn build_sidecar_command(app: &AppHandle) -> Result<Command, String> {
         ];
         if let Some(script) = candidates.into_iter().find(|p| p.exists()) {
             let mut cmd = Command::new("node");
-            cmd.arg(script);
+            cmd.arg("--max-old-space-size=256").arg(script);
             return Ok(cmd);
         }
     }

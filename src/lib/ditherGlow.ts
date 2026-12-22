@@ -373,7 +373,16 @@ function insideRounded(x: number, y: number, w: number, h: number, r: number): n
 /* ---------------- covers ---------------- */
 
 const COVER_PX = 256;
+const COVER_CACHE_MAX = 32;
 const covers = new Map<string, Promise<ImageBitmap | null>>();
+
+/** Release all cached cover ImageBitmaps (rebuilt lazily when the window is visible again). */
+export function clearCoverBitmapCache(): void {
+  for (const [k, bmp] of covers) {
+    covers.delete(k);
+    void bmp.then((b) => b?.close());
+  }
+}
 
 /** An SVG data URL with no size of its own (ByTune's sleeves) can't be drawn: give it one. */
 function sized(src: string): string {
@@ -383,7 +392,7 @@ function sized(src: string): string {
   return `data:image/svg+xml,${encodeURIComponent(body.replace("<svg", `<svg width="${COVER_PX}" height="${COVER_PX}"`))}`;
 }
 
-/** The cover, at most 256 px a side, kept for the session (the 48 newest). */
+/** The cover, at most 256 px a side, kept for the session (the 32 newest). */
 function coverBitmap(src: string): Promise<ImageBitmap | null> {
   let hit = covers.get(src);
   if (hit) {
@@ -410,7 +419,7 @@ function coverBitmap(src: string): Promise<ImageBitmap | null> {
   })();
   covers.set(src, hit);
   for (const [old, bmp] of covers) {
-    if (covers.size <= 48) break;
+    if (covers.size <= COVER_CACHE_MAX) break;
     covers.delete(old);
     void bmp.then((b) => b?.close());
   }

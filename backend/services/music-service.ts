@@ -827,10 +827,10 @@ export interface LyricsMeta {
 }
 
 const lyricCache = new Map<string, LyricsResult | null>();
-const LYRIC_CACHE_MAX = 400;
-const QUEUE_CREDITS_CACHE_MAX = 600;
-const DURATION_CACHE_MAX = 2000;
-const RESOLVE_CACHE_MAX = 500;
+const LYRIC_CACHE_MAX = 200;
+const QUEUE_CREDITS_CACHE_MAX = 300;
+const DURATION_CACHE_MAX = 1000;
+const RESOLVE_CACHE_MAX = 250;
 
 /** Keep session Maps bounded: FIFO-evict the oldest entry past max. */
 export function evictOldest<T>(map: Map<string, T>, max: number): void {
@@ -855,7 +855,12 @@ async function resolveQueueCredits(
   videoId: string
 ): Promise<{ artist: string; album?: string; durationSec: number } | undefined> {
   if (!videoId) return undefined;
-  if (queueCreditsCache.has(videoId)) return queueCreditsCache.get(videoId) ?? undefined;
+  if (queueCreditsCache.has(videoId)) {
+    const hit = queueCreditsCache.get(videoId) ?? null;
+    queueCreditsCache.delete(videoId);
+    queueCreditsCache.set(videoId, hit);
+    return hit ?? undefined;
+  }
   try {
     const yt = await getYT();
     const res = await yt.actions.execute("next", {
@@ -1273,6 +1278,10 @@ export function resolveStream(
             clen: picked.clen,
           };
           const ts = Date.now();
+          for (const [k, entry] of resolveCache) {
+            if (ts >= entry.expiresAt) resolveCache.delete(k);
+          }
+          resolveCache.delete(key);
           resolveCache.set(key, { value, ts, expiresAt: ts + streamTtlMs(value.url, ts) });
           evictOldest(resolveCache, RESOLVE_CACHE_MAX);
           return value;

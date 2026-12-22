@@ -1745,7 +1745,9 @@ function setupMediaSession(): void {
   window.bytune?.onMediaAction((a) =>
     actions.get(a.action)?.({ action: a.action, seekTime: a.seekTime } as MediaSessionActionDetails)
   );
-  window.setInterval(syncPositionState, 1000);
+  window.setInterval(() => {
+    if (usePlayer.getState().playing) syncPositionState();
+  }, 1000);
   // Every play, pause and change of song tells the session which state ByTune is in.
   const now = usePlayer.getState();
   syncPlaybackState(!!now.queue[now.index], now.playing);

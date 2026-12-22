@@ -111,6 +111,8 @@ impl StreamProxy {
 
         let client = reqwest::Client::builder()
             .connect_timeout(UPSTREAM_TIMEOUT)
+            .pool_max_idle_per_host(2)
+            .pool_idle_timeout(Duration::from_secs(30))
             .build()
             .map_err(|e| format!("stream proxy http client failed: {e}"))?;
 

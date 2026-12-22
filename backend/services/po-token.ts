@@ -62,7 +62,7 @@ function ensureDom(): void {
   globalAny.location = dom.window.location;
   globalAny.origin = dom.window.origin;
   if (!Reflect.has(globalThis, "navigator")) {
-    Object.defineProperty(globalThis, "navigator", { value: dom.window.navigator });
+    Object.defineProperty(globalThis, "navigator", { value: dom.window.navigator, configurable: true });
   }
   // The BotGuard VM expects a browser-like global: give it the DOM window's
   // event APIs and the `self` alias that browsers provide.
@@ -74,6 +74,32 @@ function ensureDom(): void {
   if (typeof globalAny.atob !== "function") globalAny.atob = dom.window.atob.bind(dom.window);
   domWindow = dom.window;
   domReady = true;
+}
+
+/**
+ * Release the JSDOM window and BotGuard globals once minting finishes.
+ * The minted PO token is cached for 3 hours, so keeping a full DOM tree and
+ * BotGuard VM alive in RAM between mints wastes tens of MBs.
+ */
+function teardownDom(globalName?: string): void {
+  const globalAny = globalThis as any;
+  try {
+    domWindow?.close();
+  } catch {
+    /* best-effort DOM teardown */
+  }
+  domWindow = null;
+  domReady = false;
+  delete globalAny.window;
+  delete globalAny.document;
+  delete globalAny.location;
+  delete globalAny.origin;
+  delete globalAny.addEventListener;
+  delete globalAny.removeEventListener;
+  delete globalAny.dispatchEvent;
+  delete globalAny.self;
+  delete globalAny.yt;
+  if (globalName) delete globalAny[globalName];
 }
 
 function waaHeaders(): Record<string, string> {
@@ -187,79 +213,85 @@ async function fetchChallengeFromAttGet(): Promise<ChallengeData | undefined> {
 async function mintWithChallenge(challenge: ChallengeData, visitorData: string): Promise<MintedToken> {
   ensureDom();
   const globalAny = globalThis as any;
-
-  if (challenge.ytcfg) {
-    // BotGuard reads yt.config_ (EVENT_ID etc.) for homepage challenges.
-    globalAny.yt = { config_: challenge.ytcfg };
-    if (globalAny.window) globalAny.window.yt = { config_: challenge.ytcfg };
-  }
-  if (!(globalAny as any)[challenge.globalName]) {
-    new Function(challenge.interpreterJS)();
-  }
-  if (!globalAny[challenge.globalName]) {
-    throw new Error(`Interpreter did not define global '${challenge.globalName}'`);
-  }
-
-  const botguard = await BotGuardClient.create({
-    globalObject: globalAny,
-    globalName: challenge.globalName,
-    program: challenge.program,
-  });
-
-  const webPoSignalOutput: any[] = [];
-  const botguardResponse = await botguard.snapshot({ webPoSignalOutput } as any, 20000);
-  console.log(
-    `[bytune] BotGuard snapshot: len=${String(botguardResponse ?? "").length} head=${String(botguardResponse ?? "").slice(0, 200)}`
-  );
-  if (!botguardResponse) throw new Error("BotGuard snapshot returned nothing");
-
-  const itRes = await fetch(buildURL("GenerateIT"), {
-    method: "POST",
-    headers: waaHeaders(),
-    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-    body: JSON.stringify([REQUEST_KEY, botguardResponse]),
-  });
-  const itRaw = await itRes.text();
-  let parsed: any;
+  let botguard: BotGuardClient | null = null;
   try {
-    parsed = JSON.parse(itRaw);
-  } catch {
-    throw new Error(`GenerateIT returned non-JSON (HTTP ${itRes.status}): ${itRaw.slice(0, 120)}`);
-  }
-  let integrityToken: string | undefined;
-  let estimatedTtlSecs: number | undefined;
-  if (Array.isArray(parsed)) {
-    // Slot layout has shifted over time — take the long websafe string
-    // wherever it appears (slot 1 historically, slot 4 in some responses).
-    integrityToken = parsed.find((v: unknown) => typeof v === "string" && v.length >= 40) as
-      | string
-      | undefined;
-    estimatedTtlSecs = parsed.find((v: unknown) => typeof v === "number") as number | undefined;
-  } else if (parsed && typeof parsed === "object") {
-    integrityToken = parsed.integrityToken ?? parsed.token;
-    estimatedTtlSecs = parsed.estimatedTtlSecs;
-    if (!integrityToken && !estimatedTtlSecs) {
-      throw new Error(`GenerateIT unexpected object (HTTP ${itRes.status}): ${itRaw.slice(0, 160)}`);
+    if (challenge.ytcfg) {
+      // BotGuard reads yt.config_ (EVENT_ID etc.) for homepage challenges.
+      globalAny.yt = { config_: challenge.ytcfg };
+      if (globalAny.window) globalAny.window.yt = { config_: challenge.ytcfg };
     }
-  } else {
-    throw new Error(`GenerateIT unexpected response (HTTP ${itRes.status}): ${itRaw.slice(0, 160)}`);
-  }
-  if (!integrityToken) {
-    throw new Error(`GenerateIT returned no integrity token (HTTP ${itRes.status}): ${itRaw.slice(0, 200)}`);
-  }
-  const integrityTokenData = {
-    integrityToken,
-    estimatedTtlSecs,
-    mintRefreshThreshold: Array.isArray(parsed) ? null : parsed?.mintRefreshThreshold,
-    websafeFallbackToken: integrityToken,
-  };
+    if (!(globalAny as any)[challenge.globalName]) {
+      new Function(challenge.interpreterJS)();
+    }
+    if (!globalAny[challenge.globalName]) {
+      throw new Error(`Interpreter did not define global '${challenge.globalName}'`);
+    }
 
-  const minter = await WebPoMinter.create(integrityTokenData, webPoSignalOutput);
-  const poToken = await minter.mintAsWebsafeString(visitorData);
-  if (!poToken) throw new Error("Minting returned no token");
+    botguard = await BotGuardClient.create({
+      globalObject: globalAny,
+      globalName: challenge.globalName,
+      program: challenge.program,
+    });
 
-  void botguard.shutdown().catch(() => undefined);
-  return { poToken, visitorData, mintedAt: Date.now() };
+    const webPoSignalOutput: any[] = [];
+    const botguardResponse = await botguard.snapshot({ webPoSignalOutput } as any, 20000);
+    console.log(
+      `[bytune] BotGuard snapshot: len=${String(botguardResponse ?? "").length} head=${String(botguardResponse ?? "").slice(0, 200)}`
+    );
+    if (!botguardResponse) throw new Error("BotGuard snapshot returned nothing");
+
+    const itRes = await fetch(buildURL("GenerateIT"), {
+      method: "POST",
+      headers: waaHeaders(),
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+      body: JSON.stringify([REQUEST_KEY, botguardResponse]),
+    });
+    const itRaw = await itRes.text();
+    let parsed: any;
+    try {
+      parsed = JSON.parse(itRaw);
+    } catch {
+      throw new Error(`GenerateIT returned non-JSON (HTTP ${itRes.status}): ${itRaw.slice(0, 120)}`);
+    }
+    let integrityToken: string | undefined;
+    let estimatedTtlSecs: number | undefined;
+    if (Array.isArray(parsed)) {
+      // Slot layout has shifted over time — take the long websafe string
+      // wherever it appears (slot 1 historically, slot 4 in some responses).
+      integrityToken = parsed.find((v: unknown) => typeof v === "string" && v.length >= 40) as
+        | string
+        | undefined;
+      estimatedTtlSecs = parsed.find((v: unknown) => typeof v === "number") as number | undefined;
+    } else if (parsed && typeof parsed === "object") {
+      integrityToken = parsed.integrityToken ?? parsed.token;
+      estimatedTtlSecs = parsed.estimatedTtlSecs;
+      if (!integrityToken && !estimatedTtlSecs) {
+        throw new Error(`GenerateIT unexpected object (HTTP ${itRes.status}): ${itRaw.slice(0, 160)}`);
+      }
+    } else {
+      throw new Error(`GenerateIT unexpected response (HTTP ${itRes.status}): ${itRaw.slice(0, 160)}`);
+    }
+    if (!integrityToken) {
+      throw new Error(`GenerateIT returned no integrity token (HTTP ${itRes.status}): ${itRaw.slice(0, 200)}`);
+    }
+    const integrityTokenData = {
+      integrityToken,
+      estimatedTtlSecs,
+      mintRefreshThreshold: Array.isArray(parsed) ? null : parsed?.mintRefreshThreshold,
+      websafeFallbackToken: integrityToken,
+    };
+
+    const minter = await WebPoMinter.create(integrityTokenData, webPoSignalOutput);
+    const poToken = await minter.mintAsWebsafeString(visitorData);
+    if (!poToken) throw new Error("Minting returned no token");
+
+    return { poToken, visitorData, mintedAt: Date.now() };
+  } finally {
+    if (botguard) {
+      await botguard.shutdown().catch(() => undefined);
+    }
+    teardownDom(challenge.globalName);
+  }
 }
 
 async function mint(visitorData: string): Promise<MintedToken> {

@@ -19,6 +19,7 @@ export interface ArtistPanelData {
   albumFill: string | null;
 }
 
+const ARTIST_IMAGE_CACHE_MAX = 128;
 const cache = new Map<string, ArtistPanelData>();
 
 const JUNK_ARTIST = "unknown artist";
@@ -100,13 +101,21 @@ export function useArtistImage(track: Track | null): ArtistPanelData {
     if (!key) return;
     const cached = cache.get(key);
     if (cached) {
+      cache.delete(key);
+      cache.set(key, cached);
       setData(cached);
       return;
     }
     let cancelled = false;
     setData({ artistImage: null, albumFill: null });
     void resolve(track).then((res) => {
+      cache.delete(key);
       cache.set(key, res);
+      while (cache.size > ARTIST_IMAGE_CACHE_MAX) {
+        const oldest = cache.keys().next().value;
+        if (oldest === undefined) break;
+        cache.delete(oldest);
+      }
       if (!cancelled) setData(res);
     });
     return () => {

@@ -246,6 +246,15 @@ let appleRetryAt = 0;
 let appleReading: Promise<string | null> | null = null;
 /** Tokens the catalog has turned down: the bundle ships several JWTs, and only the web player's is honoured. */
 const appleRejected = new Set<string>();
+const APPLE_REJECTED_MAX = 64;
+function rejectAppleToken(jwt: string): void {
+  appleRejected.add(jwt);
+  while (appleRejected.size > APPLE_REJECTED_MAX) {
+    const first = appleRejected.keys().next().value;
+    if (first === undefined) break;
+    appleRejected.delete(first);
+  }
+}
 
 /** A JWT's expiry, and whether it names itself the web player's (header kid, payload issuer). */
 function readJwt(jwt: string): { expiresAt: number; webPlayer: boolean } | null {
@@ -294,7 +303,7 @@ async function appleGet(url: string, bearer: string): Promise<any> {
       signal: AbortSignal.timeout(8000),
     });
     if (res.status === 401) {
-      appleRejected.add(bearer);
+      rejectAppleToken(bearer);
       if (appleToken?.jwt === bearer) appleToken = null;
     }
     return res.ok ? await res.json() : null;
@@ -422,7 +431,8 @@ interface AppleArtistArtwork {
   motion?: Promise<string | null>;
 }
 
-const artistArtworkCache = new Map<string, Promise<AppleArtistArtwork | null>>();
+const ARTIST_ARTWORK_TTL_MS = 30 * 60_000;
+const artistArtworkCache = new Map<string, { at: number; value: Promise<AppleArtistArtwork | null> }>();
 
 function appleAsset(value: unknown, host: RegExp): value is string {
   if (typeof value !== "string") return false;
@@ -483,10 +493,17 @@ async function resolveArtistMotion(videos: string[]): Promise<string | null> {
 export async function artistArtworkFor(name: string, animate: boolean): Promise<ArtistArtwork | null> {
   const store = appleStorefront();
   const key = `${store}|${artistNameKey(name)}`;
-  let pending = artistArtworkCache.get(key);
-  if (!pending) {
+  const now = Date.now();
+  const hit = artistArtworkCache.get(key);
+  let pending: Promise<AppleArtistArtwork | null>;
+  if (hit && now - hit.at < ARTIST_ARTWORK_TTL_MS) {
+    artistArtworkCache.delete(key);
+    artistArtworkCache.set(key, hit);
+    pending = hit.value;
+  } else {
+    artistArtworkCache.delete(key);
     pending = appleArtistArtwork(name, store).catch(() => null);
-    artistArtworkCache.set(key, pending);
+    artistArtworkCache.set(key, { at: now, value: pending });
     music.evictOldest(artistArtworkCache, 64);
   }
   const artwork = await pending;
@@ -507,9 +524,11 @@ async function spotifySource(title: string, artist: string, album?: string): Pro
 
 interface Entry {
   hit: CanvasHit | null;
+  at: number;
 }
 const cache = new Map<string, Entry>();
 const CACHE_MAX = 64;
+const CACHE_TTL_MS = 60 * 60_000;
 let inFlight: Promise<CanvasHit | null> | null = null;
 let inFlightKey = "";
 
@@ -529,8 +548,14 @@ export async function canvasFor(
   const album = rawAlbum ? cleaned(rawAlbum) : undefined;
   const key = `${normalizeForMatch(title)}|${normalizeForMatch(artist)}|${album ? normalizeForMatch(album) : ""}`;
   if (!normalizeForMatch(title) || !normalizeForMatch(artist)) return null;
+  const now = Date.now();
   const cached = cache.get(key);
-  if (cached) return cached.hit;
+  if (cached && now - cached.at < CACHE_TTL_MS) {
+    cache.delete(key);
+    cache.set(key, cached);
+    return cached.hit;
+  }
+  if (cached) cache.delete(key);
   if (inFlight && inFlightKey === key) return inFlight;
 
   inFlightKey = key;
@@ -540,11 +565,11 @@ export async function canvasFor(
       (await tidalCanvas(title, artist, album).catch(none)) ??
       (await communityCanvas(title, artist, album).catch(none)) ??
       (await spotifySource(title, artist, album).catch(none));
-    cache.set(key, { hit });
-    while (cache.size > CACHE_MAX) {
-      const first = cache.keys().next().value;
-      if (first === undefined) break;
-      cache.delete(first);
+    const ts = Date.now();
+    cache.set(key, { hit, at: ts });
+    for (const [k, entry] of cache) {
+      if (ts - entry.at >= CACHE_TTL_MS || cache.size > CACHE_MAX) cache.delete(k);
+      else break;
     }
     return hit;
   })().finally(() => {

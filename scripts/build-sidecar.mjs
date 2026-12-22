@@ -22,10 +22,13 @@ try {
   /* no .env: guest-only or CI secrets */
 }
 
-const supabaseUrl = process.env.BYTUNE_SUPABASE_URL ?? "";
-const supabaseKey = process.env.BYTUNE_SUPABASE_KEY ?? "";
-const googleId = process.env.BYTUNE_GOOGLE_CLIENT_ID ?? "";
-const googleSecret = process.env.BYTUNE_GOOGLE_CLIENT_SECRET ?? "";
+const normalizeSupabaseUrl = (raw) =>
+  String(raw ?? "").trim().replace(/\/+$/, "").replace(/\/rest\/v1$/i, "").replace(/\/+$/, "");
+
+const supabaseUrl = normalizeSupabaseUrl(process.env.BYTUNE_SUPABASE_URL);
+const supabaseKey = (process.env.BYTUNE_SUPABASE_KEY ?? "").trim();
+const googleId = (process.env.BYTUNE_GOOGLE_CLIENT_ID ?? "").trim();
+const googleSecret = (process.env.BYTUNE_GOOGLE_CLIENT_SECRET ?? "").trim();
 
 if (!supabaseUrl || !supabaseKey) {
   if (process.env.BYTUNE_RELEASE === "1") {
@@ -139,6 +142,8 @@ fs.writeFileSync(
       disableExperimentalSEAWarning: true,
       useSnapshot: false,
       useCodeCache: false,
+      execArgv: ["--max-old-space-size=256"],
+      execArgvExtension: "none",
     },
     null,
     2

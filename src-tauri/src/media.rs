@@ -52,28 +52,38 @@ pub struct MediaControlsManager {
     enabled: bool,
     stopped: AtomicBool,
     cover_seq: AtomicU64,
+    launch_lock: Mutex<()>,
     proc: Mutex<Option<HelperProc>>,
     restarts: Mutex<u32>,
     display: Mutex<Option<DisplayState>>,
     playing: Mutex<bool>,
     timeline: Mutex<Option<(f64, f64)>>,
     cached_thumb: Mutex<(String, String)>,
+    http: Option<reqwest::Client>,
 }
 
 impl MediaControlsManager {
     pub fn new(app: AppHandle) -> Arc<Self> {
         let enabled = cfg!(target_os = "windows") && resolve_helper_path(&app).is_some();
+        let http = reqwest::Client::builder()
+            .timeout(Duration::from_secs(10))
+            .pool_max_idle_per_host(1)
+            .pool_idle_timeout(Duration::from_secs(30))
+            .build()
+            .ok();
         Arc::new(Self {
             app,
             enabled,
             stopped: AtomicBool::new(false),
             cover_seq: AtomicU64::new(0),
+            launch_lock: Mutex::new(()),
             proc: Mutex::new(None),
             restarts: Mutex::new(0),
             display: Mutex::new(None),
             playing: Mutex::new(false),
             timeline: Mutex::new(None),
             cached_thumb: Mutex::new((String::new(), String::new())),
+            http,
         })
     }
 
@@ -89,6 +99,10 @@ impl MediaControlsManager {
 
     async fn launch(self: &Arc<Self>) {
         if !self.enabled || self.stopped.load(Ordering::SeqCst) {
+            return;
+        }
+        let _launch_guard = self.launch_lock.lock().await;
+        if self.proc.lock().await.is_some() {
             return;
         }
         let Some(helper_path) = resolve_helper_path(&self.app) else {
@@ -335,9 +349,8 @@ impl MediaControlsManager {
         }
         if thumb.to_ascii_lowercase().starts_with("https://") {
             let upgraded = upgrade_cover_url(thumb);
-            let client = match reqwest::Client::builder().timeout(Duration::from_secs(10)).build() {
-                Ok(c) => c,
-                Err(_) => return String::new(),
+            let Some(ref client) = self.http else {
+                return String::new();
             };
             let Ok(res) = client.get(&upgraded).send().await else {
                 return String::new();
@@ -365,8 +378,9 @@ impl MediaControlsManager {
 
     pub async fn stop(&self) {
         self.stopped.store(true, Ordering::SeqCst);
-        let mut guard = self.proc.lock().await;
-        *guard = None;
+        *self.proc.lock().await = None;
+        *self.display.lock().await = None;
+        *self.cached_thumb.lock().await = (String::new(), String::new());
     }
 }
 

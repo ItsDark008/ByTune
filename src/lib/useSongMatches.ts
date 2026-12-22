@@ -15,6 +15,7 @@ export type MatchState =
   /** the search itself failed (offline); retried on request */
   | { state: "failed" };
 
+const KNOWN_MATCHES_MAX = 500;
 const known = new Map<string, MatchState>();
 const keyOf = (s: ImportSong, prefer: string): string => `${s.spotifyId ?? `${s.title}|${s.artist}|${s.duration}`}|${prefer}`;
 
@@ -44,7 +45,13 @@ export function useSongMatches(songs: ImportSong[] | null, prefer: string, attem
         try {
           const track = await requireBridge().matchSong(songs[i], prefer);
           out[i] = track ? { state: "matched", track } : { state: "missing" };
+          known.delete(keyOf(songs[i], prefer));
           known.set(keyOf(songs[i], prefer), out[i]);
+          while (known.size > KNOWN_MATCHES_MAX) {
+            const oldest = known.keys().next().value;
+            if (oldest === undefined) break;
+            known.delete(oldest);
+          }
         } catch {
           out[i] = { state: "failed" };
         }

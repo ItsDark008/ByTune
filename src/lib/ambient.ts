@@ -17,6 +17,7 @@ export interface Palette {
   secondary: string;
 }
 
+const AMBIENT_CACHE_MAX = 128;
 const cache = new Map<string, Palette>();
 
 /* Neutral fallback: no hue of its own, so an unread sleeve stays black.
@@ -61,13 +62,21 @@ export async function setAmbientFromArtwork(url: string | undefined | null): Pro
   }
   const cached = cache.get(url);
   if (cached) {
+    cache.delete(url);
+    cache.set(url, cached);
     applyPalette(cached);
     return cached;
   }
 
   const palette = await extractPalette(url);
   if (palette) {
+    cache.delete(url);
     cache.set(url, palette);
+    while (cache.size > AMBIENT_CACHE_MAX) {
+      const oldest = cache.keys().next().value;
+      if (oldest === undefined) break;
+      cache.delete(oldest);
+    }
     applyPalette(palette);
     return palette;
   }

@@ -58,6 +58,16 @@ let started = false;
 export function prepareSmoothCovers(): void {
   if (started || typeof document === "undefined") return;
   started = true;
+  if (typeof window !== "undefined") {
+    window.addEventListener(
+      "pagehide",
+      () => {
+        for (const blobUrl of smoothSleeves.values()) URL.revokeObjectURL(blobUrl);
+        smoothSleeves.clear();
+      },
+      { once: true }
+    );
+  }
   void (async () => {
     for (const url of [SPOTIFY_SLEEVE, APPLE_SLEEVE, SPACE_COVER, LIKED_COVER, REPLAY_COVER, DOWNLOADS_COVER, LOCAL_COVER]) {
       try {
