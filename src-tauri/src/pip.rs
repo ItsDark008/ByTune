@@ -250,6 +250,13 @@ impl PipManager {
             builder = builder.visible_on_all_workspaces(true);
         }
 
+        #[cfg(target_os = "windows")]
+        {
+            // Must match `main`'s WebView2 environment options so both windows share
+            // the same userDataFolder without triggering ERROR_INVALID_STATE (0x8007139F).
+            builder = builder.additional_browser_args(crate::window::WINDOWS_WEBVIEW_ARGS);
+        }
+
         let win = builder.build().map_err(|e| format!("failed to open miniplayer: {e}"))?;
         crate::window::register_window_activity(app, &win, 2);
 

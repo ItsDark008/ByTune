@@ -265,6 +265,9 @@ pub fn unregister_window_activity(app: &AppHandle, label: &str) {
 /* Main window creation & OS chrome                                   */
 /* ------------------------------------------------------------------ */
 
+#[cfg(target_os = "windows")]
+pub const WINDOWS_WEBVIEW_ARGS: &str = "--disable-features=HardwareMediaKeyHandling";
+
 pub fn create_main_window(app: &AppHandle) -> tauri::Result<()> {
     let info = crate::build_runtime_info(app);
     let init_script = crate::runtime_init_script(&info);
@@ -292,7 +295,7 @@ pub fn create_main_window(app: &AppHandle) -> tauri::Result<()> {
     {
         // Keep Chromium's built-in SMTC disabled so ByTuneMedia.exe owns the
         // Windows media flyout with full-resolution cover art.
-        builder = builder.additional_browser_args("--disable-features=HardwareMediaKeyHandling");
+        builder = builder.additional_browser_args(WINDOWS_WEBVIEW_ARGS);
     }
 
     let window = builder.build()?;
