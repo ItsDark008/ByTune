@@ -27,15 +27,19 @@ const supabaseKey = process.env.BYTUNE_SUPABASE_KEY ?? "";
 const googleId = process.env.BYTUNE_GOOGLE_CLIENT_ID ?? "";
 const googleSecret = process.env.BYTUNE_GOOGLE_CLIENT_SECRET ?? "";
 
-if (process.env.BYTUNE_RELEASE === "1") {
-  if (!supabaseUrl || !supabaseKey) {
+if (!supabaseUrl || !supabaseKey) {
+  if (process.env.BYTUNE_RELEASE === "1") {
     console.error("Release build without BYTUNE_SUPABASE_URL / BYTUNE_SUPABASE_KEY.");
     process.exit(1);
   }
-  if (!googleId || !googleSecret) {
+  console.warn("[build-sidecar] No Supabase project set (.env): this build runs guest-only.");
+}
+if (!googleId || !googleSecret) {
+  if (process.env.BYTUNE_RELEASE === "1") {
     console.error("Release build without BYTUNE_GOOGLE_CLIENT_ID / BYTUNE_GOOGLE_CLIENT_SECRET.");
     process.exit(1);
   }
+  console.warn("[build-sidecar] No Google sign-in set (.env): Drive sync is off in this build.");
 }
 
 /**

@@ -79,12 +79,18 @@ jobs:
           BYTUNE_SUPABASE_KEY: ${{ secrets.BYTUNE_SUPABASE_KEY }}
           BYTUNE_GOOGLE_CLIENT_ID: ${{ secrets.BYTUNE_GOOGLE_CLIENT_ID }}
           BYTUNE_GOOGLE_CLIENT_SECRET: ${{ secrets.BYTUNE_GOOGLE_CLIENT_SECRET }}
+          BYTUNE_RELEASE: "1"
         run: node scripts/build-sidecar.mjs --target ${{ matrix.target }}
 
       - name: Build and upload Tauri v2 release bundles
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BYTUNE_SUPABASE_URL: ${{ secrets.BYTUNE_SUPABASE_URL }}
+          BYTUNE_SUPABASE_KEY: ${{ secrets.BYTUNE_SUPABASE_KEY }}
+          BYTUNE_GOOGLE_CLIENT_ID: ${{ secrets.BYTUNE_GOOGLE_CLIENT_ID }}
+          BYTUNE_GOOGLE_CLIENT_SECRET: ${{ secrets.BYTUNE_GOOGLE_CLIENT_SECRET }}
+          BYTUNE_RELEASE: "1"
         with:
           tagName: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v__VERSION__') }}
           releaseName: "ByTune v__VERSION__"
