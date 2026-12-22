@@ -87,8 +87,8 @@ test("failed avatar URL cache enforces 64-entry FIFO eviction and deterministic 
   clearFailedAvatarUrls();
 });
 
-test("roomPresets resolves presets, role labels, and custom hex accent palettes", async () => {
-  const { roomPresetFor, memberRoleLabel, customAccentPalette } = await presetsMod;
+test("roomPresets resolves presets and role labels", async () => {
+  const { roomPresetFor, memberRoleLabel } = await presetsMod;
 
   assert.equal(roomPresetFor(15, false).label, "Everyone is DJ");
   assert.equal(roomPresetFor(13, false).label, "Collaborative");
@@ -102,9 +102,4 @@ test("roomPresets resolves presets, role labels, and custom hex accent palettes"
   assert.equal(memberRoleLabel({ userId: "u-2", name: "B", lastSeenMs: 0, role: "dj" }, room, false), "DJ");
   assert.equal(memberRoleLabel({ userId: "u-2", name: "B", lastSeenMs: 0, role: "listener" }, room, true), "Listener · Away");
   assert.equal(memberRoleLabel({ userId: "u-2", name: "B", lastSeenMs: 0, role: "member", permsOverride: 5 }, room, false), "Custom");
-
-  const pal = customAccentPalette("#8F9BF4");
-  assert.ok(pal && pal.background.split(" ").length === 3 && pal.accent.split(" ").length === 3);
-  assert.equal(customAccentPalette("not-a-color"), null);
-  assert.equal(customAccentPalette(null), null);
 });

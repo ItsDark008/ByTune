@@ -900,10 +900,7 @@ export async function dispatch(method: string, params: unknown[]): Promise<unkno
       if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error("Invalid room message.");
       const o = raw as Record<string, unknown>;
       let input: RoomEphemeralInput;
-      if (o.kind === "reaction") {
-        if (typeof o.emoji !== "string" || o.emoji.length > 24) throw new Error("Invalid reaction.");
-        input = { kind: "reaction", emoji: o.emoji };
-      } else if (o.kind === "chat") {
+      if (o.kind === "chat") {
         if (typeof o.text !== "string" || o.text.length > 200) throw new Error("Invalid message.");
         input = { kind: "chat", text: o.text };
       } else if (o.kind === "control_request") {

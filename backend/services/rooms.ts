@@ -40,13 +40,11 @@ const CTRL_RE = /[\u0000-\u001f\u007f]/;
 
 /** Outgoing / incoming sliding-window rate limits for ephemeral broadcasts on `room-social:<id>`. */
 const OUT_LIMITS = {
-  reaction: { max: 3, windowMs: 5_000, error: "Slow down a bit with reactions." },
   chat: { max: 1, windowMs: 2_000, error: "Slow down a bit before sending another message." },
   control_request: { max: 1, windowMs: 30_000, error: "You already asked for control recently. Please wait a moment." },
 } as const;
 
 const IN_LIMITS = {
-  reaction: { max: 6, windowMs: 5_000 },
   chat: { max: 3, windowMs: 4_000 },
   control_request: { max: 1, windowMs: 20_000 },
 } as const;
@@ -199,11 +197,7 @@ function handleIncomingSocial(kind: RoomEphemeralEvent["kind"], raw: unknown): v
     ...(member.avatarUrl !== undefined ? { senderAvatarUrl: member.avatarUrl } : {}),
     sentAt,
   };
-  if (kind === "reaction") {
-    const emoji = typeof p.emoji === "string" ? p.emoji.trim() : "";
-    if (!emoji || emoji.length > 16 || CTRL_RE.test(emoji)) return;
-    publishEphemeral({ kind: "reaction", ...base, emoji });
-  } else if (kind === "chat") {
+  if (kind === "chat") {
     const text = typeof p.text === "string" ? p.text.trim() : "";
     if (!text || text.length > 160 || CTRL_RE.test(text)) return;
     publishEphemeral({ kind: "chat", ...base, text });
@@ -234,7 +228,6 @@ async function listen(roomId: string): Promise<void> {
   // Dedicated social topic for client ephemeral broadcasts (isolated from authoritative state).
   // broadcast.self = false prevents echoing sender's own messages back.
   const sch = c.channel(`room-social:${roomId}`, { config: { private: true, broadcast: { self: false } } });
-  sch.on("broadcast", { event: "reaction" }, (msg) => handleIncomingSocial("reaction", msg.payload));
   sch.on("broadcast", { event: "chat" }, (msg) => handleIncomingSocial("chat", msg.payload));
   sch.on("broadcast", { event: "control_request" }, (msg) => handleIncomingSocial("control_request", msg.payload));
   socialChannel = sch;
@@ -433,11 +426,7 @@ export async function broadcastEphemeral(input: RoomEphemeralInput): Promise<Roo
     sentAt,
   };
   let evt: RoomEphemeralEvent;
-  if (input.kind === "reaction") {
-    const emoji = input.emoji.trim();
-    if (!emoji || emoji.length > 16 || CTRL_RE.test(emoji)) throw new Error("Invalid reaction.");
-    evt = { kind: "reaction", ...base, emoji };
-  } else if (input.kind === "chat") {
+  if (input.kind === "chat") {
     const text = input.text.trim();
     if (!text || text.length > 160 || CTRL_RE.test(text)) throw new Error("Message must be 1 to 160 characters.");
     evt = { kind: "chat", ...base, text };

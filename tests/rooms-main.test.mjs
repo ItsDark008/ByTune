@@ -215,28 +215,22 @@ test("0008 v2 RPC wrappers, resync return, isolated room-social channel (self: f
     const synced = await h.rooms.resync();
     assert.equal(synced.state.id, "room-1");
 
-    // Ephemeral reactions: sent on room-social, emitted once locally, rate-limited after 3 in 5s.
-    await h.rooms.broadcastEphemeral({ kind: "reaction", emoji: "🔥" });
-    await h.rooms.broadcastEphemeral({ kind: "reaction", emoji: "💜" });
-    await h.rooms.broadcastEphemeral({ kind: "reaction", emoji: "👏" });
-    await assert.rejects(h.rooms.broadcastEphemeral({ kind: "reaction", emoji: "🎵" }), /Slow down/);
-    assert.equal(h.server.sentBroadcasts.length, 3);
+    // Chat & control_request outgoing rate-limits on room-social:<id>
+    await h.rooms.broadcastEphemeral({ kind: "chat", text: "hello" });
+    await assert.rejects(h.rooms.broadcastEphemeral({ kind: "chat", text: "spam" }), /Slow down/);
+    await h.rooms.broadcastEphemeral({ kind: "control_request" });
+    await assert.rejects(h.rooms.broadcastEphemeral({ kind: "control_request" }), /already asked/);
+    assert.equal(h.server.sentBroadcasts.length, 2);
     assert.ok(h.server.sentBroadcasts.every((b) => b.topic === "room-social:room-1"));
-    assert.equal(h.ephemerals.filter((e) => e.kind === "reaction").length, 3);
 
     // Incoming self-echo is ignored (no duplicate), incoming other member uses authoritative name from state.members.
-    socialCh.emit("reaction", { id: "echo-1", senderId: ME, senderName: "spoof", emoji: "🔥" });
-    assert.equal(h.ephemerals.filter((e) => e.kind === "reaction").length, 3, "self echo ignored");
+    const countBefore = h.ephemerals.length;
+    socialCh.emit("chat", { id: "echo-1", senderId: ME, senderName: "spoof", text: "echo" });
+    assert.equal(h.ephemerals.length, countBefore, "self echo ignored");
     socialCh.emit("chat", { id: "rx-chat-1", senderId: OTHER, senderName: "FAKE NAME", text: "nice track!" });
     const chatEvt = h.ephemerals.at(-1);
     assert.equal(chatEvt.kind, "chat");
     assert.equal(chatEvt.senderName, "sam", "uses server-authoritative member name");
     assert.equal(chatEvt.text, "nice track!");
-
-    // Chat & control_request outgoing rate-limits
-    await h.rooms.broadcastEphemeral({ kind: "chat", text: "hello" });
-    await assert.rejects(h.rooms.broadcastEphemeral({ kind: "chat", text: "spam" }), /Slow down/);
-    await h.rooms.broadcastEphemeral({ kind: "control_request" });
-    await assert.rejects(h.rooms.broadcastEphemeral({ kind: "control_request" }), /already asked/);
   } finally { await h.cleanup(); }
 });

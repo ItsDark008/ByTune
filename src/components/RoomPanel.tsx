@@ -22,7 +22,6 @@ import { Btn, IconBtn, Switch } from "./primitives";
 import { RoomAvatar } from "./RoomAvatar";
 import { RoomInviteModal } from "./RoomInviteModal";
 import { RoomPermissionsPopover } from "./RoomPermissionsPopover";
-import { RoomReactionBar } from "./RoomReactions";
 import {
   RoomControlRequestBanner,
   RoomRequestControlButton,
@@ -264,13 +263,10 @@ function InRoom({ view }: { view: RoomView }) {
       {/* Host-only pending "Pass the aux" requests */}
       <RoomControlRequestBanner room={s} me={view.me} compact />
 
-      {/* Quick reactions + Vote skip / Request control */}
-      <div className="space-y-2">
-        <RoomReactionBar compact />
-        <div className="flex flex-wrap items-center gap-1.5 empty:hidden">
-          <RoomVoteSkipButton room={s} me={view.me} offsetMs={view.offsetMs} compact />
-          <RoomRequestControlButton room={s} me={view.me} compact />
-        </div>
+      {/* Vote skip / Request control */}
+      <div className="flex flex-wrap items-center gap-1.5 empty:hidden">
+        <RoomVoteSkipButton room={s} me={view.me} offsetMs={view.offsetMs} compact />
+        <RoomRequestControlButton room={s} me={view.me} compact />
       </div>
 
       {/* Members */}

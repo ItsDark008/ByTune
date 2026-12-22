@@ -495,19 +495,33 @@ export default function App() {
             <>
               {/* No native scrollbar: it would take a strip of its own and cut
                   full-bleed covers short of the panel's right edge.
-                  PanelScrollbar draws the thumb over the page instead. */}
-              <div ref={viewScrollRef} className="flex-1 min-h-0 overflow-y-auto no-scrollbar relative" id="view-scroll">
+                  PanelScrollbar draws the thumb over the page instead.
+                  Rooms uses its own zero-outer-scroll 3-column workspace. */}
+              <div
+                ref={viewScrollRef}
+                className={`flex-1 min-h-0 relative ${
+                  viewName === "room" ? "overflow-hidden flex flex-col" : "overflow-y-auto no-scrollbar"
+                }`}
+                id="view-scroll"
+              >
                 {/* The reload nonce rides in the key: a bump remounts the current
                     view so its data effects re-run — that is the Refresh button's
                     mechanism everywhere except Home (which re-orchestrates its
                     feed without a remount). */}
-                <div key={`${viewReloadNonce}:${viewName}`} className="view-page animate-rise-in px-10 pt-5 pb-6">
+                <div
+                  key={`${viewReloadNonce}:${viewName}`}
+                  className={
+                    viewName === "room"
+                      ? "flex-1 min-h-0 h-full overflow-hidden flex flex-col animate-rise-in"
+                      : "view-page animate-rise-in px-10 pt-5 pb-6"
+                  }
+                >
                   <ErrorBoundary>
                     <CurrentView />
                   </ErrorBoundary>
                 </div>
               </div>
-              <PanelScrollbar target={viewScrollRef} />
+              {viewName !== "room" && <PanelScrollbar target={viewScrollRef} />}
               {/* The band behind the search filter row. It lives OUTSIDE
                   the scroller, so it stays put over the panel's full width
                   (clipped by main's rounded corners) and reads the list's

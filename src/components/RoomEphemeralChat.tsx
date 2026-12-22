@@ -19,7 +19,18 @@ import type { RoomMember, RoomState } from "../types";
 
 const chatOutLimiter = createSlidingWindowLimiter(4);
 
-export function RoomEphemeralChat({ room, me, offsetMs }: { room: RoomState; me: string | null; offsetMs: number }) {
+export function RoomEphemeralChat({
+  room,
+  me,
+  offsetMs,
+  fillHeight = false,
+}: {
+  room: RoomState;
+  me: string | null;
+  offsetMs: number;
+  /** Stretch to fill parent flex column with internal scrolling and pinned bottom input. */
+  fillHeight?: boolean;
+}) {
   const messages = useRoom((s) => s.chat);
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
@@ -85,14 +96,18 @@ export function RoomEphemeralChat({ room, me, offsetMs }: { room: RoomState; me:
   };
 
   return (
-    <div className="flex flex-col gap-2.5">
+    <div className={fillHeight ? "flex-1 min-h-0 flex flex-col gap-2.5 overflow-hidden" : "flex flex-col gap-2.5"}>
       <div
         ref={listRef}
         onScroll={(e) => {
           const el = e.currentTarget;
           stickToBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 36;
         }}
-        className="max-h-[240px] min-h-[120px] overflow-y-auto space-y-2.5 px-1"
+        className={
+          fillHeight
+            ? "flex-1 min-h-0 overflow-y-auto space-y-2.5 px-1"
+            : "max-h-[240px] min-h-[120px] overflow-y-auto space-y-2.5 px-1"
+        }
       >
         {messages.length === 0 ? (
           <div className="py-6 text-center space-y-1">
@@ -133,7 +148,7 @@ export function RoomEphemeralChat({ room, me, offsetMs }: { room: RoomState; me:
           e.preventDefault();
           void submit();
         }}
-        className="space-y-1"
+        className="shrink-0 space-y-1 pt-1"
       >
         <div className="flex items-center gap-1.5">
           <input

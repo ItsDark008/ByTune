@@ -157,7 +157,6 @@ let intent: { lead: boolean; note: string; says: string[]; ended: boolean } | nu
 let sending: Promise<void> = Promise.resolve();
 /** A change is on its way to the room: nothing may put the player back meanwhile. */
 let inFlight = false;
-const reactionListeners = new Set<(evt: Extract<RoomEphemeralEvent, { kind: "reaction" }>) => void>();
 /** Renderer-side anti-spam limiter & dedup ring for incoming ephemeral events. */
 const ephemeralInLimiter = createSlidingWindowLimiter();
 const seenEphemeralIds = new Set<string>();
@@ -177,12 +176,6 @@ function resetEphemeralSession(): void {
   ephemeralInLimiter.clear();
   seenEphemeralIds.clear();
   useRoom.getState().clearSessionExtras();
-}
-
-/** Subscribe to live ephemeral emoji reactions (used by Phase 3 overlay). */
-export function onRoomReaction(cb: (evt: Extract<RoomEphemeralEvent, { kind: "reaction" }>) => void): () => void {
-  reactionListeners.add(cb);
-  return () => reactionListeners.delete(cb);
 }
 
 /** Collects one action's changes (it may make several) and sends them once. */
@@ -503,16 +496,6 @@ export async function resyncRoom(): Promise<boolean> {
   }
 }
 
-export async function sendRoomReaction(emoji: string): Promise<boolean> {
-  try {
-    await requireBridge().roomBroadcastEphemeral({ kind: "reaction", emoji });
-    return true;
-  } catch (err) {
-    toast(ipcMessage(err, "Couldn't send reaction"), "error");
-    return false;
-  }
-}
-
 export async function sendRoomChat(text: string): Promise<boolean> {
   const clean = sanitizeChatText(text);
   if (!clean) return false;
@@ -563,8 +546,6 @@ function receivedEphemeral(evt: RoomEphemeralEvent): void {
     // Only the host needs to display pending "Pass the aux" requests.
     if (me !== state.hostId || evt.senderId === state.hostId) return;
     useRoom.getState().pushControlRequest(evt);
-  } else if (evt.kind === "reaction") {
-    for (const cb of reactionListeners) cb(evt);
   }
 }
 

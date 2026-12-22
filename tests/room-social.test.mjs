@@ -1,11 +1,11 @@
 /**
  * Unit tests for Rooms Phase 3 social features (src/lib/roomSocial.ts & src/stores/room.ts):
  * - Ephemeral chat circular buffer (cap 50, dedup, control-char stripping, 160-char limit)
- * - Sliding-window rate-limiting (reactions 3/5s, chat 1/2s, control_request 1/30s)
+ * - Sliding-window rate-limiting (chat 1/2s, control_request 1/30s)
  * - Vote-to-skip strict majority threshold (2->2, 3->2, 4->3) & 75s active-member filtering
  * - Session recent track history (contiguous dedup, cap 15)
  * - Pass-the-aux request pruning (60s TTL, member departure, promotion to DJ/Host)
- * - Floating reaction cap (max 12) & store state cleanup on leaveRoom
+ * - Store state cleanup on leaveRoom
  */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -72,10 +72,9 @@ test("appendChatMessage enforces circular cap of 50, dedups by id, and drops emp
   assert.equal(list.length, before);
 });
 
-test("createSlidingWindowLimiter enforces reaction (3/5s), chat (1/2s), and control_request (1/30s) windows", async () => {
+test("createSlidingWindowLimiter enforces chat (1/2s) and control_request (1/30s) windows", async () => {
   const {
     createSlidingWindowLimiter,
-    REACTION_OUT_LIMIT,
     CHAT_COOLDOWN_MS,
     CONTROL_REQUEST_COOLDOWN_MS,
   } = await socialMod;
@@ -83,17 +82,10 @@ test("createSlidingWindowLimiter enforces reaction (3/5s), chat (1/2s), and cont
   const lim = createSlidingWindowLimiter(10);
   const t0 = 10_000;
 
-  // Reactions: 3 allowed in 5s, 4th rejected until oldest expires
-  assert.equal(lim.take("rx", REACTION_OUT_LIMIT.max, REACTION_OUT_LIMIT.windowMs, t0), true);
-  assert.equal(lim.take("rx", REACTION_OUT_LIMIT.max, REACTION_OUT_LIMIT.windowMs, t0 + 500), true);
-  assert.equal(lim.take("rx", REACTION_OUT_LIMIT.max, REACTION_OUT_LIMIT.windowMs, t0 + 1000), true);
-  assert.equal(lim.take("rx", REACTION_OUT_LIMIT.max, REACTION_OUT_LIMIT.windowMs, t0 + 1500), false);
-  assert.equal(lim.remainingMs("rx", REACTION_OUT_LIMIT.max, REACTION_OUT_LIMIT.windowMs, t0 + 1500), 3500);
-  assert.equal(lim.take("rx", REACTION_OUT_LIMIT.max, REACTION_OUT_LIMIT.windowMs, t0 + 5001), true);
-
   // Chat: 1 per 2s
   assert.equal(lim.take("chat", 1, CHAT_COOLDOWN_MS, t0), true);
   assert.equal(lim.take("chat", 1, CHAT_COOLDOWN_MS, t0 + 1999), false);
+  assert.equal(lim.remainingMs("chat", 1, CHAT_COOLDOWN_MS, t0 + 500), 1500);
   assert.equal(lim.take("chat", 1, CHAT_COOLDOWN_MS, t0 + 2001), true);
 
   // Control request: 1 per 30s
@@ -191,17 +183,6 @@ test("pruneControlRequests drops expired (>60s), departed, and already-promoted 
   const kept = pruneControlRequests(reqs, room, now);
   assert.equal(kept.length, 1);
   assert.equal(kept[0].id, "1");
-});
-
-test("capFloatingReactions enforces strict max of 12 simultaneous items", async () => {
-  const { capFloatingReactions, MAX_VISIBLE_REACTIONS } = await socialMod;
-  let items = [];
-  for (let i = 1; i <= 20; i++) {
-    items = capFloatingReactions(items, { id: `r${i}` });
-  }
-  assert.equal(items.length, MAX_VISIBLE_REACTIONS);
-  assert.equal(items[0].id, "r9");
-  assert.equal(items[11].id, "r20");
 });
 
 test("useRoom store tracks chat, control requests, recent tracks, and clears everything on leave", async () => {

@@ -8,24 +8,19 @@ import type { RoomChatMessage, RoomControlRequest } from "../stores/room";
 import { ROOM_AWAY_MS } from "./roomPresets";
 import { effectivePerms, ROOM_PERM_PLAYBACK, ROOM_PERM_SKIP, voteSkipThreshold } from "./roomSync";
 
-export const ROOM_REACTION_EMOJIS = ["🔥", "💜", "👏", "🤯", "🎵", "😂"] as const;
-
 export const MAX_ROOM_CHAT = 50;
 export const MAX_ROOM_CHAT_LENGTH = 160;
 export const MAX_ROOM_CONTROL_REQUESTS = 5;
 export const MAX_ROOM_RECENT_TRACKS = 15;
-export const MAX_VISIBLE_REACTIONS = 12;
 
 /** Pending "Pass the aux" requests auto-expire after 60 s. */
 export const CONTROL_REQUEST_TTL_MS = 60_000;
 /** Outgoing cooldowns mirrored in UI for crisp feedback (sidecar also enforces authoritatively). */
 export const CONTROL_REQUEST_COOLDOWN_MS = 30_000;
 export const CHAT_COOLDOWN_MS = 2_000;
-export const REACTION_OUT_LIMIT = { max: 3, windowMs: 5_000 } as const;
 
 /** Renderer-side belt-and-suspenders anti-spam windows per remote senderId. */
 export const RENDERER_IN_LIMITS = {
-  reaction: { max: 6, windowMs: 5_000 },
   chat: { max: 3, windowMs: 4_000 },
   control_request: { max: 1, windowMs: 20_000 },
 } as const;
@@ -166,10 +161,4 @@ export function pruneControlRequests(
     }
     return true;
   });
-}
-
-/** Caps visible floating reaction items at MAX_VISIBLE_REACTIONS (dropping oldest first). */
-export function capFloatingReactions<T>(list: readonly T[], next: T, max = MAX_VISIBLE_REACTIONS): T[] {
-  if (list.length + 1 <= max) return [...list, next];
-  return [...list.slice(list.length + 1 - max), next];
 }

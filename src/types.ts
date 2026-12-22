@@ -323,12 +323,10 @@ export interface RoomSettingsPatch {
 }
 
 export type RoomEphemeralEvent =
-  | { kind: "reaction"; id: string; senderId: string; senderName: string; senderAvatarUrl?: string | null; emoji: string; sentAt: number }
   | { kind: "chat"; id: string; senderId: string; senderName: string; senderAvatarUrl?: string | null; text: string; sentAt: number }
   | { kind: "control_request"; id: string; senderId: string; senderName: string; senderAvatarUrl?: string | null; sentAt: number };
 
 export type RoomEphemeralInput =
-  | { kind: "reaction"; emoji: string }
   | { kind: "chat"; text: string }
   | { kind: "control_request" };
 
