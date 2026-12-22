@@ -23,6 +23,7 @@ import {
   roomPosition,
   sanitizeTrackAttribution,
 } from "./roomSync";
+import { createSlidingWindowLimiter, RENDERER_IN_LIMITS, sanitizeChatText } from "./roomSocial";
 import { usePlayer, type RepeatMode } from "../stores/player";
 import { inRoom, stoppingHere, useRoom, type LocalStop } from "../stores/room";
 import { useSettings } from "../stores/settings";
@@ -157,6 +158,26 @@ let sending: Promise<void> = Promise.resolve();
 /** A change is on its way to the room: nothing may put the player back meanwhile. */
 let inFlight = false;
 const reactionListeners = new Set<(evt: Extract<RoomEphemeralEvent, { kind: "reaction" }>) => void>();
+/** Renderer-side anti-spam limiter & dedup ring for incoming ephemeral events. */
+const ephemeralInLimiter = createSlidingWindowLimiter();
+const seenEphemeralIds = new Set<string>();
+const MAX_SEEN_EPHEMERAL_IDS = 128;
+
+function rememberEphemeralId(id: string): boolean {
+  if (seenEphemeralIds.has(id)) return false;
+  seenEphemeralIds.add(id);
+  if (seenEphemeralIds.size > MAX_SEEN_EPHEMERAL_IDS) {
+    const oldest = seenEphemeralIds.values().next().value;
+    if (oldest !== undefined) seenEphemeralIds.delete(oldest);
+  }
+  return true;
+}
+
+function resetEphemeralSession(): void {
+  ephemeralInLimiter.clear();
+  seenEphemeralIds.clear();
+  useRoom.getState().clearSessionExtras();
+}
 
 /** Subscribe to live ephemeral emoji reactions (used by Phase 3 overlay). */
 export function onRoomReaction(cb: (evt: Extract<RoomEphemeralEvent, { kind: "reaction" }>) => void): () => void {
@@ -396,7 +417,7 @@ async function enter(open: () => Promise<RoomView>, starting: boolean): Promise<
   try {
     await setAside();
     const view = await open();
-    useRoom.getState().clearSessionExtras();
+    resetEphemeralSession();
     useRoom.setState({ view });
     useRoom.getState().noteTrackPlayed(view.state?.track ?? null);
     quietly(() => {
@@ -493,8 +514,10 @@ export async function sendRoomReaction(emoji: string): Promise<boolean> {
 }
 
 export async function sendRoomChat(text: string): Promise<boolean> {
+  const clean = sanitizeChatText(text);
+  if (!clean) return false;
   try {
-    await requireBridge().roomBroadcastEphemeral({ kind: "chat", text });
+    await requireBridge().roomBroadcastEphemeral({ kind: "chat", text: clean });
     return true;
   } catch (err) {
     toast(ipcMessage(err, "Couldn't send message"), "error");
@@ -526,10 +549,19 @@ export async function setRoomAvatarPrivacy(show: boolean): Promise<boolean> {
 }
 
 function receivedEphemeral(evt: RoomEphemeralEvent): void {
-  if (!inRoom()) return;
+  const { state, me } = useRoom.getState().view;
+  if (!state) return;
+  if (!rememberEphemeralId(evt.id)) return;
+  // Belt-and-suspenders anti-spam on remote senders (sidecar also rate-limits).
+  if (evt.senderId !== me) {
+    const lim = RENDERER_IN_LIMITS[evt.kind];
+    if (!ephemeralInLimiter.take(`${evt.kind}:${evt.senderId}`, lim.max, lim.windowMs)) return;
+  }
   if (evt.kind === "chat") {
     useRoom.getState().pushChat(evt);
   } else if (evt.kind === "control_request") {
+    // Only the host needs to display pending "Pass the aux" requests.
+    if (me !== state.hostId || evt.senderId === state.hostId) return;
     useRoom.getState().pushControlRequest(evt);
   } else if (evt.kind === "reaction") {
     for (const cb of reactionListeners) cb(evt);
@@ -538,15 +570,21 @@ function receivedEphemeral(evt: RoomEphemeralEvent): void {
 
 /** A room's change of state from main: applied, or (the room gone) the listener's own queue back. */
 function received(view: RoomView): void {
-  const was = inRoom();
+  const prevState = useRoom.getState().view.state;
+  const was = prevState !== null;
+  if (prevState && view.state && prevState.id !== view.state.id) {
+    resetEphemeralSession();
+  }
   useRoom.setState({ view });
   if (view.state) {
-    useRoom.getState().noteTrackPlayed(view.state.track);
+    const store = useRoom.getState();
+    store.noteTrackPlayed(view.state.track);
+    store.pruneControlRequests(view.state, Date.now());
     if (!intent && !inFlight) apply(view);
   } else if (was) {
     cancelStart();
     sittingOut = null;
-    useRoom.getState().clearSessionExtras();
+    resetEphemeralSession();
     if (view.problem) toast(view.problem);
     void bringBack();
   }
@@ -585,8 +623,12 @@ export function listenForRooms(): () => void {
     .roomCurrent()
     .then((view) => {
       useRoom.setState({ view });
-      if (view.state) apply(view);
-      else return bringBack(); // a room ByTune quit or crashed in, or one left while the page was gone
+      if (view.state) {
+        useRoom.getState().noteTrackPlayed(view.state.track);
+        apply(view);
+      } else {
+        return bringBack(); // a room ByTune quit or crashed in, or one left while the page was gone
+      }
     })
     .then(() => takeInvite())
     .catch(() => undefined);

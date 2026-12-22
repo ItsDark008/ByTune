@@ -1869,6 +1869,64 @@ html[data-visual-visible="false"] * {
     linear-gradient(180deg, rgb(var(--page-elevated) / 0.52), rgb(var(--page-bg) / 0.72));
 }
 
+/* Rooms Phase 3 floating emoji reactions: strictly compositor-only (transform + opacity). */
+@keyframes room-reaction-rise {
+  0% {
+    opacity: 0;
+    transform: translate3d(-50%, 10px, 0) scale(0.75);
+  }
+  14% {
+    opacity: 1;
+    transform: translate3d(calc(-50% + var(--rx-drift, 0px) * 0.25), -18px, 0) scale(1.06);
+  }
+  78% {
+    opacity: 0.95;
+    transform: translate3d(calc(-50% + var(--rx-drift, 0px) * 0.85), -118px, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(calc(-50% + var(--rx-drift, 0px)), -156px, 0) scale(0.92);
+  }
+}
+
+@keyframes room-reaction-fade {
+  0% {
+    opacity: 0;
+    transform: translate3d(-50%, 0, 0);
+  }
+  20% {
+    opacity: 1;
+    transform: translate3d(-50%, 0, 0);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.room-reaction-float {
+  animation-name: room-reaction-rise;
+  animation-timing-function: cubic-bezier(0.22, 0.61, 0.36, 1);
+  animation-fill-mode: forwards;
+  will-change: transform, opacity;
+}
+
+html[data-visual-visible="false"] .room-reaction-float {
+  animation-play-state: paused !important;
+}
+
+html.reduce-motion .room-reaction-float {
+  animation-name: room-reaction-fade;
+  animation-duration: 900ms !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .room-reaction-float {
+    animation-name: room-reaction-fade;
+    animation-duration: 900ms !important;
+  }
+}
+
 /* ---------- text helpers ---------- */
 .micro-label {
   @apply text-[11px] font-semibold uppercase tracking-[0.18em];

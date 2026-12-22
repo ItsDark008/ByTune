@@ -22,6 +22,12 @@ import { Btn, IconBtn, Switch } from "./primitives";
 import { RoomAvatar } from "./RoomAvatar";
 import { RoomInviteModal } from "./RoomInviteModal";
 import { RoomPermissionsPopover } from "./RoomPermissionsPopover";
+import { RoomReactionBar } from "./RoomReactions";
+import {
+  RoomControlRequestBanner,
+  RoomRequestControlButton,
+  RoomVoteSkipButton,
+} from "./RoomSocialActions";
 import {
   formatRelativeAge,
   memberRoleLabel,
@@ -239,6 +245,18 @@ function InRoom({ view }: { view: RoomView }) {
             onClick={() => void handleResync()}
             className={`rounded-xl bg-ink-hi/[0.08] text-ink-hi/80 hover:text-ink-hi hover:bg-ink-hi/[0.14] ${resyncing ? "opacity-50 pointer-events-none" : ""}`}
           />
+        </div>
+      </div>
+
+      {/* Host-only pending "Pass the aux" requests */}
+      <RoomControlRequestBanner room={s} me={view.me} compact />
+
+      {/* Quick reactions + Vote skip / Request control */}
+      <div className="space-y-2">
+        <RoomReactionBar compact />
+        <div className="flex flex-wrap items-center gap-1.5 empty:hidden">
+          <RoomVoteSkipButton room={s} me={view.me} offsetMs={view.offsetMs} compact />
+          <RoomRequestControlButton room={s} me={view.me} compact />
         </div>
       </div>
 

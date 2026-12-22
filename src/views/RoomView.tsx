@@ -10,8 +10,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
   Check,
+  History,
   Lock,
   LogOut,
+  MessageCircle,
   MoreHorizontal,
   Music2,
   Palette,
@@ -25,8 +27,15 @@ import {
 } from "lucide-react";
 import { Artwork, Btn, EqBars, IconBtn, Switch } from "../components/primitives";
 import { RoomAvatar } from "../components/RoomAvatar";
+import { RoomEphemeralChat } from "../components/RoomEphemeralChat";
 import { RoomInviteModal } from "../components/RoomInviteModal";
 import { RoomPermissionsPopover } from "../components/RoomPermissionsPopover";
+import { RoomReactionBar, RoomReactionOverlay } from "../components/RoomReactions";
+import {
+  RoomControlRequestBanner,
+  RoomRequestControlButton,
+  RoomVoteSkipButton,
+} from "../components/RoomSocialActions";
 import { FitText } from "../components/FitText";
 import { upgradeArtwork } from "../lib/artwork";
 import { fmtTime, shortTitle } from "../lib/format";
@@ -430,6 +439,8 @@ function HostSettingsDrawer({ room, onClose }: { room: RoomState; onClose: () =>
 function ActiveRoomView({ view }: { view: RoomViewData }) {
   const s = view.state!;
   const busy = useRoom((st) => st.busy);
+  const recentTracks = useRoom((st) => st.recentTracks);
+  const chatCount = useRoom((st) => st.chat.length);
   const playing = usePlayer((st) => st.playing);
   const playerQueue = usePlayer((st) => st.queue);
   const playerIndex = usePlayer((st) => st.index);
@@ -439,7 +450,17 @@ function ActiveRoomView({ view }: { view: RoomViewData }) {
   const [inviteOpen, setInviteOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [resyncing, setResyncing] = useState(false);
+  const [sidebarTab, setSidebarTab] = useState<"activity" | "chat" | "history">("activity");
+  const [seenChatCount, setSeenChatCount] = useState(chatCount);
   const [permTarget, setPermTarget] = useState<{ member: RoomMember; anchor: { x: number; y: number } } | null>(null);
+
+  useEffect(() => {
+    if (sidebarTab === "chat" || chatCount < seenChatCount) {
+      setSeenChatCount(chatCount);
+    }
+  }, [sidebarTab, chatCount, seenChatCount]);
+
+  const unreadChat = sidebarTab === "chat" ? 0 : Math.max(0, chatCount - seenChatCount);
 
   const artworkPalette = useArtworkPalette(s.track?.thumb ? upgradeArtwork(s.track.thumb) : null);
   const customPalette = useMemo(
@@ -503,8 +524,9 @@ function ActiveRoomView({ view }: { view: RoomViewData }) {
     <div style={pageColors(palette)} className="page-tint min-h-full px-6 lg:px-8 pt-6 pb-14">
       <div className="max-w-[1280px] mx-auto space-y-6">
         {/* Hero "Now Playing" */}
-        <section className="room-hero rounded-3xl border border-ink-hi/[0.10] p-6 lg:p-7">
-          <div className="flex flex-col md:flex-row gap-6 items-start md:items-center">
+        <section className="room-hero relative overflow-hidden rounded-3xl border border-ink-hi/[0.10] p-6 lg:p-7">
+          <RoomReactionOverlay />
+          <div className="relative flex flex-col md:flex-row gap-6 items-start md:items-center">
             <div className="w-[116px] h-[116px] lg:w-[132px] lg:h-[132px] rounded-2xl overflow-hidden bg-ink-hi/[0.08] shrink-0 shadow-xl ring-1 ring-ink-hi/15">
               {s.track ? (
                 <Artwork src={upgradeArtwork(s.track.thumb)} className="w-full h-full rounded-2xl" iconClassName="w-8 h-8" alt="" />
@@ -566,7 +588,7 @@ function ActiveRoomView({ view }: { view: RoomViewData }) {
                 <p className="text-[13.5px] text-ink-hi/50 pt-0.5">Nothing playing yet — pick any song to start the room.</p>
               )}
 
-              {/* Action bar (Phase 3 reactions / vote-skip / pass-the-aux will slot cleanly beside this) */}
+              {/* Action bar */}
               <div className="flex flex-wrap items-center gap-2 pt-1.5">
                 <Btn variant="white" size="sm" icon={QrCode} onClick={() => setInviteOpen(true)}>
                   Invite
@@ -581,6 +603,8 @@ function ActiveRoomView({ view }: { view: RoomViewData }) {
                 >
                   {resyncing ? "Syncing…" : `Resync (${view.offsetMs >= 0 ? "+" : ""}${view.offsetMs}ms)`}
                 </Btn>
+                <RoomVoteSkipButton room={s} me={view.me} offsetMs={view.offsetMs} />
+                <RoomRequestControlButton room={s} me={view.me} />
                 {iHost && (
                   <Btn
                     variant="glass"
@@ -602,9 +626,16 @@ function ActiveRoomView({ view }: { view: RoomViewData }) {
                   Leave
                 </Btn>
               </div>
+
+              <div className="pt-1">
+                <RoomReactionBar />
+              </div>
             </div>
           </div>
         </section>
+
+        {/* Host-only "Pass the aux" pending control requests */}
+        <RoomControlRequestBanner room={s} me={view.me} />
 
         {/* Main 2-column content */}
         <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_336px] gap-6 items-start">
@@ -764,27 +795,86 @@ function ActiveRoomView({ view }: { view: RoomViewData }) {
               </ul>
             </section>
 
-            {/* Activity section (structured with header tab bar ready for Phase 3 ephemeral Chat) */}
+            {/* Activity / Chat / History tabs */}
             <section className="rounded-3xl bg-ink-hi/[0.04] border border-ink-hi/[0.08] p-4 space-y-3">
-              <div className="flex items-center gap-3 px-1 border-b border-ink-hi/[0.08] pb-2.5">
-                <span className="inline-flex items-center gap-1.5 text-[13.5px] font-bold text-ink-hi">
-                  <Activity className="w-3.5 h-3.5 text-ink-hi/70" />
-                  Activity
-                </span>
+              <div role="tablist" aria-label="Room feed" className="flex items-center gap-1 border-b border-ink-hi/[0.08] pb-2.5">
+                {(
+                  [
+                    { id: "activity", label: "Activity", Icon: Activity, badge: 0 },
+                    { id: "chat", label: "Chat", Icon: MessageCircle, badge: unreadChat },
+                    { id: "history", label: "History", Icon: History, badge: 0 },
+                  ] as const
+                ).map(({ id, label, Icon, badge }) => {
+                  const active = sidebarTab === id;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => setSidebarTab(id)}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[12.5px] font-semibold transition-colors ${
+                        active
+                          ? "bg-ink-hi/[0.12] text-ink-hi"
+                          : "text-ink-hi/55 hover:text-ink-hi hover:bg-ink-hi/[0.05]"
+                      }`}
+                    >
+                      <Icon className="w-3.5 h-3.5" />
+                      <span>{label}</span>
+                      {badge > 0 && (
+                        <span className="min-w-[16px] h-4 px-1 rounded-full bg-emerald-400 text-black text-[10px] font-bold grid place-items-center tabular-nums">
+                          {badge > 9 ? "9+" : badge}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
               </div>
 
-              {s.activity.length === 0 ? (
-                <p className="text-[12.5px] text-ink-hi/45 px-1">Nothing yet.</p>
-              ) : (
-                <ul className="space-y-2 max-h-[240px] overflow-y-auto px-1">
-                  {s.activity.slice(0, 15).map((a) => (
-                    <li key={`${a.atMs}-${a.text}`} className="flex gap-3 text-[12.5px]">
-                      <span className="flex-1 min-w-0 text-ink-hi/75 leading-snug">{a.text}</span>
-                      <span className="text-ink-hi/40 tabular-nums shrink-0">{formatRelativeAge(now - a.atMs)}</span>
-                    </li>
-                  ))}
-                </ul>
+              {sidebarTab === "activity" &&
+                (s.activity.length === 0 ? (
+                  <p className="text-[12.5px] text-ink-hi/45 px-1">Nothing yet.</p>
+                ) : (
+                  <ul className="space-y-2 max-h-[240px] overflow-y-auto px-1">
+                    {s.activity.slice(0, 15).map((a) => (
+                      <li key={`${a.atMs}-${a.text}`} className="flex gap-3 text-[12.5px]">
+                        <span className="flex-1 min-w-0 text-ink-hi/75 leading-snug">{a.text}</span>
+                        <span className="text-ink-hi/40 tabular-nums shrink-0">{formatRelativeAge(now - a.atMs)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ))}
+
+              {sidebarTab === "chat" && (
+                <RoomEphemeralChat room={s} me={view.me} offsetMs={view.offsetMs} />
               )}
+
+              {sidebarTab === "history" &&
+                (recentTracks.length === 0 ? (
+                  <p className="text-[12.5px] text-ink-hi/45 px-1">Tracks played in this session will appear here.</p>
+                ) : (
+                  <ul className="space-y-1 max-h-[240px] overflow-y-auto px-0.5">
+                    {recentTracks.map((track) => (
+                      <li
+                        key={track.id}
+                        onContextMenu={(e) => {
+                          e.preventDefault();
+                          useUI.getState().openContextMenu(e.clientX, e.clientY, trackMenuItems(track));
+                        }}
+                        className="flex items-center gap-2.5 px-1.5 py-1.5 rounded-xl hover:bg-ink-hi/[0.05] transition-colors"
+                      >
+                        <Artwork src={track.thumb} className="w-8 h-8 rounded-md shrink-0" iconClassName="w-3.5 h-3.5" alt="" />
+                        <div className="flex-1 min-w-0">
+                          <div className="text-[12.5px] font-semibold text-ink-hi truncate">{shortTitle(track.title)}</div>
+                          <div className="text-[11px] text-ink-hi/50 truncate">{track.artist}</div>
+                        </div>
+                        {track.duration > 0 && (
+                          <span className="text-[11px] text-ink-hi/40 tabular-nums shrink-0">{fmtTime(track.duration)}</span>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                ))}
             </section>
           </aside>
         </div>

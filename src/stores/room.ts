@@ -4,11 +4,17 @@
  * room logic, which depends on them.
  */
 import { create } from "zustand";
-import type { RoomEphemeralEvent, RoomView, Track } from "../types";
+import type { RoomEphemeralEvent, RoomState, RoomView, Track } from "../types";
+import {
+  appendChatMessage,
+  appendRecentTrack,
+  MAX_ROOM_CHAT,
+  MAX_ROOM_CONTROL_REQUESTS,
+  MAX_ROOM_RECENT_TRACKS,
+  pruneControlRequests as filterControlRequests,
+} from "../lib/roomSocial";
 
-export const MAX_ROOM_CHAT = 50;
-export const MAX_ROOM_CONTROL_REQUESTS = 5;
-export const MAX_ROOM_RECENT_TRACKS = 15;
+export { MAX_ROOM_CHAT, MAX_ROOM_CONTROL_REQUESTS, MAX_ROOM_RECENT_TRACKS };
 
 export type RoomChatMessage = Extract<RoomEphemeralEvent, { kind: "chat" }>;
 export type RoomControlRequest = Extract<RoomEphemeralEvent, { kind: "control_request" }>;
@@ -25,6 +31,7 @@ interface RoomStoreState {
   pushChat(msg: RoomChatMessage): void;
   pushControlRequest(req: RoomControlRequest): void;
   dismissControlRequest(senderId: string): void;
+  pruneControlRequests(room: Pick<RoomState, "hostId" | "hostOnly" | "defaultPerms" | "members">, nowMs?: number): void;
   noteTrackPlayed(track: Track | null): void;
   clearSessionExtras(): void;
 }
@@ -37,7 +44,7 @@ export const useRoom = create<RoomStoreState>((set) => ({
   recentTracks: [],
   pushChat: (msg) =>
     set((s) => ({
-      chat: [...s.chat.filter((m) => m.id !== msg.id), msg].slice(-MAX_ROOM_CHAT),
+      chat: appendChatMessage(s.chat, msg),
     })),
   pushControlRequest: (req) =>
     set((s) => ({
@@ -47,11 +54,16 @@ export const useRoom = create<RoomStoreState>((set) => ({
     set((s) => ({
       controlRequests: s.controlRequests.filter((r) => r.senderId !== senderId),
     })),
+  pruneControlRequests: (room, nowMs = Date.now()) =>
+    set((s) => {
+      if (s.controlRequests.length === 0) return s;
+      const next = filterControlRequests(s.controlRequests, room, nowMs);
+      return next.length === s.controlRequests.length ? s : { controlRequests: next };
+    }),
   noteTrackPlayed: (track) =>
     set((s) => {
-      if (!track) return s;
-      if (s.recentTracks[0]?.id === track.id) return s;
-      return { recentTracks: [track, ...s.recentTracks.filter((t) => t.id !== track.id)].slice(0, MAX_ROOM_RECENT_TRACKS) };
+      if (!track || s.recentTracks[0]?.id === track.id) return s;
+      return { recentTracks: appendRecentTrack(s.recentTracks, track) };
     }),
   clearSessionExtras: () => set({ chat: [], controlRequests: [], recentTracks: [] }),
 }));
