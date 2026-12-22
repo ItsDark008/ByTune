@@ -439,13 +439,12 @@ pub fn upgrade_cover_url(url: &str) -> String {
                     format!("{}=w1200-h1200-{}", &url[..eq], rest.join("-"))
                 };
             }
-        } else if suffix.starts_with('s') {
-            let digits_end = suffix[1..]
+        } else if let Some(rest) = suffix.strip_prefix('s') {
+            let digits_end = rest
                 .find(|c: char| !c.is_ascii_digit())
-                .map(|i| i + 1)
-                .unwrap_or(suffix.len());
-            if digits_end > 1 {
-                return format!("{}=s1200{}", &url[..eq], &suffix[digits_end..]);
+                .unwrap_or(rest.len());
+            if digits_end > 0 {
+                return format!("{}=s1200{}", &url[..eq], &rest[digits_end..]);
             }
         }
     }

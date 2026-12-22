@@ -803,9 +803,9 @@ pub async fn input_natural_scrolling(window: Window) -> Result<Option<bool>, Str
             .output()
             .await
             .ok();
-        return Ok(out
+        Ok(out
             .filter(|o| o.status.success())
-            .and_then(|o| windows_natural(&String::from_utf8_lossy(&o.stdout))));
+            .and_then(|o| windows_natural(&String::from_utf8_lossy(&o.stdout))))
     }
     #[cfg(target_os = "macos")]
     {

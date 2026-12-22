@@ -86,12 +86,14 @@ struct RunningProcess {
     _job: Option<win_job::KillOnCloseJob>,
 }
 
+type PendingMap = HashMap<u64, oneshot::Sender<Result<Value, String>>>;
+
 pub struct SidecarManager {
     app: AppHandle,
     next_id: AtomicU64,
     quitting: AtomicBool,
     process: Mutex<Option<RunningProcess>>,
-    pending: Arc<Mutex<HashMap<u64, oneshot::Sender<Result<Value, String>>>>>,
+    pending: Arc<Mutex<PendingMap>>,
 }
 
 impl SidecarManager {
