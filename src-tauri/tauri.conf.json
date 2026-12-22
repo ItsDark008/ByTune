@@ -19,6 +19,7 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "createUpdaterArtifacts": true,
     "category": "Music",
     "shortDescription": "ByTune — Tauri v2 desktop music player for Windows & Linux",
     "icon": [
@@ -53,6 +54,12 @@
       "desktop": {
         "schemes": ["bytune"]
       }
+    },
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEI1QjZBMzA0Q0MxMUU2NzgKUldSNDVoSE1CS08ydFdGMHZkRDZpRFBtcmhiaTZoK3BRWlV0Wm1neFVuTUhTVFZSemRnOHF4UHMK",
+      "endpoints": [
+        "https://github.com/ItsDark008/ByTune/releases/latest/download/latest.json"
+      ]
     }
   }
 }

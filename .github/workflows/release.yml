@@ -83,6 +83,8 @@ jobs:
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           BYTUNE_SUPABASE_URL: ${{ secrets.BYTUNE_SUPABASE_URL }}
           BYTUNE_SUPABASE_KEY: ${{ secrets.BYTUNE_SUPABASE_KEY }}
           BYTUNE_GOOGLE_CLIENT_ID: ${{ secrets.BYTUNE_GOOGLE_CLIENT_ID }}
@@ -94,6 +96,7 @@ jobs:
           releaseBody: "See the assets below to download and install this release."
           releaseDraft: true
           prerelease: false
+          includeUpdaterJson: false
           args: ${{ matrix.args }}
 
   publish:
@@ -102,6 +105,64 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
+      - name: Build merged updater latest.json (Windows + Linux)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p /tmp/updater-sigs
+          gh release download "${GITHUB_REF_NAME}" \
+            --repo "${GITHUB_REPOSITORY}" \
+            --pattern "*.sig" \
+            --dir /tmp/updater-sigs
+          gh release view "${GITHUB_REF_NAME}" \
+            --repo "${GITHUB_REPOSITORY}" \
+            --json tagName,body,assets > /tmp/release-meta.json
+
+          node - <<'EOF'
+          const fs = require("node:fs");
+          const path = require("node:path");
+
+          const meta = JSON.parse(fs.readFileSync("/tmp/release-meta.json", "utf8"));
+          const tag = meta.tagName || process.env.GITHUB_REF_NAME;
+          const version = tag.replace(/^v/, "");
+          const assets = Array.isArray(meta.assets) ? meta.assets : [];
+
+          const repo = process.env.GITHUB_REPOSITORY;
+          const findPlatform = (matcher) => {
+            const bin = assets.find((a) => matcher.test(a.name) && !a.name.endsWith(".sig"));
+            if (!bin) return null;
+            const sigPath = path.join("/tmp/updater-sigs", `${bin.name}.sig`);
+            if (!fs.existsSync(sigPath)) return null;
+            return {
+              signature: fs.readFileSync(sigPath, "utf8").trim(),
+              url: `https://github.com/${repo}/releases/download/${tag}/${encodeURIComponent(bin.name)}`,
+            };
+          };
+
+          const platforms = {};
+          const win = findPlatform(/_x64-setup\.exe$/i) || findPlatform(/_x64_.*\.msi$/i);
+          const linux = findPlatform(/_amd64\.AppImage$/i);
+          if (win) platforms["windows-x86_64"] = win;
+          if (linux) platforms["linux-x86_64"] = linux;
+
+          if (!Object.keys(platforms).length) {
+            throw new Error("No signed updater artifacts (.sig) found in draft release");
+          }
+
+          const latest = {
+            version,
+            notes: meta.body || `ByTune ${tag}`,
+            pub_date: new Date().toISOString(),
+            platforms,
+          };
+          fs.writeFileSync("/tmp/latest.json", JSON.stringify(latest, null, 2) + "\n", "utf8");
+          console.log("Generated latest.json for platforms:", Object.keys(platforms).join(", "));
+          EOF
+
+          gh release upload "${GITHUB_REF_NAME}" /tmp/latest.json \
+            --repo "${GITHUB_REPOSITORY}" \
+            --clobber
+
       - name: Publish draft release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

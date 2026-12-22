@@ -370,7 +370,7 @@ impl UpdaterManager {
                 let host = url::Url::parse(&snap.page)
                     .ok()
                     .and_then(|u| u.host_str().map(|h| h.to_string()))
-                    .unwrap_or_else(|| "bytune.space".to_string());
+                    .unwrap_or_else(|| "github.com".to_string());
                 self.update_and_emit(app, |s| {
                     s.status = "error".to_string();
                     s.percent = None;

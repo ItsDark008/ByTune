@@ -1607,8 +1607,8 @@ function UpdatesGroup() {
   const u = useUpdates();
   if (!u) return null;
   const { status, current, version, percent } = u;
-  // Where a newer version is downloaded by hand: bytune.space, or on Linux the release on GitHub.
-  const page = u.page ?? "https://bytune.space";
+  // Where a newer version is downloaded by hand when in-app install is unavailable.
+  const page = u.page ?? "https://github.com/ItsDark008/ByTune/releases/latest";
   const check = <Button onClick={() => void window.bytune?.checkForUpdates()}>Check for updates</Button>;
   const view: { title: string; note: string; control?: ReactNode } =
     status === "checking"
@@ -1662,10 +1662,10 @@ function AboutPane() {
       <Group title="Links">
         <Row
           icon={Globe}
-          title="ByTune website"
-          note="bytune.space: downloads, news and help"
+          title="ByTune on GitHub"
+          note="ItsDark008/ByTune: releases, source code and issues"
           control={<ExternalLink className="st-go" />}
-          onClick={() => window.open("https://bytune.space", "_blank", "noopener")}
+          onClick={() => window.open("https://github.com/ItsDark008/ByTune", "_blank", "noopener")}
         />
       </Group>
     </>
