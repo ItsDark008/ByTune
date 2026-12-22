@@ -18,7 +18,7 @@ import * as path from "path";
 import { createClient, type Session, type SupabaseClient } from "@supabase/supabase-js";
 import * as persist from "./persist";
 import { openSecret, sealSecret } from "./secrets";
-import { ACCOUNTS_CLOSE, accountsOpen, OAUTH_REDIRECT, SUPABASE_ANON_KEY, SUPABASE_URL, syntheticEmail } from "../../src/lib/config";
+import { ACCOUNTS_CLOSE, accountsOpen, normalizeSupabaseUrl, OAUTH_REDIRECT, SUPABASE_ANON_KEY, SUPABASE_URL, syntheticEmail } from "../../src/lib/config";
 import {
   DISPLAY_NAME_MAX,
   displayNameProblem,
@@ -125,8 +125,9 @@ const cloudConfigured = (): boolean => !!SUPABASE_URL && !!SUPABASE_ANON_KEY;
 
 function supabase(): SupabaseClient {
   if (client) return client;
-  if (!cloudConfigured()) throw new Error("Accounts aren't available in this build of ByTune.");
-  client = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+  const url = normalizeSupabaseUrl(SUPABASE_URL);
+  if (!url || !SUPABASE_ANON_KEY) throw new Error("Accounts aren't available in this build of ByTune.");
+  client = createClient(url, SUPABASE_ANON_KEY, {
     auth: {
       flowType: "pkce",
       detectSessionInUrl: false,

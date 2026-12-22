@@ -9,7 +9,7 @@ import { createClient, type Session, type SupabaseClient } from "@supabase/supab
 import * as persist from "./persist";
 import { openSecret, sealSecret } from "./secrets";
 import * as google from "./google-auth";
-import { SUPABASE_ANON_KEY, SUPABASE_URL } from "../../src/lib/config";
+import { normalizeSupabaseUrl, SUPABASE_ANON_KEY, SUPABASE_URL } from "../../src/lib/config";
 
 const STORE = "rooms-auth";
 
@@ -22,8 +22,9 @@ let signingIn: Promise<{ client: SupabaseClient; userId: string }> | null = null
 
 function supabase(): SupabaseClient {
   if (client) return client;
-  if (!SUPABASE_URL || !SUPABASE_ANON_KEY) throw new Error("Rooms aren't available in this build of ByTune.");
-  client = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+  const url = normalizeSupabaseUrl(SUPABASE_URL);
+  if (!url || !SUPABASE_ANON_KEY) throw new Error("Rooms aren't available in this build of ByTune.");
+  client = createClient(url, SUPABASE_ANON_KEY, {
     auth: { autoRefreshToken: true, persistSession: false, detectSessionInUrl: false },
   });
   client.auth.onAuthStateChange((_event, next) => {

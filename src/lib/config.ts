@@ -8,9 +8,16 @@
  * Supabase intends; the real gate is Row-Level Security on the server. Without
  * them a build runs guest-only.
  */
+/** Strip trailing slashes and any accidental `/rest/v1` suffix from a Supabase project URL. */
+export function normalizeSupabaseUrl(raw: string): string {
+  return raw.trim().replace(/\/+$/, "").replace(/\/rest\/v1$/i, "").replace(/\/+$/, "");
+}
+
 // The typeof keeps this loadable where `process` doesn't exist (the test harnesses' sandboxes);
 // the member expressions must stay literal for the build's define to replace them.
-export const SUPABASE_URL = (typeof process === "undefined" ? undefined : process.env.BYTUNE_SUPABASE_URL) ?? "";
+export const SUPABASE_URL = normalizeSupabaseUrl(
+  (typeof process === "undefined" ? undefined : process.env.BYTUNE_SUPABASE_URL) ?? ""
+);
 export const SUPABASE_ANON_KEY = (typeof process === "undefined" ? undefined : process.env.BYTUNE_SUPABASE_KEY) ?? "";
 
 /**
