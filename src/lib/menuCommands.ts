@@ -1,7 +1,7 @@
 /**
  * macOS application menu ⇄ renderer bridge.
  *
- * Menu items arrive as `menu:command` strings (electron/mac-menu.ts is the
+ * Menu items arrive as `menu:command` strings (src-tauri/src/menu.rs is the
  * producing side); playback state is pushed back so the menu's
  * Shuffle/Repeat/Play-Pause items always show the truth. Every part is a
  * no-op outside the desktop shell.

@@ -1,10 +1,10 @@
 /**
- * Updates on screen: the main process's update state (electron/updater.ts), live, for the top bar's
+ * Updates on screen: the main process's update state (src-tauri/src/updater.rs), live, for the top bar's
  * Update button and Settings › About. Outside the desktop shell there's no state, and nothing shows.
  */
 import { useEffect, useState } from "react";
 import { useLibrary } from "../stores/library";
-import type { UpdateState } from "../../electron/updater";
+import type { UpdateState } from "../shared/api";
 
 export type { UpdateState };
 

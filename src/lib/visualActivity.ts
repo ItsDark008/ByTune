@@ -28,7 +28,7 @@ export function useVisualSnapshot<T>(subscribe: (notify: () => void) => () => vo
 }
 
 /** Called before rendering either app. Native visibility/focus is authoritative
- * in Electron. Page visibility still vetoes decoration, but Cocoa occlusion must
+ * in the desktop shell. Page visibility still vetoes decoration, but Cocoa occlusion must
  * not freeze functional content in a natively visible window. */
 export function initializeVisualActivity(): () => void {
   const bridge = window.bytune;

@@ -3,7 +3,7 @@
  *
  * The preload bridge reports the real process.platform; a plain-browser dev
  * run (no bridge) assumes the platform this project targets — macOS — so
- * the layout still previews correctly outside Electron on a Mac.
+ * the layout still previews correctly outside the desktop shell on a Mac.
  */
 export const platform: string =
   (typeof window !== "undefined" && window.bytune?.platform) || "darwin";

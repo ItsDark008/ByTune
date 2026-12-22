@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 
 const require = createRequire(import.meta.url);
 const { outputFiles } = await build({
-  entryPoints: [fileURLToPath(new URL("../electron/scroll-direction.ts", import.meta.url))],
+  entryPoints: [fileURLToPath(new URL("../backend/services/scroll-direction.ts", import.meta.url))],
   bundle: true, platform: "node", format: "cjs", write: false, logLevel: "silent",
 });
 const module = { exports: {} };

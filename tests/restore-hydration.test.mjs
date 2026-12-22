@@ -11,7 +11,7 @@ import { build } from "esbuild";
 const require = createRequire(import.meta.url);
 const compile = async (entry) => (await build({
   entryPoints: [fileURLToPath(new URL(entry, import.meta.url))], bundle: true,
-  platform: "node", format: "cjs", external: ["electron", "react"], write: false,
+  platform: "node", format: "cjs", external: ["../host", "react"], write: false,
 })).outputFiles[0].text;
 const track = (id) => ({ id, title: id, artist: "Audit", duration: 60 });
 const plain = (value) => JSON.parse(JSON.stringify(value));
@@ -19,9 +19,9 @@ const plain = (value) => JSON.parse(JSON.stringify(value));
 async function harness() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bytune-hydration-"));
   const mainModule = { exports: {} };
-  vm.runInNewContext(await compile("../electron/persist.ts"), {
+  vm.runInNewContext(await compile("../backend/services/persist.ts"), {
     module: mainModule, exports: mainModule.exports, console, setTimeout,
-    require: (name) => name === "electron" ? { app: { getPath: () => dir } } : require(name),
+    require: (name) => name === "../host" ? { hostApp: { getPath: () => dir } } : require(name),
   });
   const disk = mainModule.exports;
   const rendererCode = await compile("../src/stores/library.ts");

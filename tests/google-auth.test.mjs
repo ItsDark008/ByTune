@@ -38,15 +38,15 @@ async function fixture() {
       module, exports: module.exports, console, Buffer, URL, URLSearchParams, setTimeout, clearTimeout, fetch, AbortSignal,
       process: { env: {} },
       require(name) {
-        if (name === "electron") return electron;
+        if (name === "../host") { const __e = electron; return { hostApp: __e.app, hostSafeStorage: __e.safeStorage, hostShell: __e.shell, hostDialog: __e.dialog, hostNativeImage: __e.nativeImage, hostSession: __e.session }; }
         if (name.startsWith(".")) return load(path.resolve(path.dirname(file), `${name}.ts`));
         return require(name);
       },
     }, { filename: file });
     return module.exports;
   }
-  const auth = load(path.join(root, "electron", "google-auth.ts"));
-  const persist = load(path.join(root, "electron", "persist.ts"));
+  const auth = load(path.join(root, "backend", "services", "google-auth.ts"));
+  const persist = load(path.join(root, "backend", "services", "persist.ts"));
   auth.configureForTest({ endpoints: { auth: `${google.base}/o/oauth2/v2/auth`, token: `${google.base}/token` }, clientId: google.clientId, clientSecret: google.clientSecret });
   return {
     google, auth, persist, opened,

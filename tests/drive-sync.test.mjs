@@ -25,7 +25,7 @@ const library = (...ids) => ({ state: { liked: ids.map(track), playlists: [], do
 const likedIds = (lib) => plain((lib?.state?.liked ?? []).map((t) => t.id)).sort();
 /** An upload made after everything else in a test (a fixed date would fall into the past one day). */
 const later = () => new Date(Date.now() + 60_000).toISOString();
-const REAL = ["./persist", "./supabase", "./sync", "./data-transition", "./google-auth", "./drive", "./cloud-drive", "./rooms-auth"];
+const REAL = ["./services/persist", "./services/supabase", "./services/sync", "./services/data-transition", "./services/google-auth", "./services/drive", "./services/cloud-drive", "./services/rooms-auth"];
 
 /** ByTune's server, in memory: user_data rows and display names, with its row-level rules. */
 function serverStandIn() {
@@ -130,40 +130,40 @@ function computer(google, server, label) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), `bytune-drive-sync-${label}-`));
   const handlers = new Map(), modules = new Map(), events = [], spotify = [];
   let account = "alice";
-  const electron = {
-    app: { getPath: () => dir, requestSingleInstanceLock: () => false, quit() {}, isPackaged: true },
-    protocol: { registerSchemesAsPrivileged() {} },
-    ipcMain: { handle(name, fn) { handlers.set(name, fn); }, on() {} },
-    safeStorage: { isEncryptionAvailable: () => false },
-    shell: { openExternal: (url) => google.approve(url, { account }) },
+  const host = {
+    hostApp: { getPath: () => dir, isPackaged: true },
+    hostSafeStorage: { isEncryptionAvailable: () => false },
+    hostShell: { openExternal: (url) => google.approve(url, { account }) },
+    getHostPath: () => dir,
+    callHost: async () => undefined,
+    emitEvent: () => undefined,
+    configureHost: () => undefined,
   };
   function load(file) {
     if (modules.has(file)) return modules.get(file).exports;
     const module = { exports: {} };
     modules.set(file, module);
-    const isMain = file === path.join(root, "electron", "main.ts");
-    const source = fs.readFileSync(file, "utf8") + (isMain ? "\nexport { registerIpc, currentDrive, catchUpWithServer };\n" : "");
+    const isMain = file === path.join(root, "backend", "entry.ts");
+    const source = fs.readFileSync(file, "utf8") + (isMain ? "\nexport { currentDrive, catchUpWithServer };\n" : "");
     const { code } = transformSync(source, { loader: "ts", format: "cjs" });
     vm.runInNewContext(code, {
       module, exports: module.exports, console, Buffer, URL, URLSearchParams, setTimeout, clearTimeout, fetch, AbortSignal,
-      process: { env: { BYTUNE_SUPABASE_URL: "https://bytune-test.invalid", BYTUNE_SUPABASE_KEY: "sb_publishable_test" }, on() {} },
+      process: { env: { BYTUNE_SUPABASE_URL: "https://bytune-test.invalid", BYTUNE_SUPABASE_KEY: "sb_publishable_test", BYTUNE_SIDECAR_TEST: "1" }, on() {}, version: process.version, pid: process.pid, stderr: process.stderr, stdout: process.stdout, stdin: process.stdin },
       require(name) {
-        if (name === "electron") return electron;
+        if (name === "../host" || name === "./host") return host;
         if (name === "@supabase/supabase-js") return { createClient: () => server.client() };
-        if (isMain && name.startsWith("./") && !REAL.includes(name)) {
-          if (name === "./downloads") return { addDownloadListener() {}, resetDownloads: async () => {}, defaultDownloadDir: async () => path.join(dir, "downloads"), exportDownloadDir: () => path.join(dir, "exports") };
-          if (name === "./local-library") return { resetLocalLibrary: async () => {}, readLocalLibrary: () => ({ folders: [] }) };
-          if (name === "./stats") return { resetStats() {}, initStats() {}, flushSync() {}, reloadStore() {}, recordListening() {}, summary: () => ({ totalMs: 0 }), HISTORY_STORE: "listening-history", onStoreWrite() {} };
-          if (name === "./pip") return { registerPipIpc() {}, isTrustedSender: () => true };
-          if (name === "./stream-proxy") return { setDownloadedFileLookup() {} };
-          if (name === "./downloaded-files") return { noteLibrary() {}, noteDownloaded() {}, downloadedFilePath: () => null };
-          if (name === "./spotify") return {
+        if (isMain && name.startsWith("./services/") && !REAL.includes(name)) {
+          if (name === "./services/downloads") return { addDownloadListener() {}, resetDownloads: async () => {}, defaultDownloadDir: async () => path.join(dir, "downloads"), exportDownloadDir: () => path.join(dir, "exports"), abandonDownloads() {} };
+          if (name === "./services/local-library") return { resetLocalLibrary: async () => {}, readLocalLibrary: () => ({ folders: [] }), upgradeArtCache: async () => {} };
+          if (name === "./services/stats") return { resetStats() {}, initStats() {}, flushSync() {}, reloadStore() {}, recordListening() {}, summary: () => ({ totalMs: 0 }), HISTORY_STORE: "listening-history", onStoreWrite() {} };
+          if (name === "./services/downloaded-files") return { noteLibrary() {}, noteDownloaded() {}, downloadedFilePath: () => null };
+          if (name === "./services/spotify") return {
             forgetSpotify: async () => {},
             moveGuestSpotify: async (owner) => { spotify.push(`guest→${owner}`); },
             moveSpotify: async (from, to) => { spotify.push(`${from}→${to}`); },
           };
-          if (name === "./apple-music") return { forgetAppleMusic: async () => {}, moveAppleMusic: async () => {} };
-          if (name === "./rooms") return { onRoomChange() {}, forgetAccount() {}, bindRoomsAccount() {}, leaveRoom: async () => ({}), roomView: () => ({ state: null }) };
+          if (name === "./services/apple-music") return { forgetAppleMusic: async () => {}, moveAppleMusic: async () => {} };
+          if (name === "./services/rooms") return { onRoomChange() {}, forgetAccount() {}, bindRoomsAccount() {}, leaveRoom: async () => ({}), roomView: () => ({ state: null }), recover: async () => {} };
           return {};
         }
         if (name.startsWith(".")) return load(path.resolve(path.dirname(file), `${name}.ts`));
@@ -172,22 +172,21 @@ function computer(google, server, label) {
     }, { filename: file });
     return module.exports;
   }
-  const disk = load(path.join(root, "electron", "persist.ts"));
-  const auth = load(path.join(root, "electron", "supabase.ts"));
-  const transition = load(path.join(root, "electron", "data-transition.ts"));
-  const sync = load(path.join(root, "electron", "sync.ts"));
-  const gauth = load(path.join(root, "electron", "google-auth.ts"));
-  const drive = load(path.join(root, "electron", "drive.ts"));
+  const disk = load(path.join(root, "backend", "services", "persist.ts"));
+  const auth = load(path.join(root, "backend", "services", "supabase.ts"));
+  const transition = load(path.join(root, "backend", "services", "data-transition.ts"));
+  const sync = load(path.join(root, "backend", "services", "sync.ts"));
+  const gauth = load(path.join(root, "backend", "services", "google-auth.ts"));
+  const drive = load(path.join(root, "backend", "services", "drive.ts"));
   gauth.configureForTest({ endpoints: { auth: `${google.base}/o/oauth2/v2/auth`, token: `${google.base}/token` }, clientId: google.clientId, clientSecret: google.clientSecret });
   drive.configureForTest({ api: `${google.base}/drive/v3`, upload: `${google.base}/upload/drive/v3`, wait: async () => {} });
   transition.initializeOwner();
-  const main = load(path.join(root, "electron", "main.ts"));
-  // What main.ts binds at start (app ready): the server client, and the signed-in Drive account's cloud.
+  const main = load(path.join(root, "backend", "entry.ts"));
+  // What entry.ts binds at start: the server client, and the signed-in Drive account's cloud.
   sync.bindClient(auth.getClient);
   sync.bindDriveCloud(main.currentDrive);
   sync.bindRestoredNotifier((stores) => events.push([...stores]));
-  main.registerIpc();
-  const invoke = (name, ...args) => handlers.get(name)({}, ...args);
+  const invoke = (name, ...args) => main.dispatch(name, args);
   return {
     dir, disk, auth, sync, transition, gauth, main, events, spotify, invoke,
     as(next) { account = next; },

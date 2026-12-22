@@ -26,6 +26,9 @@
       "icons/icon.ico",
       "icons/icon.icns"
     ],
+    "resources": {
+      "../build/ByTuneMedia.exe": "ByTuneMedia.exe"
+    },
     "fileAssociations": [
       {
         "name": "Audio file",

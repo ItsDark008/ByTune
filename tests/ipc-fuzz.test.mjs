@@ -7,61 +7,37 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { transform } from "esbuild";
 import { srcModule } from "./helpers/src-module.mjs";
-import { getWindowActivity } from "../.test-build/window-activity-native.mjs";
 
 const require = createRequire(import.meta.url);
 
 /**
- * Phase 10 IPC fuzz: every registered channel receives the hostile-input
- * matrix (wrong types, huge values, prototype keys, deep nesting, path
- * tricks, reserved names). Contract: a handler may reject with a controlled
- * Error, but a hostile argument must never throw a non-Error, never hang,
- * and fire-and-forget (ipc.on) handlers must never throw synchronously.
+ * Phase 10 IPC fuzz: every registered sidecar RPC channel in `backend/entry.ts`
+ * receives the hostile-input matrix (wrong types, huge values, prototype keys,
+ * deep nesting, path tricks, reserved names). Contract: a handler may reject
+ * with a controlled Error, but a hostile argument must never throw a non-Error,
+ * never hang, and never leak a raw TypeError.
  */
-const root = fileURLToPath(new URL("../electron/", import.meta.url));
+const root = fileURLToPath(new URL("../backend/", import.meta.url));
 
-async function loadIpcHandlers() {
-  const source = fs.readFileSync(path.join(root, "main.ts"), "utf8");
-  const { code } = await transform(source + "\nexport { registerIpc };", { loader: "ts", format: "cjs" });
-  const handles = new Map();
-  const events = new Map();
+async function loadRpcChannels() {
+  const source = fs.readFileSync(path.join(root, "entry.ts"), "utf8");
+  const channels = [...source.matchAll(/case\s+"([^"]+)":/g)]
+    .map((m) => m[1])
+    .filter((c) => c !== "init" && c !== "smoke:check" && c !== "app:shutdown");
+  const { code } = await transform(source, { loader: "ts", format: "cjs" });
   const downloads = { enqueued: [], failures: [] };
-  let approvedDirCount = 0;
   const module = { exports: {} };
   vm.runInNewContext(code, {
-    module, exports: module.exports, console, URL, __dirname: root,
-    process: { env: {}, on() {}, platform: "win32" },
+    module, exports: module.exports, console, URL, Buffer, __dirname: root,
+    process: { env: { BYTUNE_SIDECAR_TEST: "1" }, on() {}, platform: "win32", version: process.version, pid: process.pid, stderr: process.stderr, stdout: process.stdout, stdin: process.stdin },
     require(name) {
-      if (name === "electron") return {
-        app: {
-          requestSingleInstanceLock: () => false, quit() {},
-          getPath: () => path.join(root, "userdata"),
-        },
-        protocol: { registerSchemesAsPrivileged() {} },
-        ipcMain: {
-          handle: (n, fn) => handles.set(n, fn),
-          on: (n, fn) => events.set(n, fn),
-        },
-        shell: { openPath: async () => "blocked", showItemInFolder() {} },
-        dialog: { showOpenDialog: async () => ({ canceled: true, filePaths: [] }) },
-        Menu: { setApplicationMenu() {} },
-        session: { defaultSession: { webRequest: { onBeforeSendHeaders() {}, onCompleted() {} } } },
-        BrowserWindow: { getAllWindows: () => [] },
+      if (name === "./host") return {
+        getHostPath: () => path.join(root, "userdata"),
+        callHost: async () => undefined,
+        emitEvent: () => undefined,
+        configureHost: () => undefined,
       };
-      if (name === "./pip") return {
-        registerPipIpc() {
-          handles.set("pip:toggle", (e) => e.trusted);
-          handles.set("pip:isOpen", (e) => e.trusted);
-          events.set("pip:close", () => {});
-          events.set("pip:minimize", () => {});
-          events.set("pip:show-main", () => {});
-          events.set("pip:state", () => {});
-          events.set("pip:command", () => {});
-        },
-        isTrustedSender: (e) => e?.trusted === true,
-        closePip() {}, savePipRect() {}, rendererUrl: () => "file://x", restrictNavigation() {},
-      };
-      if (name === "./downloads") return {
+      if (name === "./services/downloads") return {
         addDownloadListener() {},
         defaultDownloadDir: async () => path.join(root, "downloads"),
         exportDownloadDir: () => path.join(root, "exports"),
@@ -69,52 +45,51 @@ async function loadIpcHandlers() {
         cancelDownload: () => "ok",
         queueSnapshot: () => [],
         resetDownloads: async () => {},
+        abandonDownloads() {},
       };
-      if (name === "./sync") return {
-        noteLocalWrite() {}, resetSyncState() {}, bindClient() {}, bindRestoredNotifier() {},
+      if (name === "./services/sync") return {
+        noteLocalWrite() {}, resetSyncState() {}, bindClient() {}, bindDriveCloud() {}, bindRestoredNotifier() {},
         flushPending() {}, flushMetaSync() {}, syncNow: async () => ({}), syncNowExclusive: async () => ({}),
         backupNow: async () => ({}), restoreNow: async () => ({}), syncStatus: () => ({}),
         noteRead() {}, settleWrite: (_name, data) => data, checkSoon() {},
       };
-      if (name === "./local-library") return {
+      if (name === "./services/local-library") return {
         readLocalLibrary: () => ({ folders: [], tracks: [] }),
         scanLibrary: async () => ({}),
         setLibraryFolders: async () => ({}),
-        addLibraryFolders: async (paths) => { return { added: [], lib: { folders: [] } }; },
+        addLibraryFolders: async () => ({ added: [], lib: { folders: [] } }),
         renameLibraryFolder: async () => ({}), removeLibraryFolder: async () => ({}),
         folderStatuses: () => [], localStreamPath: () => null,
         readLocalArtThumb: () => null, readArtFile: () => null, resetLocalLibrary: async () => {},
+        openedFiles: () => [], forgetOpenedFile: () => [], openFiles: async () => ({ tracks: [], unplayable: [] }),
       };
-      if (name === "./canvas") return { canvasFor: async () => null };
-      if (name === "./window-activity") return { getWindowActivity };
-      if (name === "./stats") return {
-        initStats() {}, flushSync() {}, resetStats() {},
+      if (name === "./services/canvas") return { canvasFor: async () => null, artistArtworkFor: async () => null };
+      if (name === "./services/stats") return {
+        initStats() {}, flushSync() {}, resetStats() {}, reloadStore() {},
         noteTrackStart() {}, recordListening() {}, summary: () => ({}),
         onStoreWrite() {}, HISTORY_STORE: "listening-history",
       };
-      if (name === "./stream-proxy") return {
-        proxyUrlFor: async () => "http://127.0.0.1:1/x", proxyUrlForLocalTrack: () => null, startStreamProxy: async () => {},
-        setDownloadedFileLookup() {},
-      };
-      if (name === "./downloaded-files") return { noteLibrary() {}, noteDownloaded() {}, downloadedFilePath: () => null };
-      if (name === "./spotify") return {
-        LIKED_ID: "liked", spotifyStatus: () => ({ connected: false }), connectSpotify: async () => ({ connected: false }),
+      if (name === "./services/downloaded-files") return { noteLibrary() {}, noteDownloaded() {}, downloadedFilePath: () => null };
+      if (name === "./services/spotify") return {
+        LIKED_ID: "liked", spotifyStatus: () => ({ connected: false }), adoptSpotifyCookie: async () => ({ connected: false }),
         forgetSpotify: async () => {}, disconnectSpotify: async () => {}, moveGuestSpotify: async () => {},
         spotifyPlaylists: async () => [], spotifyPlaylist: async () => ({ name: "", songs: [], total: 0 }),
         publicPlaylist: async () => ({ name: "", songs: [], total: 0 }), matchSong: async () => null,
       };
-      if (name === "./apple-music") return {
-        appleStatus: () => ({ connected: false }), connectAppleMusic: async () => ({ connected: false }), disconnectAppleMusic: async () => {},
+      if (name === "./services/apple-music") return {
+        appleStatus: () => ({ connected: false }), adoptAppleToken: async () => ({ connected: false }), disconnectAppleMusic: async () => {},
         forgetAppleMusic: async () => {}, moveAppleMusic: async () => {}, applePlaylists: async () => [],
         applePlaylist: async () => ({ name: "", songs: [], total: 0 }), publicPlaylist: async () => ({ name: "", songs: [], total: 0 }),
       };
-      if (name === "./rooms") return {
-        onRoomChange() {}, forgetAccount() {}, roomView: () => ({ state: null, me: null, offsetMs: 0 }), createRoom: async () => ({}), joinRoom: async () => ({}),
+      if (name === "./services/rooms") return {
+        onRoomChange() {}, forgetAccount() {}, bindRoomsAccount() {}, roomView: () => ({ state: null, me: null, offsetMs: 0 }), createRoom: async () => ({}), joinRoom: async () => ({}),
         leaveRoom: async () => ({}), updateRoom: async () => ({}), setHostOnly: async () => ({}), makeHost: async () => ({}),
         removeMember: async () => ({}), stash: async () => {}, unstash: async () => null, resync() {}, recover: async () => {},
       };
-      if (name === "./supabase") return {
-        getClient: () => null, registerProtocol() {}, initInstallMarker() {}, initAuth: async () => {},
+      if (name === "./services/rooms-auth") return { signOut: async () => {}, roomsAccount: async () => { throw new Error("no account"); }, currentRoomsAccount: async () => null };
+      if (name === "./services/google-auth") return { signOut: async () => {}, needsSignIn: () => false, identity: () => null, cancelSignIn() {}, signIn: async () => { throw new Error("cancelled"); } };
+      if (name === "./services/supabase") return {
+        getClient: () => null, initInstallMarker() {}, initAuth: async () => {},
         sessionInfo: () => ({ mode: null, userId: null, username: null, freshInstall: false }),
         readProfile: () => null, handleOAuthCallback: async () => {}, signOut: async () => ({}),
         signUp: async () => ({}), signIn: async () => ({}), signInGoogle: async () => ({}),
@@ -123,14 +98,25 @@ async function loadIpcHandlers() {
         setUsername: async () => ({}), skipUsernameClaim: async () => ({}),
         setDisplayName: async () => ({}), syncDisplayName: async () => false,
       };
-      if (name === "./backup") return { backupExport: async () => ({}), backupImport: async () => ({}) };
-      if (name === "./data-transition") return {
+      if (name === "./services/backup") return { backupExport: async () => ({}), backupImport: async () => ({}) };
+      if (name === "./services/remote-art") return { remoteArtBytes: async () => null };
+      if (name === "./services/music-service") return {
+        resolveStream: async () => ({ url: "https://x" }), retryStream() {},
+        searchAll: async () => ({}), searchPage: async () => ({}), searchMore: async () => ({}),
+        getSuggestions: async () => ({ items: [] }), getAlbum: async () => ({}), getArtistPage: async () => ({}),
+        getPlaylist: async () => ({}), getPlaylistPage: async () => ({}), getHome: async () => ({}),
+        getRadio: async () => ({}), getCharts: async () => ({}), getMoods: async () => ({}),
+        getMoodCovers: async () => [], getMoodPage: async () => ({}), currentMarket: () => ({}),
+        getLyrics: async () => null, getPodcast: async () => ({}), getPodcasts: async () => [],
+        enrichDurations: async () => ({}), localGainDb: () => null,
+      };
+      if (name === "./services/data-transition") return {
         serializeData: (fn) => Promise.resolve().then(fn),
         documentScope: () => "scope", readForDocument: () => null, writeForDocument: async () => true, isCurrentDocument: () => true,
         initializeOwner() {}, invalidateResetDocuments() {}, currentOwner: () => "guest",
         changeOwner: async () => {}, drainData: async () => {},
       };
-      if (name === "./persist") return {
+      if (name === "./services/persist") return {
         readData: () => null, writeData: async () => {}, writeDataSync() {},
         drainWrites: async () => {}, resetAppData: async () => {}, migrateLegacyData() {},
       };
@@ -139,8 +125,7 @@ async function loadIpcHandlers() {
       return require(name);
     },
   });
-  module.exports.registerIpc();
-  return { handles, events, downloads };
+  return { channels, dispatch: module.exports.dispatch, downloads };
 }
 
 // Hostile argument matrix (JSON.parse for realistic prototype-key payloads).
@@ -159,23 +144,19 @@ const HOSTILE = [
   "\u202Eexe.mp3", { toString: null }, new Date("invalid"),
 ];
 
-test("every IPC handler survives the hostile-input matrix without non-Error throws", async () => {
-  const { handles, events, downloads } = await loadIpcHandlers();
-  assert.ok(handles.size >= 25, `expected the full IPC surface, got ${handles.size}`);
+test("every sidecar RPC handler survives the hostile-input matrix without non-Error throws", async () => {
+  const { channels, dispatch, downloads } = await loadRpcChannels();
+  assert.ok(channels.length >= 60, `expected the full sidecar RPC surface, got ${channels.length}`);
   let checked = 0;
-  for (const [channel, handler] of handles) {
+  for (const channel of channels) {
     for (const value of HOSTILE) {
       checked++;
-      const event = { trusted: false };
-      let result;
       try {
-        result = await Promise.race([
-          Promise.resolve().then(() => handler(event, value, value, value)),
+        await Promise.race([
+          Promise.resolve().then(() => dispatch(channel, [value, value, value])),
           new Promise((_, reject) => setTimeout(() => reject(new RangeError("TIMEOUT")), 2000)),
         ]);
       } catch (err) {
-        // Errors thrown across the vm boundary have a foreign prototype —
-        // check shape, not instanceof.
         assert.ok(err && typeof err.message === "string" && typeof err.name === "string",
           `${channel} threw non-Error ${String(err)}`);
         assert.notEqual(err.message, "TIMEOUT", `${channel} hung on ${abbrev(value)}`);
@@ -184,23 +165,15 @@ test("every IPC handler survives the hostile-input matrix without non-Error thro
           `${channel} leaked a raw TypeError/RangeError for ${abbrev(value)}: ${err.message}`
         );
       }
-      // download:start must never enqueue outside a controlled shape
       if (channel === "download:start" && downloads.enqueued.length > 0) {
         const track = downloads.enqueued.at(-1);
         assert.equal(typeof track.id, "string", "only string-id tracks may enqueue");
       }
     }
   }
-  for (const [channel, handler] of events) {
-    for (const value of HOSTILE) {
-      checked++;
-      // Fire-and-forget listeners must not throw synchronously for any input.
-      assert.doesNotThrow(() => handler({ trusted: false }, value, value, value), `${channel} (event) threw for ${abbrev(value)}`);
-    }
-  }
   assert.equal(({}).polluted, undefined, "Object.prototype must survive the whole matrix");
   assert.equal(String(new Object().constructor), "function Object() { [native code] }");
-  console.log(`[ipc-fuzz] ${checked} hostile calls across ${handles.size} handle + ${events.size} event channels`);
+  console.log(`[ipc-fuzz] ${checked} hostile calls across ${channels.length} sidecar RPC channels`);
 });
 
 function abbrev(value) {

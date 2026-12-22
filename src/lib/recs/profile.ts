@@ -19,7 +19,7 @@
  * rotates daily, not per view).
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { ReplaySummary } from "../../../electron/stats";
+import type { ReplaySummary } from "../../shared/api";
 import { peekArtistMeta } from "../../stores/artistMeta";
 import { useHomeEngagement } from "../../stores/homeEngagement";
 import { useJournal } from "../../stores/journal";

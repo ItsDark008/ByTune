@@ -64,7 +64,7 @@ test("the artist's recent release comes from the discography and can be a single
 
 test("a later same-year single wins by exact release date and keeps its YouTube browse ID", async (t) => {
   const { outputFiles } = await build({
-    entryPoints: [fileURLToPath(new URL("../electron/artist-release.ts", import.meta.url))],
+    entryPoints: [fileURLToPath(new URL("../backend/services/artist-release.ts", import.meta.url))],
     bundle: true, platform: "node", format: "cjs", write: false,
   });
   const module = { exports: {} };

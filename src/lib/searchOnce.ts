@@ -3,7 +3,7 @@
  * the top bar's typeahead: typing on the Search page asks both for the same
  * page. A failed search is forgotten, so the next ask tries again.
  */
-import type { ByTuneApi } from "../../electron/preload";
+import type { ByTuneApi } from "../shared/api";
 
 type Page = Awaited<ReturnType<ByTuneApi["searchPage"]>>;
 

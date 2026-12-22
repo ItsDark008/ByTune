@@ -1,5 +1,5 @@
 /**
- * ByTune Sidecar Core — Electron-free Node.js backend service (Option B1).
+ * ByTune Sidecar Core — Node.js backend service (Option B1).
  *
  * Speaks NDJSON-RPC over stdin/stdout with the Tauri Rust shell (`sidecar.rs`):
  *   Rust → Sidecar request:  { "id": number, "method": string, "params": unknown[] }
@@ -20,50 +20,52 @@ import { Agent, setGlobalDispatcher } from "undici";
 import { callHost, configureHost, emitEvent, getHostPath, type HostConfig } from "./host";
 
 // Route all console.* logs to stderr before importing services so stdout stays
-// clean NDJSON for Rust.
-const writeStderr = (...args: unknown[]): void => {
-  try {
-    process.stderr.write(util.format(...args) + "\n");
-  } catch {
-    /* ignore broken stderr */
-  }
-};
-console.log = writeStderr;
-console.info = writeStderr;
-console.warn = writeStderr;
-console.error = writeStderr;
-console.debug = writeStderr;
+// clean NDJSON for Rust (skipped when loaded in unit-test harness).
+if (process.env.BYTUNE_SIDECAR_TEST !== "1") {
+  const writeStderr = (...args: unknown[]): void => {
+    try {
+      process.stderr.write(util.format(...args) + "\n");
+    } catch {
+      /* ignore broken stderr */
+    }
+  };
+  console.log = writeStderr;
+  console.info = writeStderr;
+  console.warn = writeStderr;
+  console.error = writeStderr;
+  console.debug = writeStderr;
 
-// YouTube pages can send >16 KB response headers (Node default limit).
-setGlobalDispatcher(new Agent({ maxHeaderSize: 64 * 1024 }));
+  // YouTube pages can send >16 KB response headers (Node default limit).
+  setGlobalDispatcher(new Agent({ maxHeaderSize: 64 * 1024 }));
 
-process.on("uncaughtException", (err) => {
-  console.error("[bytune-sidecar] uncaught exception:", err);
-});
-process.on("unhandledRejection", (reason) => {
-  console.error("[bytune-sidecar] unhandled rejection:", reason);
-});
+  process.on("uncaughtException", (err) => {
+    console.error("[bytune-sidecar] uncaught exception:", err);
+  });
+  process.on("unhandledRejection", (reason) => {
+    console.error("[bytune-sidecar] unhandled rejection:", reason);
+  });
+}
 
-import * as appleMusic from "../electron/apple-music";
-import { isPlayableAudio } from "../electron/audio-types";
-import { backupExport, backupImport } from "../electron/backup";
-import * as canvas from "../electron/canvas";
-import { DriveCloud } from "../electron/cloud-drive";
-import * as transition from "../electron/data-transition";
-import * as downloaded from "../electron/downloaded-files";
-import * as downloads from "../electron/downloads";
-import * as drive from "../electron/drive";
-import * as google from "../electron/google-auth";
-import * as locallib from "../electron/local-library";
-import * as music from "../electron/music-service";
-import * as persist from "../electron/persist";
-import { remoteArtBytes } from "../electron/remote-art";
-import * as rooms from "../electron/rooms";
-import * as roomsAuth from "../electron/rooms-auth";
-import * as spotify from "../electron/spotify";
-import * as stats from "../electron/stats";
-import * as auth from "../electron/supabase";
-import * as sync from "../electron/sync";
+import * as appleMusic from "./services/apple-music";
+import { isPlayableAudio } from "./services/audio-types";
+import { backupExport, backupImport } from "./services/backup";
+import * as canvas from "./services/canvas";
+import { DriveCloud } from "./services/cloud-drive";
+import * as transition from "./services/data-transition";
+import * as downloaded from "./services/downloaded-files";
+import * as downloads from "./services/downloads";
+import * as drive from "./services/drive";
+import * as google from "./services/google-auth";
+import * as locallib from "./services/local-library";
+import * as music from "./services/music-service";
+import * as persist from "./services/persist";
+import { remoteArtBytes } from "./services/remote-art";
+import * as rooms from "./services/rooms";
+import * as roomsAuth from "./services/rooms-auth";
+import * as spotify from "./services/spotify";
+import * as stats from "./services/stats";
+import * as auth from "./services/supabase";
+import * as sync from "./services/sync";
 import { DISPLAY_NAME_MAX, displayNameProblem, normalizeDisplayName } from "../src/lib/account-validators";
 import { accountsOpen } from "../src/lib/config";
 import { roomCodeIn } from "../src/lib/roomSync";
@@ -133,7 +135,7 @@ function approveDir(dir: string): void {
 }
 
 function isApprovedPath(p: string): boolean {
-  const resolved = path.resolve(String(p ?? ""));
+  const resolved = path.resolve(strArg(p));
   const userData = getHostPath("userData");
   if (resolved === userData || resolved.startsWith(userData + path.sep)) return true;
   for (const dir of approvedDirs) {
@@ -377,6 +379,7 @@ async function runSmokeCheck(): Promise<Record<string, unknown>> {
 /* ------------------------------------------------------------------ */
 
 const textArg = (value: unknown): string | undefined => (typeof value === "string" ? value : undefined);
+const strArg = (value: unknown): string => (typeof value === "string" ? value : "");
 const uuidArg = (v: unknown): string => {
   if (typeof v !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v)) {
     throw new Error("Not a member");
@@ -417,7 +420,7 @@ const moodArgs = (browseId: unknown, params: unknown): [string, string] => {
   return [browseId, params];
 };
 
-async function dispatch(method: string, params: unknown[]): Promise<unknown> {
+export async function dispatch(method: string, params: unknown[]): Promise<unknown> {
   switch (method) {
     case "init":
       return initSidecar((params[0] as Partial<HostConfig>) ?? {});
@@ -446,43 +449,43 @@ async function dispatch(method: string, params: unknown[]): Promise<unknown> {
       );
     }
     case "stream:retry": {
-      const id = String(params[0] ?? "");
+      const id = strArg(params[0]);
       if (!/^[A-Za-z0-9_-]{11}$/.test(id)) throw new Error("Invalid track id");
       music.retryStream(id);
       return true;
     }
     case "stream:lookupLocal": {
-      const id = String(params[0] ?? "");
+      const id = strArg(params[0]);
       return locallib.localStreamPath(id);
     }
     case "stream:lookupDownloaded": {
-      const id = String(params[0] ?? "");
+      const id = strArg(params[0]);
       const file = downloaded.downloadedFilePath(id);
       return file && isApprovedPath(file) && isPlayableAudio(file) ? file : null;
     }
     case "stream:artFile": {
-      const name = String(params[0] ?? "");
+      const name = strArg(params[0]);
       const art = locallib.readArtFile(name);
       return art ? { dataBase64: art.data.toString("base64"), mime: art.mime } : null;
     }
 
     // Music catalogue & search
     case "music:search":
-      return music.searchAll(String(params[0] ?? ""), params[1] === true);
+      return music.searchAll(strArg(params[0]), params[1] === true);
     case "music:searchPage":
-      return music.searchPage(String(params[0] ?? ""), params[1] as music.SearchFilter);
+      return music.searchPage(strArg(params[0]), params[1] as music.SearchFilter);
     case "music:searchMore":
-      return music.searchMore(String(params[0] ?? ""), params[1] as music.SearchFilter);
+      return music.searchMore(strArg(params[0]), params[1] as music.SearchFilter);
     case "music:suggestions":
       return typeof params[0] === "string" && params[0].length <= 200 ? music.getSuggestions(params[0]) : { items: [] };
     case "music:album":
-      return music.getAlbum(String(params[0] ?? ""));
+      return music.getAlbum(strArg(params[0]));
     case "music:artist":
-      return music.getArtistPage(String(params[0] ?? ""), params[1] === true);
+      return music.getArtistPage(strArg(params[0]), params[1] === true);
     case "music:playlist":
-      return music.getPlaylist(String(params[0] ?? ""));
+      return music.getPlaylist(strArg(params[0]));
     case "music:playlistPage":
-      return music.getPlaylistPage(String(params[0] ?? ""));
+      return music.getPlaylistPage(strArg(params[0]));
     case "music:home":
       return music.getHome();
     case "music:radio": {
@@ -530,9 +533,9 @@ async function dispatch(method: string, params: unknown[]): Promise<unknown> {
       return res;
     }
     case "library:renameFolder":
-      return locallib.renameLibraryFolder(String(params[0] ?? ""), params[1]);
+      return locallib.renameLibraryFolder(strArg(params[0]), params[1]);
     case "library:removeFolder":
-      return locallib.removeLibraryFolder(String(params[0] ?? ""));
+      return locallib.removeLibraryFolder(strArg(params[0]));
     case "library:folderStatuses":
       return locallib.folderStatuses();
     case "library:opened":
@@ -546,7 +549,7 @@ async function dispatch(method: string, params: unknown[]): Promise<unknown> {
       return locallib.openFiles(batch);
     }
     case "library:artbytes": {
-      const art = locallib.readLocalArtThumb(String(params[0] ?? ""));
+      const art = locallib.readLocalArtThumb(strArg(params[0]));
       return art ? art.data.toString("base64") : null;
     }
     case "art:remoteBytes": {
@@ -557,7 +560,7 @@ async function dispatch(method: string, params: unknown[]): Promise<unknown> {
     // Canvas & artist artwork
     case "canvas:get": {
       const q = (params[0] as { title?: string; artist?: string; album?: string }) ?? {};
-      return canvas.canvasFor(String(q.title ?? ""), String(q.artist ?? ""), q.album ? String(q.album) : undefined);
+      return canvas.canvasFor(strArg(q.title), strArg(q.artist), q.album ? strArg(q.album) : undefined);
     }
     case "canvas:artistArtwork":
       return typeof params[0] === "string" && params[0].trim() && params[0].length <= 200 && params[0] !== "Unknown artist"
@@ -586,8 +589,8 @@ async function dispatch(method: string, params: unknown[]): Promise<unknown> {
       const [name, scope] = params;
       assertRendererStore(name);
       return transition.serializeData(async () => {
-        const value = transition.readForDocument(name, String(scope ?? ""));
-        if (transition.isCurrentDocument(String(scope ?? ""))) sync.noteRead(name);
+        const value = transition.readForDocument(name, strArg(scope));
+        if (transition.isCurrentDocument(strArg(scope))) sync.noteRead(name);
         return value;
       });
     }
@@ -595,20 +598,20 @@ async function dispatch(method: string, params: unknown[]): Promise<unknown> {
       const [name, data, scope] = params;
       assertRendererStore(name);
       return transition.serializeData(async () => {
-        const scopeStr = String(scope ?? "");
+        const scopeStr = strArg(scope);
         const settled = transition.isCurrentDocument(scopeStr) ? sync.settleWrite(name, data) : data;
         if (await transition.writeForDocument(name, settled, scopeStr)) {
-          sync.noteLocalWrite(String(name ?? ""));
+          sync.noteLocalWrite(strArg(name));
           if (name === "library") downloaded.noteLibrary(settled);
         }
       });
     }
     case "persist:readInternal": {
-      const name = String(params[0] ?? "");
+      const name = strArg(params[0]);
       return persist.readData(name);
     }
     case "persist:writeInternalSync": {
-      const name = String(params[0] ?? "");
+      const name = strArg(params[0]);
       persist.writeDataSync(name, params[1]);
       return true;
     }
@@ -649,13 +652,16 @@ async function dispatch(method: string, params: unknown[]): Promise<unknown> {
       return typeof params[0] === "string" && isApprovedPath(params[0]);
     case "download:start": {
       const [track, dir, quality, exportCompat] = params as [Track, string | undefined, string | undefined, boolean | undefined];
-      if (dir && !isApprovedPath(dir)) throw new Error("Download folder not approved");
+      if (!track || typeof track !== "object" || typeof track.id !== "string" || !track.id.trim()) {
+        throw new Error("Invalid track");
+      }
+      if (dir !== undefined && (typeof dir !== "string" || (dir && !isApprovedPath(dir)))) throw new Error("Download folder not approved");
       if (exportCompat === true) approveDir(downloads.exportDownloadDir());
       const caps: Record<string, number | undefined> = { standard: 128, high: 192, lossless: undefined };
       return downloads.enqueueDownload(track, dir, quality ? caps[quality] : undefined, exportCompat === true);
     }
     case "download:cancel":
-      return downloads.cancelDownload(String(params[0] ?? ""));
+      return downloads.cancelDownload(strArg(params[0]));
     case "download:queue":
       return downloads.queueSnapshot();
 
@@ -669,7 +675,7 @@ async function dispatch(method: string, params: unknown[]): Promise<unknown> {
     case "spotify:status":
       return spotify.spotifyStatus();
     case "spotify:adoptCookie":
-      return spotify.adoptSpotifyCookie(String(params[0] ?? ""));
+      return spotify.adoptSpotifyCookie(strArg(params[0]));
     case "spotify:disconnect":
       await spotify.disconnectSpotify();
       return spotify.spotifyStatus();
@@ -695,7 +701,7 @@ async function dispatch(method: string, params: unknown[]): Promise<unknown> {
     case "apple:status":
       return appleMusic.appleStatus();
     case "apple:adoptToken":
-      return appleMusic.adoptAppleToken(String(params[0] ?? ""));
+      return appleMusic.adoptAppleToken(strArg(params[0]));
     case "apple:disconnect":
       await appleMusic.disconnectAppleMusic();
       return appleMusic.appleStatus();
@@ -786,12 +792,12 @@ async function dispatch(method: string, params: unknown[]): Promise<unknown> {
     case "auth:getSession":
       return sessionView();
     case "auth:oauthCallback":
-      await auth.handleOAuthCallback(String(params[0] ?? ""));
+      await auth.handleOAuthCallback(strArg(params[0]));
       return true;
     case "auth:signUp":
-      return signInFlow(() => auth.signUp(String(params[0] ?? ""), String(params[1] ?? ""), textArg(params[2]) ?? ""));
+      return signInFlow(() => auth.signUp(strArg(params[0]), strArg(params[1]), textArg(params[2]) ?? ""));
     case "auth:signIn":
-      return signInFlow(() => auth.signIn(String(params[0] ?? ""), String(params[1] ?? "")));
+      return signInFlow(() => auth.signIn(strArg(params[0]), strArg(params[1])));
     case "auth:signInGoogle":
       return signInFlow(async () => {
         const info = await auth.signInGoogle();
@@ -899,7 +905,7 @@ async function dispatch(method: string, params: unknown[]): Promise<unknown> {
     case "auth:clearGuestProfile":
       return auth.clearGuestProfile();
     case "auth:usernameAvailable": {
-      const username = String(params[0] ?? "");
+      const username = strArg(params[0]);
       const problem = auth.validateUsername(username);
       if (problem) return { available: false, reason: problem };
       try {
@@ -909,7 +915,7 @@ async function dispatch(method: string, params: unknown[]): Promise<unknown> {
       }
     }
     case "auth:setUsername":
-      return auth.setUsername(String(params[0] ?? ""), textArg(params[1]));
+      return auth.setUsername(strArg(params[0]), textArg(params[1]));
     case "auth:skipUsername":
       return auth.skipUsernameClaim(textArg(params[0]));
     case "auth:setDisplayName": {
@@ -963,54 +969,56 @@ async function dispatch(method: string, params: unknown[]): Promise<unknown> {
 /* Main stdin loop + automatic exit on stdin EOF/close                */
 /* ------------------------------------------------------------------ */
 
-const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
+if (process.env.BYTUNE_SIDECAR_TEST !== "1") {
+  const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
 
-rl.on("line", (line) => {
-  const trimmed = line.trim();
-  if (!trimmed) return;
-  let msg: Record<string, unknown>;
-  try {
-    msg = JSON.parse(trimmed) as Record<string, unknown>;
-  } catch {
-    console.warn("[bytune-sidecar] invalid JSON line ignored");
-    return;
-  }
+  rl.on("line", (line) => {
+    const trimmed = line.trim();
+    if (!trimmed) return;
+    let msg: Record<string, unknown>;
+    try {
+      msg = JSON.parse(trimmed) as Record<string, unknown>;
+    } catch {
+      console.warn("[bytune-sidecar] invalid JSON line ignored");
+      return;
+    }
 
-  // Reverse-RPC answer from Rust
-  if (typeof msg.hostId === "string" && pendingHostCalls.has(msg.hostId)) {
-    const pending = pendingHostCalls.get(msg.hostId)!;
-    pendingHostCalls.delete(msg.hostId);
-    if (msg.ok) pending.resolve(msg.result);
-    else pending.reject(new Error(typeof msg.error === "string" ? msg.error : "Host RPC failed"));
-    return;
-  }
+    // Reverse-RPC answer from Rust
+    if (typeof msg.hostId === "string" && pendingHostCalls.has(msg.hostId)) {
+      const pending = pendingHostCalls.get(msg.hostId)!;
+      pendingHostCalls.delete(msg.hostId);
+      if (msg.ok) pending.resolve(msg.result);
+      else pending.reject(new Error(typeof msg.error === "string" ? msg.error : "Host RPC failed"));
+      return;
+    }
 
-  // Normal RPC request from Rust
-  const id = msg.id;
-  const method = typeof msg.method === "string" ? msg.method : "";
-  const params = Array.isArray(msg.params) ? msg.params : [];
-  if (id === undefined || !method) return;
+    // Normal RPC request from Rust
+    const id = msg.id;
+    const method = typeof msg.method === "string" ? msg.method : "";
+    const params = Array.isArray(msg.params) ? msg.params : [];
+    if (id === undefined || !method) return;
 
-  void dispatch(method, params)
-    .then((result) => {
-      sendLine({ id, ok: true, result: result === undefined ? null : result });
-    })
-    .catch((err: unknown) => {
-      const message = err instanceof Error ? err.message : String(err);
-      sendLine({ id, ok: false, error: message });
-    });
-});
+    void dispatch(method, params)
+      .then((result) => {
+        sendLine({ id, ok: true, result: result === undefined ? null : result });
+      })
+      .catch((err: unknown) => {
+        const message = err instanceof Error ? err.message : String(err);
+        sendLine({ id, ok: false, error: message });
+      });
+  });
 
-// Automatic exit on stdin EOF / close — prevents orphaned sidecars on parent crash.
-const exitOnParentGone = (): void => {
-  flushSyncForExit();
-  process.exit(0);
-};
-rl.once("close", exitOnParentGone);
-process.stdin.once("end", exitOnParentGone);
-process.stdin.once("close", exitOnParentGone);
-process.on("SIGTERM", exitOnParentGone);
-process.on("SIGINT", exitOnParentGone);
+  // Automatic exit on stdin EOF / close — prevents orphaned sidecars on parent crash.
+  const exitOnParentGone = (): void => {
+    flushSyncForExit();
+    process.exit(0);
+  };
+  rl.once("close", exitOnParentGone);
+  process.stdin.once("end", exitOnParentGone);
+  process.stdin.once("close", exitOnParentGone);
+  process.on("SIGTERM", exitOnParentGone);
+  process.on("SIGINT", exitOnParentGone);
 
-// Signal ready to accept NDJSON requests.
-sendLine({ event: "sidecar:booted", payload: { pid: process.pid, node: process.version } });
+  // Signal ready to accept NDJSON requests.
+  sendLine({ event: "sidecar:booted", payload: { pid: process.pid, node: process.version } });
+}

@@ -26,7 +26,7 @@ import {
   Square,
   X,
 } from "lucide-react";
-import { withSearchRows } from "../../electron/ytm";
+import { withSearchRows } from "../shared/ytm";
 import { reloadHomeFeed } from "../lib/recs/feed";
 import { searchPageOnce } from "../lib/searchOnce";
 import { browseMenuItems, trackMenuItems } from "../lib/trackActions";

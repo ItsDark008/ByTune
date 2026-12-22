@@ -28,13 +28,13 @@ let code = null;
 async function load({ offered = [251, 140], localTracks = {}, playerFails = false } = {}) {
   code ??= build({
     stdin: {
-      contents: `export * as music from "./electron/music-service"; export * as downloads from "./electron/downloads";`,
+      contents: `export * as music from "./backend/services/music-service"; export * as downloads from "./backend/services/downloads";`,
       resolveDir: fileURLToPath(new URL("..", import.meta.url)),
       sourcefile: "stream-resolve-entry.ts",
       loader: "ts",
     },
     bundle: true, platform: "node", format: "cjs", write: false,
-    external: ["electron", "youtubei.js", "./po-token", "./market", "./local-library", "./lyrics", "./artwork", "./ytm"],
+    external: ["../host", "youtubei.js", "./po-token", "./market", "./local-library", "./lyrics", "./artwork", "./ytm"],
   }).then((r) => r.outputFiles[0].text);
   const s = { offered, calls: [], fetched: [], n: 0, downloadRanges: [], breakAt: 0, hang: false, creates: [] };
   const yt = {
@@ -52,7 +52,7 @@ async function load({ offered = [251, 140], localTracks = {}, playerFails = fals
     },
   };
   const stubs = {
-    electron: { app: { getLocaleCountryCode: () => "US", getLocale: () => "en-US", isPackaged: true, getPath: () => os.tmpdir() } },
+    "../host": ((__e) => ({ hostApp: __e.app }))({ app: { getLocaleCountryCode: () => "US", getLocale: () => "en-US", isPackaged: true, getPath: () => os.tmpdir() } }),
     "youtubei.js": {
       Innertube: {
         // `playerFails`: fetching YouTube's player script dies the way it did on 2026-12-02 (headers over 16 KB).

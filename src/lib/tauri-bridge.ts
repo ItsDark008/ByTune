@@ -1,7 +1,7 @@
 /**
  * Transparent Tauri v2 adapter for `window.bytune` (`ByTuneApi`).
  *
- * Exposes the exact same interface and semantics as `electron/preload.ts` so
+ * Exposes the full `ByTuneApi` interface (`src/shared/api.ts`) so
  * zero React components, Zustand stores, or CSS files need to change.
  *
  * Also installs a transparent `.app-drag` / `.app-no-drag` listener when
@@ -12,7 +12,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import type { ByTuneApi } from "../../electron/preload";
+import type { ByTuneApi, LocalTrack, UpdateState } from "../shared/api";
 import type {
   ApplePlaylistInfo,
   AppleStatus,
@@ -31,15 +31,12 @@ import type {
   SpotifyStatus,
   Track,
 } from "../types";
-import type { LocalTrack } from "../../electron/local-library";
-import type { UpdateState } from "../../electron/updater";
 import type { WindowActivity } from "./windowActivity";
 
 interface InjectedRuntime {
   platform?: string;
   versions?: {
     app?: string;
-    electron?: string;
     chrome?: string;
     node?: string;
     tauri?: string;
@@ -83,9 +80,8 @@ function bytesToBase64(bytes: Uint8Array): string {
 }
 
 /**
- * Subscribe to a Tauri event with a synchronous unsubscribe function (matching
- * Electron's `ipcRenderer.on` / `removeListener` contract even if unsubscribed
- * before the async `listen()` promise resolves).
+ * Subscribe to a Tauri event with a synchronous unsubscribe function even if
+ * unsubscribed before the async `listen()` promise resolves.
  */
 function subscribe<T>(eventName: string, cb: (payload: T) => void): () => void {
   let disposed = false;
@@ -117,13 +113,12 @@ export function createTauriApi(runtime?: InjectedRuntime): ByTuneApi {
   const platform = runtime?.platform || detectPlatformFallback();
   const versions = {
     app: runtime?.versions?.app ?? "",
-    electron: runtime?.versions?.electron ?? "",
     chrome: runtime?.versions?.chrome ?? "",
     node: runtime?.versions?.node ?? "",
   };
 
-  // Lazy document scope capture (mirrors electron/preload.ts so PiP window
-  // never causes an unhandled rejection on open).
+  // Lazy document scope capture (so the PiP window never causes an unhandled
+  // rejection on open).
   let documentScopePromise: Promise<string> | null = null;
   const documentScope = (): Promise<string> => {
     if (documentScopePromise === null) {
@@ -428,8 +423,7 @@ function installLocalArtWindowsHook(platform: string): void {
 
 /**
  * Synchronously installs `window.bytune` when running inside Tauri v2.
- * No-op in Electron (where preload already injected `window.bytune`) and in
- * plain browser dev.
+ * No-op in plain browser dev.
  */
 export function installTauriBridge(): void {
   if (!isTauriRuntime()) return;

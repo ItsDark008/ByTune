@@ -40,16 +40,13 @@ if (process.env.BYTUNE_RELEASE === "1") {
 
 /**
  * esbuild plugin that:
- *  1. Redirects `electron` imports to `backend/electron-compat.ts` (zero Electron runtime).
+ *  1. Stubs optional native `canvas` bindings probed dynamically by jsdom.
  *  2. Inlines jsdom's `default-stylesheet.css` so single-file/SEA bundles never need disk CSS.
  *  3. Replaces jsdom's `require.resolve("./xhr-sync-worker.js")` so SEA never probes for worker files.
  */
 const sidecarPlugin = {
   name: "bytune-sidecar-sea",
   setup(b) {
-    const compatPath = path.join(root, "backend", "electron-compat.ts");
-    b.onResolve({ filter: /^electron$/ }, () => ({ path: compatPath }));
-
     // Optional native canvas binding that jsdom probes dynamically.
     b.onResolve({ filter: /^canvas$/ }, () => ({ path: "canvas-stub", namespace: "stub" }));
     b.onLoad({ filter: /.*/, namespace: "stub" }, () => ({ contents: "module.exports = {};", loader: "js" }));

@@ -16,9 +16,9 @@ const deferred = () => {
 };
 async function load(name, dir, mocks = {}, globals = {}) {
   const { outputFiles } = await build({
-    entryPoints: [fileURLToPath(new URL(`../electron/${name}.ts`, import.meta.url))],
+    entryPoints: [fileURLToPath(new URL(`../backend/services/${name}.ts`, import.meta.url))],
     bundle: true, platform: "node", format: "cjs", write: false,
-    external: ["electron", "./music-service", "./persist"],
+    external: ["../host", "./music-service", "./persist"],
     plugins: [{ name: "metadata-mock", setup(build) {
       build.onResolve({ filter: /^music-metadata$/ }, () => ({ path: "metadata", namespace: "mock" }));
       build.onLoad({ filter: /.*/, namespace: "mock" }, () => ({ contents: "export const parseFile = (...args) => globalThis.__parseFile(...args);" }));
@@ -28,7 +28,7 @@ async function load(name, dir, mocks = {}, globals = {}) {
   vm.runInNewContext(outputFiles[0].text, {
     module, exports: module.exports, setTimeout, clearTimeout, console, Buffer, AbortController,
     require(name) {
-      if (name === "electron") return { app: { getPath: () => dir } };
+      if (name === "../host") { const __e = { app: { getPath: () => dir } }; return { hostApp: __e.app, hostSafeStorage: __e.safeStorage, hostShell: __e.shell, hostDialog: __e.dialog, hostNativeImage: __e.nativeImage, hostSession: __e.session }; }
       return mocks[name] ?? require(name);
     },
     ...globals,

@@ -1,7 +1,7 @@
 /**
  * Songs from this computer never sync: they can't play anywhere else. Liked
  * Songs and playlists keep them on this device and sync the rest of their
- * songs (electron/sync.ts leaves them out of the account copy and puts them
+ * songs (backend/services/sync.ts leaves them out of the account copy and puts them
  * back after a restore); a playlist made only of them stays on this device
  * altogether. Every way of liking songs or putting them into a playlist goes
  * through here.

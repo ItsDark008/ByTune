@@ -17,7 +17,7 @@ export const SUPABASE_ANON_KEY = (typeof process === "undefined" ? undefined : p
  * ByTune's Google sign-in for Drive sync: an OAuth client of type "Desktop app", baked in at build
  * time from BYTUNE_GOOGLE_CLIENT_ID / BYTUNE_GOOGLE_CLIENT_SECRET like the Supabase project. Google
  * treats a desktop app's client secret as public (every copy of the app carries it); PKCE is what
- * protects each sign-in (electron/google-auth.ts).
+ * protects each sign-in (backend/services/google-auth.ts).
  */
 export const GOOGLE_CLIENT_ID = (typeof process === "undefined" ? undefined : process.env.BYTUNE_GOOGLE_CLIENT_ID) ?? "";
 export const GOOGLE_CLIENT_SECRET = (typeof process === "undefined" ? undefined : process.env.BYTUNE_GOOGLE_CLIENT_SECRET) ?? "";

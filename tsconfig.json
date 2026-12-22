@@ -17,5 +17,5 @@
     "noFallthroughCasesInSwitch": true,
     "forceConsistentCasingInFileNames": true
   },
-  "include": ["src", "electron", "backend", "scripts", "vite.config.ts"]
+  "include": ["src", "backend", "scripts", "vite.config.ts"]
 }

@@ -334,11 +334,12 @@ impl MediaControlsManager {
                 .unwrap_or_default();
         }
         if thumb.to_ascii_lowercase().starts_with("https://") {
+            let upgraded = upgrade_cover_url(thumb);
             let client = match reqwest::Client::builder().timeout(Duration::from_secs(10)).build() {
                 Ok(c) => c,
                 Err(_) => return String::new(),
             };
-            let Ok(res) = client.get(thumb).send().await else {
+            let Ok(res) = client.get(&upgraded).send().await else {
                 return String::new();
             };
             if !res.status().is_success() {
@@ -412,4 +413,62 @@ pub async fn media_set_position(
     crate::require_main_window(&window)?;
     state.media.set_position(position, duration).await;
     Ok(())
+}
+
+/// Upgrades small Google/YouTube cover placeholders (`=w120-h120`, `=s120`) to
+/// 1200px so the Windows media flyout gets crisp full-size cover art.
+pub fn upgrade_cover_url(url: &str) -> String {
+    let lower = url.to_ascii_lowercase();
+    if !(lower.contains("googleusercontent.com") || lower.contains("ggpht.com")) {
+        return url.to_string();
+    }
+    if let Some(eq) = url.rfind('=') {
+        let suffix = &url[eq + 1..];
+        if suffix.starts_with('w') && suffix.contains("-h") {
+            let mut parts = suffix.split('-');
+            let first = parts.next().unwrap_or("");
+            let second = parts.next().unwrap_or("");
+            if first[1..].chars().all(|c| c.is_ascii_digit())
+                && second.starts_with('h')
+                && second[1..].chars().all(|c| c.is_ascii_digit())
+            {
+                let rest: Vec<&str> = parts.collect();
+                return if rest.is_empty() {
+                    format!("{}=w1200-h1200", &url[..eq])
+                } else {
+                    format!("{}=w1200-h1200-{}", &url[..eq], rest.join("-"))
+                };
+            }
+        } else if suffix.starts_with('s') {
+            let digits_end = suffix[1..]
+                .find(|c: char| !c.is_ascii_digit())
+                .map(|i| i + 1)
+                .unwrap_or(suffix.len());
+            if digits_end > 1 {
+                return format!("{}=s1200{}", &url[..eq], &suffix[digits_end..]);
+            }
+        }
+    }
+    url.to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::upgrade_cover_url;
+
+    #[test]
+    fn upgrades_googleusercontent_cover_dimensions() {
+        assert_eq!(
+            upgrade_cover_url("https://lh3.googleusercontent.com/abc=w120-h120-l90-rj"),
+            "https://lh3.googleusercontent.com/abc=w1200-h1200-l90-rj"
+        );
+        assert_eq!(
+            upgrade_cover_url("https://lh3.googleusercontent.com/abc=s60-c"),
+            "https://lh3.googleusercontent.com/abc=s1200-c"
+        );
+        assert_eq!(
+            upgrade_cover_url("https://example.com/cover=w120-h120.jpg"),
+            "https://example.com/cover=w120-h120.jpg"
+        );
+    }
 }

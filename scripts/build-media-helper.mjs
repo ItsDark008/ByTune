@@ -1,7 +1,7 @@
 /**
- * Puts the Windows media-session helper (electron/media-helper.cs) in
- * dist-electron/ByTuneMedia.exe. No-op elsewhere: the helper is Windows only
- * (electron/media-controls.ts).
+ * Verifies / builds the Windows media-session helper (scripts/media-helper.cs)
+ * into build/ByTuneMedia.exe. No-op elsewhere: the helper is Windows only
+ * (src-tauri/src/media.rs).
  *
  * It's compiled with the C# compiler that ships with every Windows 10/11
  * (.NET Framework 4.x) — no SDK or Visual Studio needed — but that compiler
@@ -25,15 +25,14 @@ const sha256 = (data) => createHash("sha256").update(data).digest("hex");
 
 if (process.platform === "win32") {
   const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
-  const out = path.join(root, "dist-electron", "ByTuneMedia.exe");
-  const source = path.join(root, "electron", "media-helper.cs");
+  const out = path.join(root, "build", "ByTuneMedia.exe");
+  const source = path.join(root, "scripts", "media-helper.cs");
   fs.mkdirSync(path.dirname(out), { recursive: true });
 
   if (sha256(fs.readFileSync(source, "utf8").replace(/\r\n/g, "\n")) === PINNED_SOURCE) {
-    const exe = fs.readFileSync(path.join(root, "build", "ByTuneMedia.exe"));
+    const exe = fs.readFileSync(out);
     // A pinned binary that doesn't match its hash is never shipped.
     if (sha256(exe) !== PINNED_EXE) throw new Error("build/ByTuneMedia.exe doesn't match its pinned SHA-256");
-    fs.writeFileSync(out, exe);
   } else {
     console.warn(
       "media-helper.cs changed, so ByTuneMedia.exe is compiled fresh. Before releasing, copy it to build/ and update both hashes in scripts/build-media-helper.mjs."

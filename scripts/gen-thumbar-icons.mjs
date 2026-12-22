@@ -1,7 +1,7 @@
 /**
  * Generates the Windows taskbar thumbbar glyphs (previous / play / pause /
  * next): white on transparent, Spotify-style, rasterized from small SVGs and
- * written to electron/assets/thumbar/<name>-{16,32}.png. The 32px copies ride
+ * written to src-tauri/assets/thumbar/<name>-{16,32}.png. The 32px copies ride
  * along as 2x representations so the glyphs stay crisp on high-DPI taskbars.
  *
  * Run manually: node scripts/gen-thumbar-icons.mjs
@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 import { Resvg } from "@resvg/resvg-js";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const outDir = join(root, "electron", "assets", "thumbar");
+const outDir = join(root, "src-tauri", "assets", "thumbar");
 mkdirSync(outDir, { recursive: true });
 
 // Shapes on a 256 viewBox: solid white fills with round joins so corners

@@ -1,6 +1,6 @@
 /**
  * Connect Spotify as the page sees it: connected or not, the account's name, and its playlists
- * for the sidebar. The session itself never leaves main (electron/spotify.ts).
+ * for the sidebar. The session itself never leaves main (backend/services/spotify.ts).
  */
 import { create } from "zustand";
 import { hasBridge, requireBridge } from "./bridge";
@@ -8,8 +8,8 @@ import { useUI } from "../stores/ui";
 import type { SpotifyPlaylistInfo, SpotifyStatus } from "../types";
 
 /**
- * An IPC error's own message, without Electron's "Error invoking remote method" prefix or the error's
- * class name in front of it (Electron writes "GoogleAuthError: …" for an error with its own name).
+ * An IPC error's own message, without the IPC "Error invoking remote method" prefix or the error's
+ * class name in front of it (IPC writes "GoogleAuthError: …" for an error with its own name).
  */
 export function ipcMessage(err: unknown, fallback: string): string {
   const text = err instanceof Error ? err.message.replace(/^Error invoking remote method '[^']+': /, "").replace(/^[A-Za-z]*Error: /, "").trim() : "";

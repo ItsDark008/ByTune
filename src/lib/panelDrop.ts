@@ -13,7 +13,7 @@
 import { useLibrary } from "../stores/library";
 import { useSettings } from "../stores/settings";
 import { useUI } from "../stores/ui";
-import type { LocalFolderEntry } from "../../electron/local-library";
+import type { LocalFolderEntry } from "../shared/api";
 import type { Track } from "../types";
 import { getDownload, startDownload } from "./downloads";
 import { draggingFromPlaylist, useTrackDrop } from "./dnd";

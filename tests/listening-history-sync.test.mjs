@@ -13,13 +13,13 @@ const require = createRequire(import.meta.url);
 async function loadStats(dir) {
   const root = dir ?? fs.mkdtempSync(path.join(os.tmpdir(), "bytune-history-"));
   const { outputFiles } = await build({
-    entryPoints: [fileURLToPath(new URL("../electron/stats.ts", import.meta.url))],
-    bundle: true, platform: "node", format: "cjs", external: ["electron"], write: false,
+    entryPoints: [fileURLToPath(new URL("../backend/services/stats.ts", import.meta.url))],
+    bundle: true, platform: "node", format: "cjs", external: ["../host"], write: false,
   });
   const module = { exports: {} };
   vm.runInNewContext(outputFiles[0].text, {
     module, exports: module.exports, console, Buffer, setTimeout, clearTimeout,
-    require: (name) => name === "electron" ? { app: { getPath: () => root } } : require(name),
+    require: (name) => name === "../host" ? { hostApp: { getPath: () => root } } : require(name),
   });
   const storeFile = () => path.join(root, "data", "listening-history.json");
   return {
@@ -122,15 +122,15 @@ test("fitForSync drops the oldest months until the payload fits the cloud cap", 
   assert.ok(Buffer.byteLength(JSON.stringify(payload)) > 6 * 1024 * 1024, "fixture must exceed the budget");
   // fitForSync is pure — build it with persist stubbed out so no store is touched.
   const { outputFiles } = await build({
-    entryPoints: [fileURLToPath(new URL("../electron/stats.ts", import.meta.url))],
+    entryPoints: [fileURLToPath(new URL("../backend/services/stats.ts", import.meta.url))],
     bundle: true, platform: "node", format: "cjs", write: false,
     plugins: [{ name: "stub-persist", setup(b) {
       b.onResolve({ filter: /^\.\/persist$/ }, () => ({ path: "persist", namespace: "stub" }));
       // fitForSync is pure; keep the electron import from resolving for real.
-      b.onResolve({ filter: /^electron$/ }, () => ({ path: "electron", namespace: "stub" }));
+      b.onResolve({ filter: /^\.\.\/host$/ }, () => ({ path: "../host", namespace: "stub" }));
       b.onLoad({ filter: /.*/, namespace: "stub" }, (a) => ({
-        contents: a.path === "electron"
-          ? 'export const app = { getPath: () => { throw new Error("no filesystem"); } };'
+        contents: a.path === "../host"
+          ? 'export const hostApp = { getPath: () => { throw new Error("no filesystem"); } };'
           : 'export const readData = () => null; export const writeData = async () => {}; export const writeDataSync = () => {};',
         loader: "js" }));
     }}],

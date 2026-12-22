@@ -38,17 +38,17 @@ function device(google, name) {
       module, exports: module.exports, console, Buffer, URL, URLSearchParams, setTimeout, clearTimeout, fetch, AbortSignal,
       process: { env: {} },
       require(n) {
-        if (n === "electron") return electron;
+        if (n === "../host") { const __e = electron; return { hostApp: __e.app, hostSafeStorage: __e.safeStorage, hostShell: __e.shell, hostDialog: __e.dialog, hostNativeImage: __e.nativeImage, hostSession: __e.session }; }
         if (n.startsWith(".")) return load(path.resolve(path.dirname(file), `${n}.ts`));
         return require(n);
       },
     }, { filename: file });
     return module.exports;
   }
-  const auth = load(path.join(root, "electron", "google-auth.ts"));
-  const drive = load(path.join(root, "electron", "drive.ts"));
-  const { DriveCloud } = load(path.join(root, "electron", "cloud-drive.ts"));
-  const persist = load(path.join(root, "electron", "persist.ts"));
+  const auth = load(path.join(root, "backend", "services", "google-auth.ts"));
+  const drive = load(path.join(root, "backend", "services", "drive.ts"));
+  const { DriveCloud } = load(path.join(root, "backend", "services", "cloud-drive.ts"));
+  const persist = load(path.join(root, "backend", "services", "persist.ts"));
   auth.configureForTest({ endpoints: { auth: `${google.base}/o/oauth2/v2/auth`, token: `${google.base}/token` }, clientId: google.clientId, clientSecret: google.clientSecret });
   drive.configureForTest({ api: `${google.base}/drive/v3`, upload: `${google.base}/upload/drive/v3`, wait: async () => {} });
   const names = [];

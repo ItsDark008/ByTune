@@ -1,4 +1,4 @@
-import type { LocalTrack } from "../../electron/local-library";
+import type { LocalTrack } from "../shared/api";
 import type { Track } from "../types";
 
 /** A file on this device as a song the player and lists use. */

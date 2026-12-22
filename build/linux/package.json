@@ -1,8 +1,0 @@
-{
-  "name": "bytune-linux-packaging",
-  "private": true,
-  "description": "electron-builder for ByTune's Linux packages, apart from the one the Windows and Mac builds use (see electron-builder.config.cjs)",
-  "devDependencies": {
-    "electron-builder": "26.18.1"
-  }
-}

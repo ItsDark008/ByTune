@@ -1,5 +1,5 @@
 /**
- * Rooms on the player's side. The room (electron/rooms.ts) is the authority on what plays: its state
+ * Rooms on the player's side. The room (backend/services/rooms.ts) is the authority on what plays: its state
  * is applied to the player here, and what the listener does while in one (another song, play, pause,
  * a seek, the queue) is sent to the room rather than just happening here. A start or a seek waits for
  * the room's answer, which anchors it 600 ms ahead, so it begins on everyone's computer at once.

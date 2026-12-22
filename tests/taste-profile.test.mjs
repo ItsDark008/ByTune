@@ -16,7 +16,7 @@ const require = createRequire(import.meta.url);
 async function loadProfile() {
   const { outputFiles } = await build({
     entryPoints: [fileURLToPath(new URL("../src/lib/recs/profile.ts", import.meta.url))],
-    bundle: true, platform: "node", format: "cjs", write: false, external: ["electron"],
+    bundle: true, platform: "node", format: "cjs", write: false, external: ["../host"],
   });
   const module = { exports: {} };
   vm.runInNewContext(outputFiles[0].text, {

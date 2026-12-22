@@ -10,7 +10,7 @@ import { build } from "esbuild";
 import { fileURLToPath } from "node:url";
 
 const mod = build({
-  entryPoints: [fileURLToPath(new URL("../electron/remote-art.ts", import.meta.url))],
+  entryPoints: [fileURLToPath(new URL("../backend/services/remote-art.ts", import.meta.url))],
   bundle: true, platform: "node", format: "esm", write: false, logLevel: "silent",
 }).then((r) => import(`data:text/javascript;base64,${Buffer.from(r.outputFiles[0].text).toString("base64")}`));
 

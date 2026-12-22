@@ -1,6 +1,6 @@
 /**
  * First-run onboarding. Two ways in: Google through the default browser, whose library syncs
- * through the person's own Google Drive (electron/google-auth.ts, cloud-drive.ts), or guest mode
+ * through the person's own Google Drive (backend/services/google-auth.ts, cloud-drive.ts), or guest mode
  * (fully offline; the library stays in this computer's app-data folder and survives an uninstall).
  * Until ByTune accounts close (config.ts ACCOUNTS_CLOSE), someone signed out of one can sign in
  * with it once to get their library back; the app then offers to move it to Drive. It also asks a
@@ -44,7 +44,7 @@ type Screen = "choose" | "signin" | "resume" | "restoring" | "pickusername" | "g
 /** Raw provider/engine errors to short, human, actionable messages. */
 function friendlyError(err: unknown): string {
   const msg = ipcMessage(err, String(err)).replace(/^\[.*?\]\s*/, "");
-  // Google sign-in and Drive say what happened in words meant for people (electron/google-auth.ts).
+  // Google sign-in and Drive say what happened in words meant for people (backend/services/google-auth.ts).
   if (/^(Google|Sign-in was cancelled|ByTune needs your OK|ByTune couldn't (open|start)|Your Google|Couldn't reach Google|No ByTune account)/.test(msg)) return msg;
   if (/failed to fetch|fetch failed|networkerror|network error|timeout|timed out/i.test(msg)) {
     return "Couldn't connect right now. Check your connection and try again.";

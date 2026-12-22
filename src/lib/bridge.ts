@@ -1,5 +1,5 @@
 /** Typed access to the preload bridge, with a friendly error in plain-browser dev. */
-import type { ByTuneApi } from "../../electron/preload";
+import type { ByTuneApi } from "../shared/api";
 
 declare global {
   interface Window {

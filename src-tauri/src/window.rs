@@ -825,6 +825,89 @@ pub async fn input_natural_scrolling(window: Window) -> Result<Option<bool>, Str
     }
 }
 
+/* ------------------------------------------------------------------ */
+/* Power monitor: pause-away on suspend, resync/checkSoon on resume   */
+/* ------------------------------------------------------------------ */
+
+#[cfg(target_os = "windows")]
+pub fn install_power_monitor(app: &AppHandle) {
+    use std::sync::OnceLock;
+    use windows::core::PCWSTR;
+    use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        CreateWindowExW, DefWindowProcW, DispatchMessageW, GetMessageW, RegisterClassW,
+        TranslateMessage, HWND_MESSAGE, MSG, PBT_APMRESUMEAUTOMATIC, PBT_APMRESUMESUSPEND,
+        PBT_APMSUSPEND, WM_POWERBROADCAST, WNDCLASSW,
+    };
+
+    static POWER_APP: OnceLock<AppHandle> = OnceLock::new();
+    let _ = POWER_APP.set(app.clone());
+
+    unsafe extern "system" fn wnd_proc(
+        hwnd: HWND,
+        msg: u32,
+        wparam: WPARAM,
+        lparam: LPARAM,
+    ) -> LRESULT {
+        if msg == WM_POWERBROADCAST {
+            let code = wparam.0 as u32;
+            if let Some(app) = POWER_APP.get() {
+                if code == PBT_APMSUSPEND {
+                    let _ = app.emit_to("main", "menu:command", "pause-away");
+                } else if code == PBT_APMRESUMEAUTOMATIC || code == PBT_APMRESUMESUSPEND {
+                    let app_clone = app.clone();
+                    tauri::async_runtime::spawn(async move {
+                        let st = app_clone.state::<AppState>();
+                        let _ = st.sidecar.call("room:resync", vec![]).await;
+                        let _ = st.sidecar.call("sync:checkSoon", vec![]).await;
+                    });
+                }
+            }
+        }
+        DefWindowProcW(hwnd, msg, wparam, lparam)
+    }
+
+    let _ = std::thread::Builder::new()
+        .name("bytune-power-monitor".into())
+        .spawn(move || unsafe {
+            let class_name: Vec<u16> = "ByTunePowerMonitor\0".encode_utf16().collect();
+            let wc = WNDCLASSW {
+                lpfnWndProc: Some(wnd_proc),
+                lpszClassName: PCWSTR(class_name.as_ptr()),
+                ..Default::default()
+            };
+            let _ = RegisterClassW(&wc);
+            if let Ok(hwnd) = CreateWindowExW(
+                Default::default(),
+                PCWSTR(class_name.as_ptr()),
+                PCWSTR::null(),
+                Default::default(),
+                0,
+                0,
+                0,
+                0,
+                HWND_MESSAGE,
+                None,
+                None,
+                None,
+            ) {
+                if !hwnd.0.is_null() {
+                    let mut msg = MSG::default();
+                    while GetMessageW(&mut msg, HWND::default(), 0, 0).as_bool() {
+                        let _ = TranslateMessage(&msg);
+                        DispatchMessageW(&msg);
+                    }
+                }
+            }
+        });
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn install_power_monitor(_app: &AppHandle) {
+    // macOS NSWorkspaceWillSleepNotification / NSWorkspaceSessionDidResignActiveNotification
+    // and Linux logind PrepareForSleep can be hooked here when building on those targets.
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;

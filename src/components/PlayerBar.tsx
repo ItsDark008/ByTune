@@ -303,7 +303,7 @@ export function PlayerBar() {
   const toggleNowPlaying = useUI((s) => s.toggleNowPlaying);
 
   // The miniplayer is a separate native always-on-top window (see
-  // electron/pip.ts); this button just toggles it and mirrors its state.
+  // src-tauri/src/pip.rs); this button just toggles it and mirrors its state.
   const [pipOpen, setPipOpen] = useState(false);
   useEffect(() => {
     const bridge = window.bytune;

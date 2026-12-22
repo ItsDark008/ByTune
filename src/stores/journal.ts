@@ -5,7 +5,7 @@
  * (lib/recs/taste.ts), recorded by the audio engine at the one moment a
  * listen's outcome is known (the track switch).
  *
- * On this device and per account (electron/data-transition), wiped by Reset
+ * On this device and per account (backend/services/data-transition), wiped by Reset
  * data, never synced. Bounded to the last 600 listens and 60 days; podcast
  * episodes and click-throughs under four seconds never enter it.
  */

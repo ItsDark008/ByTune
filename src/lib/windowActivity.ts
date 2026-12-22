@@ -9,7 +9,7 @@ export interface WindowActivity {
 }
 
 export function activityState(flags: Pick<WindowActivity, "visible" | "focused" | "minimized">): WindowActivity["state"] {
-  // Electron may report a minimized window as invisible too.
+  // The OS window layer may report a minimized window as invisible too.
   return flags.minimized ? "minimized" : !flags.visible ? "hidden" : flags.focused ? "focused" : "unfocused";
 }
 

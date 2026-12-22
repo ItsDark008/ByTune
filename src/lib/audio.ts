@@ -594,7 +594,7 @@ function applyHeadroom(level: number): void {
  * Both decks → 10 biquads → headroom pre-gain → limiter → makeup cancel →
  * speakers. The limiter is always last, so crossfades and boosts can't clip;
  * below its threshold it passes the signal untouched. Element volume is
- * applied before a MediaElementSource (verified on Electron's Chromium), so the
+ * applied before a MediaElementSource (verified on Chromium/WebView), so the
  * gain/fade/normalisation logic above keeps working through the graph.
  * Built on first enable only: a deck can never be detached from its source
  * node again, so turning the EQ off afterwards just flattens the bands
@@ -1741,7 +1741,7 @@ function setupMediaSession(): void {
     if (details.seekTime != null) usePlayer.getState().seek(details.seekTime);
   });
   // Windows: the flyout and media keys talk to ByTune's own session
-  // (electron/media-controls.ts) and land on these same handlers.
+  // (src-tauri/src/media.rs) and land on these same handlers.
   window.bytune?.onMediaAction((a) =>
     actions.get(a.action)?.({ action: a.action, seekTime: a.seekTime } as MediaSessionActionDetails)
   );

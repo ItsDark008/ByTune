@@ -23,7 +23,7 @@ import { storage } from "../persist";
 import { hiddenNow, tapsNow, useHomeEngagement } from "../../stores/homeEngagement";
 import { useUI } from "../../stores/ui";
 import type { HomeShelf, PlaylistCard } from "../../types";
-import { FALLBACK_MOODS } from "../../../electron/moods";
+import { FALLBACK_MOODS } from "../../shared/moods";
 import { getArtistBundle, peekBundle, pruneBundles, useBundleCacheVersion, type ArtistBundle } from "./candidates";
 import { useTasteProfile, type ArtistSignal, type TasteProfile } from "./profile";
 import { buildHomeSections, type HomeSection } from "./sections";

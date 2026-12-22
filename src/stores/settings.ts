@@ -2,7 +2,7 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { storage } from "../lib/persist";
-import type { MatchLanguage } from "../../electron/track-match";
+import type { MatchLanguage } from "../shared/track-match";
 
 export type StreamQuality = "low" | "medium" | "high" | "lossless";
 export type DownloadQuality = "standard" | "high" | "lossless";
@@ -89,7 +89,7 @@ interface SettingsState {
   /* Miscellaneous */
   dontRepeatSuggestions: boolean;
   hideVolumeBar: boolean;
-  /** Windows: closing the window hides ByTune in the tray, music paused (electron/close-to-tray.ts). This device's own. */
+  /** Windows: closing the window hides ByTune in the tray, music paused (src-tauri/src/window.rs). This device's own. */
   closeToTray: boolean;
   /** Your own profile picture: a small square JPEG data URL (lib/imagePick), "" for the coloured letter.
       Settings switch with the account and sync with it, so the photo does too. */

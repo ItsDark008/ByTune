@@ -3,7 +3,7 @@ import { Sparkles } from "lucide-react";
 import { requireBridge } from "../lib/bridge";
 import { useCovers } from "../lib/exploreCovers";
 import { useUI } from "../stores/ui";
-import { FALLBACK_MOODS, type MoodEntry } from "../../electron/moods";
+import { FALLBACK_MOODS, type MoodEntry } from "../shared/moods";
 import { loadPodcasts } from "./PodcastsView";
 import { DitherGlow } from "../components/DitherGlow";
 import { SoftShadow } from "../components/SoftShadow";

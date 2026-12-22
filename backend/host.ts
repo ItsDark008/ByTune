@@ -1,5 +1,5 @@
 /**
- * Electron-free Host RPC bridge for the ByTune Node sidecar.
+ * Host RPC bridge for the ByTune Node sidecar.
  *
  * Rust (src-tauri) owns all OS/window/dialog/keyring/WebView primitives and
  * launches this sidecar with NDJSON-RPC over stdin/stdout. This module holds
@@ -133,3 +133,65 @@ export function callHost<T = unknown>(method: string, ...params: unknown[]): Pro
 export function emitEvent(event: string, payload?: unknown): void {
   transport.emitEvent(event, payload);
 }
+
+/* ------------------------------------------------------------------ */
+/* Host facades used by backend/services/*                            */
+/* ------------------------------------------------------------------ */
+
+export const hostApp = {
+  getPath: (name: string): string => getHostPath(name),
+  getAppPath: (): string => hostConfig().paths.appPath,
+  get isPackaged(): boolean {
+    return hostConfig().isPackaged;
+  },
+  getLocale: (): string => hostConfig().locale,
+  getLocaleCountryCode: (): string => hostConfig().countryCode,
+  getVersion: (): string => hostConfig().version,
+  setAsDefaultProtocolClient: (..._args: unknown[]): boolean => true,
+};
+
+export const hostSafeStorage = {
+  isEncryptionAvailable: (): boolean => isEncryptionAvailable(),
+  encryptString: (plaintext: string): Buffer => encryptBuffer(plaintext),
+  decryptString: (encrypted: Buffer): string => decryptBuffer(encrypted),
+};
+
+export const hostShell = {
+  openExternal: (url: string): Promise<void> => callHost<void>("host:openExternal", url),
+  showItemInFolder: (p: string): Promise<void> => callHost<void>("host:revealPath", p),
+  openPath: (p: string): Promise<string> => callHost<string>("host:openPath", p),
+};
+
+export const hostDialog = {
+  showSaveDialog: async (
+    parentOrOpts: unknown,
+    maybeOpts?: unknown
+  ): Promise<{ canceled: boolean; filePath?: string }> => {
+    const opts = maybeOpts ?? parentOrOpts;
+    return callHost<{ canceled: boolean; filePath?: string }>("host:showSaveDialog", opts);
+  },
+  showOpenDialog: async (
+    parentOrOpts: unknown,
+    maybeOpts?: unknown
+  ): Promise<{ canceled: boolean; filePaths: string[] }> => {
+    const opts = maybeOpts ?? parentOrOpts;
+    return callHost<{ canceled: boolean; filePaths: string[] }>("host:showOpenDialog", opts);
+  },
+};
+
+export const hostNativeImage = {
+  createFromBuffer: (_buf: Buffer) => ({
+    isEmpty: () => true,
+    getSize: () => ({ width: 0, height: 0 }),
+    resize: (_opts?: unknown) => ({ toJPEG: (_quality?: number) => Buffer.alloc(0) }),
+    toJPEG: (_quality?: number) => Buffer.alloc(0),
+  }),
+};
+
+export const hostSession = {
+  fromPartition: (partition: string) => ({
+    clearStorageData: async (): Promise<void> => {
+      await callHost("host:clearAuthStorage", partition).catch(() => undefined);
+    },
+  }),
+};

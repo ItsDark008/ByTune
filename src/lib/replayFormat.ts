@@ -1,7 +1,7 @@
 /** Replay's numbers and days, worded and counted the same everywhere. */
 import type { JournalEntry } from "./recs/taste";
 
-/** "week" is the listening journal's last seven days; the rest come from the stats buckets (electron/stats). */
+/** "week" is the listening journal's last seven days; the rest come from the stats buckets (backend/services/stats). */
 export type ReplayPeriod = "week" | "month" | "lastMonth" | "year" | "all";
 
 /** One period's listening, in the stats summary's shape. */
@@ -27,7 +27,7 @@ export function fmtHours(ms: number): string {
   return `${v.toLocaleString()} ${v === 1 ? "hr" : "hrs"}`;
 }
 
-/** Local "YYYY-MM-DD", the shape electron/stats.ts keys its days by. */
+/** Local "YYYY-MM-DD", the shape backend/services/stats.ts keys its days by. */
 export const isoDay = (d: Date): string =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 

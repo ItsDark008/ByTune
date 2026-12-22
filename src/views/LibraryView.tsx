@@ -19,7 +19,7 @@ import { localToTrack } from "../lib/localTrack";
 import { isPinned, useLibrary, type LibraryFolder, type PinnedSingleKey, type Playlist } from "../stores/library";
 import { usePlayer } from "../stores/player";
 import { useUI } from "../stores/ui";
-import type { LocalTrack } from "../../electron/local-library";
+import type { LocalTrack } from "../shared/api";
 import type { Track } from "../types";
 import { LikedView } from "./LikedView";
 import { DownloadsView } from "./DownloadsView";

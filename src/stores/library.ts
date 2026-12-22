@@ -21,7 +21,7 @@ export interface Playlist {
   artistId?: string;
   artistThumb?: string;
   /** when the listener last put the songs in their own order — the newest
-      order wins a two-device merge (electron/sync-merge.ts inPlaylistOrder) */
+      order wins a two-device merge (backend/services/sync-merge.ts inPlaylistOrder) */
   orderedAt?: number;
   /** how the page shows the songs when not in their own order (lib/playlistSort); absent = custom order */
   sort?: PlaylistSort;
@@ -218,7 +218,7 @@ export const useLibrary = create<LibraryState>()(
         const seen = new Set<string>();
         const list = tracks.filter((t) => (seen.has(t.id) ? false : (seen.add(t.id), true)));
         // orderedAt: songs added in one batch share an add stamp, so the import's
-        // own order is what a merge keeps (electron/sync-merge.ts inPlaylistOrder).
+        // own order is what a merge keeps (backend/services/sync-merge.ts inPlaylistOrder).
         const now = Date.now();
         const notFound = (missing ?? []).filter((m) => m.title.trim()).map((m) => ({ title: m.title.trim(), artist: m.artist.trim() }));
         const playlist: Playlist = {

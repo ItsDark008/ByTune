@@ -14,13 +14,13 @@ const require = createRequire(import.meta.url);
 async function loadTransition() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bytune-shutdown-"));
   const { outputFiles } = await build({
-    entryPoints: [fileURLToPath(new URL("../electron/data-transition.ts", import.meta.url))],
-    bundle: true, platform: "node", format: "cjs", external: ["electron"], write: false,
+    entryPoints: [fileURLToPath(new URL("../backend/services/data-transition.ts", import.meta.url))],
+    bundle: true, platform: "node", format: "cjs", external: ["../host"], write: false,
   });
   const module = { exports: {} };
   vm.runInNewContext(outputFiles[0].text, {
     module, exports: module.exports, setTimeout, console,
-    require: (name) => (name === "electron" ? { app: { getPath: () => dir } } : require(name)),
+    require: (name) => (name === "../host" ? { hostApp: { getPath: () => dir } } : require(name)),
   });
   return { mod: module.exports, dir, cleanup: () => fs.rmSync(dir, { recursive: true, force: true }) };
 }

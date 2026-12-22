@@ -15,7 +15,7 @@ const require = createRequire(import.meta.url);
 /** canvas.ts with its relative imports (music-service, spotify) stubbed out: they pull in the app. */
 async function load() {
   const { outputFiles } = await build({
-    entryPoints: [fileURLToPath(new URL("../electron/canvas.ts", import.meta.url))],
+    entryPoints: [fileURLToPath(new URL("../backend/services/canvas.ts", import.meta.url))],
     bundle: true, platform: "node", format: "cjs", write: false,
     plugins: [{ name: "stub", setup(b) {
       b.onResolve({ filter: /^\.\.?\// }, (a) => ({ path: a.path, namespace: "stub" }));

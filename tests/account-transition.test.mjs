@@ -11,10 +11,10 @@ const require = createRequire(import.meta.url);
 const payload = (id) => ({ state: { liked: [{ id }], playlists: [], downloads: {} }, version: 1 });
 async function fixture() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bytune-account-switch-"));
-  const { outputFiles } = await build({ entryPoints: [fileURLToPath(new URL("../electron/data-transition.ts", import.meta.url))], bundle: true, platform: "node", format: "cjs", external: ["electron"], write: false });
+  const { outputFiles } = await build({ entryPoints: [fileURLToPath(new URL("../backend/services/data-transition.ts", import.meta.url))], bundle: true, platform: "node", format: "cjs", external: ["../host"], write: false });
   const module = { exports: {} };
   vm.runInNewContext(outputFiles[0].text, { module, exports: module.exports, console, setTimeout, Promise,
-    require: (name) => name === "electron" ? { app: { getPath: () => dir } } : require(name) });
+    require: (name) => name === "../host" ? { hostApp: { getPath: () => dir } } : require(name) });
   const api = module.exports;
   api.initializeOwner();
   return { api, close() { fs.rmSync(dir, { recursive: true, force: true }); } };

@@ -8,141 +8,22 @@
   "homepage": "https://bytune.space",
   "license": "GPL-3.0-only",
   "desktopName": "bytune.desktop",
-  "main": "dist-electron/main.js",
   "scripts": {
-    "dev": "concurrently -k -s first \"npm:dev:renderer\" \"npm:dev:app\"",
+    "dev": "npm run build:sidecar:dev && tauri dev",
     "dev:renderer": "vite",
-    "dev:app": "wait-on tcp:127.0.0.1:5173 && npm run build:electron && cross-env VITE_DEV_SERVER_URL=http://127.0.0.1:5173 electron .",
-    "build:electron": "node scripts/build-main.mjs && esbuild electron/po-page.ts --bundle --format=iife --outfile=dist-electron/po-page.js && node -e \"require('fs').copyFileSync('electron/po.html','dist-electron/po.html')\" && node -e \"require('fs').cpSync('electron/assets','dist-electron/assets',{recursive:true})\" && node scripts/build-media-helper.mjs",
+    "build:sidecar:dev": "node scripts/build-sidecar.mjs --bundle-only",
+    "build:sidecar": "node scripts/build-sidecar.mjs",
+    "build:media-helper": "node scripts/build-media-helper.mjs",
     "icons:thumbar": "node scripts/gen-thumbar-icons.mjs",
     "typecheck": "tsc --noEmit",
-    "test": "esbuild src/lib/account-validators.ts --bundle --format=esm --outfile=.test-build/account-validators.mjs && esbuild src/lib/config.ts --bundle --format=esm --outfile=.test-build/config.mjs && esbuild electron/sync-merge.ts --bundle --format=esm --outfile=.test-build/sync-merge.mjs && esbuild electron/audio-format.ts --bundle --format=esm --outfile=.test-build/audio-format.mjs && esbuild electron/backup-transfer.ts --bundle --format=esm --outfile=.test-build/backup-transfer.mjs && esbuild electron/market.ts --bundle --format=esm --outfile=.test-build/market.mjs && esbuild electron/ytm.ts --bundle --format=esm --outfile=.test-build/ytm.mjs && esbuild electron/local-paths.ts --bundle --format=esm --outfile=.test-build/local-paths.mjs && esbuild src/lib/deletion-sync.ts --bundle --format=esm --outfile=.test-build/deletion-sync.mjs && esbuild src/lib/download-reconcile.ts --bundle --format=esm --outfile=.test-build/download-reconcile.mjs && esbuild electron/mac-menu.ts --bundle --format=esm --outfile=.test-build/mac-menu.mjs && esbuild electron/close-to-tray.ts --bundle --format=esm --outfile=.test-build/close-to-tray.mjs && esbuild electron/window-state.ts --bundle --format=esm --outfile=.test-build/window-state.mjs && esbuild src/lib/media-key-tap.ts --bundle --format=esm --outfile=.test-build/media-key-tap.mjs && esbuild src/lib/audio-output.ts --bundle --format=esm --outfile=.test-build/audio-output.mjs && esbuild src/lib/radio-filter.ts --bundle --format=esm --outfile=.test-build/radio-filter.mjs && esbuild src/lib/lyricsLines.ts --bundle --format=esm --outfile=.test-build/lyrics-lines.mjs && esbuild src/lib/replayFormat.ts --bundle --format=esm --outfile=.test-build/replay-format.mjs && esbuild src/lib/playlistShare.ts --bundle --format=esm --outfile=.test-build/playlist-share.mjs && esbuild src/lib/playlistSort.ts --bundle --format=esm --outfile=.test-build/playlist-sort.mjs &&esbuild src/lib/format.ts --bundle --format=esm --outfile=.test-build/format.mjs && esbuild src/lib/romanize.ts --bundle --format=esm --outfile=.test-build/romanize.mjs && esbuild src/lib/analysis.ts --bundle --format=esm --outfile=.test-build/analysis.mjs && esbuild electron/lyrics.ts --bundle --format=esm --platform=node --external:jsdom --outfile=.test-build/lyrics.mjs && esbuild src/lib/swipeNav.ts --bundle --format=esm --outfile=.test-build/swipeNav.mjs && esbuild src/lib/moodMix.ts --bundle --format=esm --outfile=.test-build/moodMix.mjs && esbuild electron/m4a-tags.ts --bundle --format=esm --platform=node --outfile=.test-build/m4a-tags.mjs && esbuild electron/audio-types.ts --bundle --format=esm --platform=node --outfile=.test-build/audio-types.mjs && esbuild electron/track-match.ts --bundle --format=esm --platform=node --outfile=.test-build/track-match.mjs && esbuild electron/spotify-web.ts --bundle --format=esm --platform=node --outfile=.test-build/spotify-web.mjs && esbuild electron/apple-music-web.ts --bundle --format=esm --platform=node --outfile=.test-build/apple-music-web.mjs && esbuild src/lib/visualActivityCore.ts --bundle --format=esm --outfile=.test-build/visual-activity.mjs && esbuild src/lib/windowActivity.ts --bundle --format=esm --outfile=.test-build/window-activity-client.mjs && esbuild electron/window-activity.ts --bundle --format=esm --outfile=.test-build/window-activity-native.mjs && esbuild src/lib/lyricMotion.ts --bundle --format=esm --outfile=.test-build/lyric-motion.mjs && node scripts/with-test-temp.mjs node --test tests/*.test.mjs",
-    "build": "npm run typecheck && npm run build:electron && vite build",
-    "start": "electron .",
+    "test": "esbuild src/lib/account-validators.ts --bundle --format=esm --outfile=.test-build/account-validators.mjs && esbuild src/lib/config.ts --bundle --format=esm --outfile=.test-build/config.mjs && esbuild backend/services/sync-merge.ts --bundle --format=esm --outfile=.test-build/sync-merge.mjs && esbuild backend/services/audio-format.ts --bundle --format=esm --outfile=.test-build/audio-format.mjs && esbuild backend/services/backup-transfer.ts --bundle --format=esm --outfile=.test-build/backup-transfer.mjs && esbuild backend/services/market.ts --bundle --format=esm --outfile=.test-build/market.mjs && esbuild src/shared/ytm.ts --bundle --format=esm --outfile=.test-build/ytm.mjs && esbuild src/shared/local-paths.ts --bundle --format=esm --outfile=.test-build/local-paths.mjs && esbuild src/lib/deletion-sync.ts --bundle --format=esm --outfile=.test-build/deletion-sync.mjs && esbuild src/lib/download-reconcile.ts --bundle --format=esm --outfile=.test-build/download-reconcile.mjs && esbuild backend/services/mac-menu.ts --bundle --format=esm --outfile=.test-build/mac-menu.mjs && esbuild backend/services/close-to-tray.ts --bundle --format=esm --outfile=.test-build/close-to-tray.mjs && esbuild backend/services/window-state.ts --bundle --format=esm --outfile=.test-build/window-state.mjs && esbuild src/lib/media-key-tap.ts --bundle --format=esm --outfile=.test-build/media-key-tap.mjs && esbuild src/lib/audio-output.ts --bundle --format=esm --outfile=.test-build/audio-output.mjs && esbuild src/lib/radio-filter.ts --bundle --format=esm --outfile=.test-build/radio-filter.mjs && esbuild src/lib/lyricsLines.ts --bundle --format=esm --outfile=.test-build/lyrics-lines.mjs && esbuild src/lib/replayFormat.ts --bundle --format=esm --outfile=.test-build/replay-format.mjs && esbuild src/lib/playlistShare.ts --bundle --format=esm --outfile=.test-build/playlist-share.mjs && esbuild src/lib/playlistSort.ts --bundle --format=esm --outfile=.test-build/playlist-sort.mjs && esbuild src/lib/format.ts --bundle --format=esm --outfile=.test-build/format.mjs && esbuild src/lib/romanize.ts --bundle --format=esm --outfile=.test-build/romanize.mjs && esbuild src/lib/analysis.ts --bundle --format=esm --outfile=.test-build/analysis.mjs && esbuild backend/services/lyrics.ts --bundle --format=esm --platform=node --external:jsdom --outfile=.test-build/lyrics.mjs && esbuild src/lib/swipeNav.ts --bundle --format=esm --outfile=.test-build/swipeNav.mjs && esbuild src/lib/moodMix.ts --bundle --format=esm --outfile=.test-build/moodMix.mjs && esbuild backend/services/m4a-tags.ts --bundle --format=esm --platform=node --outfile=.test-build/m4a-tags.mjs && esbuild backend/services/audio-types.ts --bundle --format=esm --platform=node --outfile=.test-build/audio-types.mjs && esbuild src/shared/track-match.ts --bundle --format=esm --platform=node --outfile=.test-build/track-match.mjs && esbuild backend/services/spotify-web.ts --bundle --format=esm --platform=node --outfile=.test-build/spotify-web.mjs && esbuild backend/services/apple-music-web.ts --bundle --format=esm --platform=node --outfile=.test-build/apple-music-web.mjs && esbuild src/lib/visualActivityCore.ts --bundle --format=esm --outfile=.test-build/visual-activity.mjs && esbuild src/lib/windowActivity.ts --bundle --format=esm --outfile=.test-build/window-activity-client.mjs && esbuild backend/services/window-activity.ts --bundle --format=esm --outfile=.test-build/window-activity-native.mjs && esbuild src/lib/lyricMotion.ts --bundle --format=esm --outfile=.test-build/lyric-motion.mjs && node scripts/with-test-temp.mjs node --test tests/*.test.mjs",
+    "build": "npm run typecheck && npm run build:sidecar:dev && vite build",
+    "tauri": "tauri",
     "smoke": "node scripts/with-test-temp.mjs node scripts/smoke.mjs",
-    "dist": "cross-env BYTUNE_RELEASE=1 npm run build && electron-builder",
-    "dist:win": "cross-env BYTUNE_RELEASE=1 npm run build && electron-builder --win nsis",
-    "dist:mac": "cross-env BYTUNE_RELEASE=1 npm run build && electron-builder --mac",
-    "dist:arm64": "cross-env BYTUNE_RELEASE=1 npm run build && electron-builder --mac --arm64",
-    "dist:x64": "cross-env BYTUNE_RELEASE=1 npm run build && electron-builder --mac --x64",
-    "dist:linux": "cross-env BYTUNE_RELEASE=1 npm run build && npm ci --prefix build/linux && node build/linux/node_modules/electron-builder/cli.js --linux --config build/linux/electron-builder.config.cjs --publish never",
+    "dist": "cross-env BYTUNE_RELEASE=1 npm run typecheck && npm run build:media-helper && npm run build:sidecar && tauri build",
+    "dist:local": "npm run typecheck && npm run build:media-helper && npm run build:sidecar && tauri build",
     "icon": "node scripts/gen-icon.mjs",
     "qa:local": "node scripts/local-lib-qa.mjs"
-  },
-  "build": {
-    "appId": "com.bytune.music",
-    "productName": "ByTune",
-    "directories": {
-      "output": "release"
-    },
-    "afterPack": "scripts/after-pack.cjs",
-    "files": [
-      "dist/**",
-      "dist-electron/**",
-      "!dist-electron/ByTuneMedia.exe",
-      "build/icon.png",
-      "build/icon.ico"
-    ],
-    "win": {
-      "target": "nsis",
-      "icon": "build/icon.ico",
-      "artifactName": "ByTune-Setup.${ext}",
-      "extraResources": [
-        {
-          "from": "dist-electron/ByTuneMedia.exe",
-          "to": "ByTuneMedia.exe"
-        }
-      ]
-    },
-    "mac": {
-      "target": [
-        {
-          "target": "dmg",
-          "arch": [
-            "arm64",
-            "x64"
-          ]
-        },
-        {
-          "target": "zip",
-          "arch": [
-            "arm64",
-            "x64"
-          ]
-        }
-      ],
-      "icon": "build/icon.icns",
-      "category": "public.app-category.music",
-      "artifactName": "ByTune-${version}-${arch}.${ext}",
-      "darkModeSupport": true,
-      "hardenedRuntime": true,
-      "gatekeeperAssess": false,
-      "entitlements": "build/entitlements.mac.plist",
-      "entitlementsInherit": "build/entitlements.mac.plist",
-      "extendInfo": {
-        "LSMinimumSystemVersion": "13.0",
-        "NSHighResolutionCapable": true,
-        "NSPrincipalClass": "NSApplication",
-        "NSSupportsAutomaticGraphicsSwitching": true,
-        "CFBundleDisplayName": "ByTune",
-        "CFBundleDocumentTypes": [
-          {
-            "CFBundleTypeName": "Audio file",
-            "CFBundleTypeRole": "Viewer",
-            "LSHandlerRank": "Alternate",
-            "CFBundleTypeExtensions": [
-              "mp3",
-              "m4a",
-              "aac",
-              "flac",
-              "ogg",
-              "oga",
-              "opus",
-              "wav",
-              "webm"
-            ]
-          }
-        ]
-      }
-    },
-    "dmg": {
-      "title": "ByTune ${version}",
-      "artifactName": "ByTune-${version}-${arch}.${ext}",
-      "contents": [
-        {
-          "x": 130,
-          "y": 220
-        },
-        {
-          "x": 410,
-          "y": 220,
-          "type": "link",
-          "path": "/Applications"
-        }
-      ]
-    },
-    "protocols": [
-      {
-        "name": "ByTune",
-        "schemes": [
-          "bytune"
-        ]
-      }
-    ],
-    "nsis": {
-      "oneClick": false,
-      "allowToChangeInstallationDirectory": true,
-      "deleteAppDataOnUninstall": false,
-      "shortcutName": "ByTune",
-      "include": "build/installer.nsh"
-    },
-    "publish": [
-      {
-        "provider": "github",
-        "owner": "rishiteja21",
-        "repo": "ByTune"
-      }
-    ]
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.5.10",
@@ -154,10 +35,7 @@
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^4.3.4",
     "autoprefixer": "^10.4.20",
-    "concurrently": "^9.1.0",
     "cross-env": "^7.0.3",
-    "electron": "^44.3.0",
-    "electron-builder": "^25.1.8",
     "esbuild": "^0.24.0",
     "lucide-react": "^0.468.0",
     "postcss": "^8.4.49",
@@ -167,7 +45,6 @@
     "tailwindcss": "^3.4.17",
     "typescript": "^5.6.3",
     "vite": "^5.4.11",
-    "wait-on": "^8.0.1",
     "youtubei.js": "^18.0.0",
     "zustand": "^5.0.2"
   },
@@ -175,7 +52,6 @@
     "@supabase/supabase-js": "^2.116.0",
     "@tauri-apps/api": "^2.13.0",
     "bgutils-js": "^4.0.3",
-    "electron-updater": "^6.8.11",
     "jsdom": "^29.1.1",
     "music-metadata": "^11.15.0",
     "undici": "^7.29.1"

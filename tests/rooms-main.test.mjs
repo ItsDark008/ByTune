@@ -14,7 +14,7 @@ import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 
 const bundle = build({
-  entryPoints: [fileURLToPath(new URL("../electron/rooms.ts", import.meta.url))],
+  entryPoints: [fileURLToPath(new URL("../backend/services/rooms.ts", import.meta.url))],
   bundle: true, platform: "node", format: "cjs", write: false, logLevel: "silent",
   plugins: [{
     name: "stub-persist-auth",

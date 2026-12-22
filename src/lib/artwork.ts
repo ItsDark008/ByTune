@@ -1,5 +1,5 @@
 /**
- * Cover quality with a size budget — mirrors `electron/artwork.ts`.
+ * Cover quality with a size budget — mirrors `src/shared/artwork.ts`.
  *
  * Cover URLs carry dynamic resize parameters, so the same photo ID serves any
  * square size. `upgradeArtwork` normalizes every URL to `target` square

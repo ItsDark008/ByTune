@@ -1,4 +1,4 @@
-/** Shared data types used by both the Electron main process and the renderer. */
+/** Shared data types used by both the desktop backend and the renderer. */
 
 export interface Track {
   /** YouTube video id */

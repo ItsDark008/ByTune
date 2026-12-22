@@ -25,14 +25,14 @@ async function loadLocalLibrary() {
   };
   const electronStub = { app: { getPath: () => path.join(dir, "userdata") } };
   const { outputFiles } = await build({
-    entryPoints: [fileURLToPath(new URL("../electron/local-library.ts", import.meta.url))],
+    entryPoints: [fileURLToPath(new URL("../backend/services/local-library.ts", import.meta.url))],
     bundle: true, platform: "node", format: "cjs", write: false,
     plugins: [{
       name: "stub",
       setup(b) {
-        b.onResolve({ filter: /^electron$|^\.\/persist$|^music-metadata$/ }, (a) => ({ path: a.path, namespace: "stub" }));
+        b.onResolve({ filter: /^\.\.\/host$|^\.\/persist$|^music-metadata$/ }, (a) => ({ path: a.path, namespace: "stub" }));
         b.onLoad({ filter: /.*/, namespace: "stub" }, (a) => ({
-          contents: a.path === "electron" ? "module.exports = globalThis.__es;"
+          contents: a.path === "../host" ? "const __e = globalThis.__es; module.exports = { hostApp: __e.app, hostSafeStorage: __e.safeStorage, hostShell: __e.shell, hostDialog: __e.dialog, hostNativeImage: __e.nativeImage, hostSession: __e.session };"
             : a.path === "./persist" ? "module.exports = globalThis.__ps;"
             : "module.exports = globalThis.__parse;",
           loader: "js",

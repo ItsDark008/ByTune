@@ -29,23 +29,16 @@ test("unplayable formats are named by extension, and ALAC by its codec inside .m
   assert.equal(unplayableFormat("a.mp3"), null);
 });
 
-test("macOS document types list exactly the files ByTune plays, offered but never claimed as default", () => {
-  const pkg = JSON.parse(fs.readFileSync(new URL("../package.json", import.meta.url), "utf8"));
-  const [docs] = pkg.build.mac.extendInfo.CFBundleDocumentTypes;
-  assert.deepEqual([...docs.CFBundleTypeExtensions].sort(), playable);
-  assert.equal(docs.LSHandlerRank, "Alternate");
-  assert.equal(pkg.build.nsis.include, "build/installer.nsh");
+test("Tauri bundle file associations list exactly the files ByTune plays, as Viewer", () => {
+  const conf = JSON.parse(fs.readFileSync(new URL("../src-tauri/tauri.conf.json", import.meta.url), "utf8"));
+  const [docs] = conf.bundle.fileAssociations;
+  assert.deepEqual([...docs.ext].sort(), playable);
+  assert.equal(docs.role, "Viewer");
 });
 
-test("the Linux packages offer Open with for every format ByTune plays", async () => {
-  const { createRequire } = await import("node:module");
-  const config = createRequire(import.meta.url)("../build/linux/electron-builder.config.cjs");
-  for (const mime of new Set(Object.values(PLAYABLE_AUDIO))) assert.ok(config.linux.mimeTypes.includes(mime), mime);
-  // bytune:// links: listed once among the MIME types, and never given as protocols, which electron-builder
-  // appends to that same list again for every package.
-  assert.deepEqual(config.linux.mimeTypes.filter((t) => t.startsWith("x-scheme-handler/")), ["x-scheme-handler/bytune"]);
-  assert.equal(config.protocols, undefined);
-  assert.equal(config.linux.protocols, undefined);
+test("Tauri deep-link plugin registers the bytune:// scheme once", () => {
+  const conf = JSON.parse(fs.readFileSync(new URL("../src-tauri/tauri.conf.json", import.meta.url), "utf8"));
+  assert.deepEqual(conf.plugins["deep-link"].desktop.schemes, ["bytune"]);
 });
 
 test("launch arguments: audio paths (Windows) and file:// URLs (Linux desktops) open; switches and links don't", () => {

@@ -24,8 +24,8 @@ async function bundle(entry, externs) {
         b.onResolve({ filter: /^\.\.?\/|^\.\/stores\/|\.\/bridge$/ }, (a) => ({ path: a.path, namespace: "stub" }));
         b.onLoad({ filter: /.*/, namespace: "stub" }, (a) => ({
           contents: a.path.endsWith("persist")
-            ? "module.exports = globalThis.__persistStub;"
-            : "module.exports = globalThis.__stub;",
+            ? "const __e = globalThis.__persistStub; module.exports = { hostApp: __e.app, hostSafeStorage: __e.safeStorage, hostShell: __e.shell, hostDialog: __e.dialog, hostNativeImage: __e.nativeImage, hostSession: __e.session };"
+            : "const __e = globalThis.__stub; module.exports = { hostApp: __e.app, hostSafeStorage: __e.safeStorage, hostShell: __e.shell, hostDialog: __e.dialog, hostNativeImage: __e.nativeImage, hostSession: __e.session };",
           loader: "js",
         }));
       },
@@ -62,7 +62,7 @@ test("createProgressBuffer: a 4Hz progress storm applies at most once per tick, 
 
 test("evictOldest keeps session caches bounded, evicting oldest first", async () => {
   globalThis.__stub = {};
-  const outfile = await bundle("../electron/music-service.ts", [
+  const outfile = await bundle("../backend/services/music-service.ts", [
     "electron", "jsdom", "undici", "youtubei.js", "bgutils-js", "@supabase/supabase-js",
   ]);
   const { evictOldest } = require(outfile);

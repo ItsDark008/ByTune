@@ -16,7 +16,7 @@ export type RecentItem =
   | { kind: "song"; id: string; title: string; subtitle: string; thumb: string; track: Track }
   | { kind: "artist" | "album" | "playlist"; id: string; title: string; subtitle: string; thumb: string };
 
-/** Also the cloud merge's cap (electron/sync-merge.ts mergeRecentItems). */
+/** Also the cloud merge's cap (backend/services/sync-merge.ts mergeRecentItems). */
 const KEEP = 20;
 
 const KIND_LABEL: Record<RecentItem["kind"], string> = { song: "Song", artist: "Artist", album: "Album", playlist: "Playlist" };

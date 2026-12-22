@@ -272,9 +272,10 @@ pub fn run() {
             };
             app.manage(state);
 
-            // Platform menus, tray, media helper, updater background checks.
+            // Platform menus, tray, media helper, updater & power monitor.
             menu::apply_macos_menu(&handle, &menu::MenuPlaybackState::default());
             window::create_windows_tray(&handle);
+            window::install_power_monitor(&handle);
             media_mgr.start();
             updater_mgr.start_background_checks(handle.clone());
 

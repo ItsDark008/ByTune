@@ -68,6 +68,15 @@ function fixture() {
     ipcMain: { handle(name, fn) { handlers.set(name, fn); }, on() {} },
     safeStorage: { isEncryptionAvailable: () => false },
   };
+  const host = {
+    hostApp: { getPath: () => dir },
+    hostSafeStorage: { isEncryptionAvailable: () => false },
+    hostShell: { openExternal: async () => undefined },
+    getHostPath: () => dir,
+    callHost: async () => undefined,
+    emitEvent: () => undefined,
+    configureHost: () => undefined,
+  };
   const fakeFs = { ...fs, promises: { ...fs.promises, async writeFile(file, ...args) {
     if (failWrite && path.basename(file).startsWith(`${failWrite}.json.`)) throw new Error("disk failed");
     return fs.promises.writeFile(file, ...args);
@@ -76,32 +85,30 @@ function fixture() {
     if (modules.has(file)) return modules.get(file).exports;
     const module = { exports: {} };
     modules.set(file, module);
-    const isMain = file === path.join(root, "electron", "main.ts");
-    const source = fs.readFileSync(file, "utf8") + (isMain ? "\nexport { registerIpc };\n" : "");
+    const isMain = file === path.join(root, "backend", "entry.ts");
+    const source = fs.readFileSync(file, "utf8");
     const { code } = transformSync(source, { loader: "ts", format: "cjs" });
     vm.runInNewContext(code, {
       module, exports: module.exports, console, Buffer, URL, setTimeout, clearTimeout,
       // A stand-in Supabase project (config.ts reads it from the build): the SDK is stubbed above.
-      process: { env: { BYTUNE_SUPABASE_URL: "https://bytune-test.invalid", BYTUNE_SUPABASE_KEY: "sb_publishable_test" }, on() {} },
+      process: { env: { BYTUNE_SUPABASE_URL: "https://bytune-test.invalid", BYTUNE_SUPABASE_KEY: "sb_publishable_test", BYTUNE_SIDECAR_TEST: "1" }, on() {}, version: process.version, pid: process.pid, stderr: process.stderr, stdout: process.stdout, stdin: process.stdin },
       require(name) {
-        if (name === "electron") return electron;
+        if (name === "../host" || name === "./host") return host;
         if (name === "fs") return fakeFs;
         if (name === "@supabase/supabase-js") return { createClient: () => sdk };
-        if (isMain && name.startsWith("./") && !["./persist", "./supabase", "./sync", "./data-transition"].includes(name)) {
-          if (name === "./downloads") return { addDownloadListener() {}, resetDownloads: async () => {}, defaultDownloadDir: async () => path.join(dir, "downloads"), exportDownloadDir: () => path.join(dir, "exports") };
-          if (name === "./local-library") return { resetLocalLibrary: async () => {}, readLocalLibrary: () => ({ folders: [] }) };
-          if (name === "./stats") return { resetStats() {}, initStats() {}, flushSync() {}, reloadStore() {}, recordListening() {}, summary: () => ({ totalMs: 0 }), HISTORY_STORE: "listening-history", onStoreWrite(fn) { statsNotify = fn; } };
-          if (name === "./pip") return { registerPipIpc() {}, isTrustedSender: () => true };
-          if (name === "./stream-proxy") return { setDownloadedFileLookup() {} };
-          if (name === "./downloaded-files") return { noteLibrary() {}, noteDownloaded() {}, downloadedFilePath: () => null };
-          if (name === "./spotify") return {
+        if (isMain && name.startsWith("./services/") && !["./services/persist", "./services/supabase", "./services/sync", "./services/data-transition"].includes(name)) {
+          if (name === "./services/downloads") return { addDownloadListener() {}, resetDownloads: async () => {}, defaultDownloadDir: async () => path.join(dir, "downloads"), exportDownloadDir: () => path.join(dir, "exports"), abandonDownloads() {} };
+          if (name === "./services/local-library") return { resetLocalLibrary: async () => {}, readLocalLibrary: () => ({ folders: [] }), upgradeArtCache: async () => {} };
+          if (name === "./services/stats") return { resetStats() {}, initStats() {}, flushSync() {}, reloadStore() {}, recordListening() {}, summary: () => ({ totalMs: 0 }), HISTORY_STORE: "listening-history", onStoreWrite(fn) { statsNotify = fn; } };
+          if (name === "./services/downloaded-files") return { noteLibrary() {}, noteDownloaded() {}, downloadedFilePath: () => null };
+          if (name === "./services/spotify") return {
             forgetSpotify: async () => { spotifyCalls.push("forget"); },
             moveGuestSpotify: async (owner) => { spotifyCalls.push(`moveGuest:${owner}`); },
           };
-          if (name === "./apple-music") return { forgetAppleMusic: async () => {}, moveAppleMusic: async () => {} };
-          if (name === "./rooms") return { onRoomChange() {}, forgetAccount() {}, leaveRoom: async () => { roomCalls.push("leave"); return {}; }, roomView: () => ({ state: null }) };
-          if (name === "./google-auth") return { signOut: async () => {}, needsSignIn: () => false, identity: () => null, cancelSignIn() {} };
-          if (name === "./rooms-auth") return { signOut: async () => {}, currentRoomsAccount: async () => null };
+          if (name === "./services/apple-music") return { forgetAppleMusic: async () => {}, moveAppleMusic: async () => {} };
+          if (name === "./services/rooms") return { onRoomChange() {}, forgetAccount() {}, leaveRoom: async () => { roomCalls.push("leave"); return {}; }, roomView: () => ({ state: null }), bindRoomsAccount() {}, recover: async () => {} };
+          if (name === "./services/google-auth") return { signOut: async () => {}, needsSignIn: () => false, identity: () => null, cancelSignIn() {} };
+          if (name === "./services/rooms-auth") return { signOut: async () => {}, currentRoomsAccount: async () => null };
           return {};
         }
         if (name.startsWith(".")) return load(path.resolve(path.dirname(file), `${name}.ts`));
@@ -110,20 +117,21 @@ function fixture() {
     }, { filename: file });
     return module.exports;
   }
-  const disk = load(path.join(root, "electron", "persist.ts"));
-  const auth = load(path.join(root, "electron", "supabase.ts"));
-  const transition = load(path.join(root, "electron", "data-transition.ts"));
-  const sync = load(path.join(root, "electron", "sync.ts"));
+  const disk = load(path.join(root, "backend", "services", "persist.ts"));
+  const auth = load(path.join(root, "backend", "services", "supabase.ts"));
+  const transition = load(path.join(root, "backend", "services", "data-transition.ts"));
+  const sync = load(path.join(root, "backend", "services", "sync.ts"));
   transition.initializeOwner();
   sync.bindClient(() => sdk);
   sync.bindRestoredNotifier((stores, seq) => events.push({ stores: [...stores], seq }));
-  load(path.join(root, "electron", "main.ts")).registerIpc();
+  const entry = load(path.join(root, "backend", "entry.ts"));
+  statsNotify = () => sync.noteLocalWrite("listening-history");
   return {
     dir, disk, auth, sync, transition, events, calls, uploads, spotifyCalls, roomCalls, names,
-    invoke: (name, ...args) => handlers.get(name)({}, ...args),
+    invoke: (name, ...args) => entry.dispatch(name, args),
     statsNotify: () => statsNotify?.(),
-    /** The real Replay module sync.ts uses (main.ts gets a stand-in). */
-    stats: load(path.join(root, "electron", "stats.ts")),
+    /** The real Replay module sync.ts uses (entry.ts gets a stand-in). */
+    stats: load(path.join(root, "backend", "services", "stats.ts")),
     rows(value) { rows = value; },
     user(value) { user = value; },
     expired(value) { expired = value; },

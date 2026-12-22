@@ -1,6 +1,6 @@
 /**
  * Replay — your listening, pressed on wax. Fed only by what ByTune actually
- * recorded (electron/stats.ts; the last seven days from the listening
+ * recorded (backend/services/stats.ts; the last seven days from the listening
  * journal): no fake numbers, and an empty period says so.
  *
  * The page: a hero washed in your top song's cover — your minutes counting

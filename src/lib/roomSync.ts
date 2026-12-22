@@ -1,6 +1,6 @@
 /**
  * The arithmetic of keeping a room together. Pure, so it is unit-tested; the room client in main
- * (electron/rooms.ts) and the player side (lib/rooms) both use it.
+ * (backend/services/rooms.ts) and the player side (lib/rooms) both use it.
  *
  * A room says where its song is (positionMs) at a moment of the server's clock (anchorMs). Each
  * computer measures how far its clock is from the server's (the offset), works out where the song

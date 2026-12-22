@@ -1,6 +1,6 @@
 /**
  * Connect Apple Music as the page sees it: connected or not, and the account's library playlists.
- * The sign-in itself never leaves main (electron/apple-music.ts).
+ * The sign-in itself never leaves main (backend/services/apple-music.ts).
  */
 import { create } from "zustand";
 import { hasBridge, requireBridge } from "./bridge";

@@ -38,7 +38,7 @@ async function bundle(entry, stubs, externals = []) {
 }
 
 test("canvas manifest URLs are https-only", async () => {
-  const outfile = await bundle("../electron/canvas.ts", {}, []);
+  const outfile = await bundle("../backend/services/canvas.ts", {}, []);
   const { canvasUrlOk } = require(outfile);
   assert.equal(canvasUrlOk("https://example.com/v.mp4"), true);
   assert.equal(canvasUrlOk("http://example.com/v.mp4"), false, "http must not enter <video src>");
@@ -64,23 +64,12 @@ test("artwork scheme gate: web/data/blob/localart only, hostile schemes collapse
   assert.equal(upgradeArtwork(undefined), "");
 });
 
-test("stream proxy: origins outside the app are refused; media/null/dev still allowed", async () => {
-  const outfile = await bundle("../electron/stream-proxy.ts", { "local-library": "export const localStreamPath = () => null;", "music-service": "export const resolveStream = async () => ({ url: 'https://x', mime: '', lufs: null }); export const evictOldest = () => {};" }, []);
-  const { originAllowed } = require(outfile);
-  assert.equal(originAllowed(undefined, "127.0.0.1:5000"), true, "media element sends no Origin");
-  assert.equal(originAllowed("null", "127.0.0.1:5000"), true, "packaged renderer fetch (file:// origin)");
-  assert.equal(originAllowed("http://127.0.0.1:5173", "127.0.0.1:5000"), true, "dev renderer");
-  assert.equal(originAllowed("http://localhost:5173", "localhost:5000"), true);
-  assert.equal(originAllowed("https://evil.com", "127.0.0.1:5000"), false, "hostile website origin must be refused");
-  assert.equal(originAllowed("https://evil.com", undefined), false);
-  assert.equal(originAllowed(undefined, "evil.com"), false, "DNS-rebound Host must be refused");
-});
-
 test("download filenames: traversal, reserved names and bidi spoofing are neutralized", async () => {
-  const outfile = await bundle("../electron/downloads.ts", {
+  const outfile = await bundle("../backend/services/downloads.ts", {
     persist: "export const readData = () => null; export const writeData = async () => {}; export const writeDataSync = () => {}; export const drainWrites = async () => {}; export const resetAppData = async () => {};",
     sync: "export const noteLocalWrite = () => {};",
-  }, ["electron", "music-metadata", "./stream-proxy", "./canvas", "./local-library", "./supabase"]);
+    host: "export const hostApp = { getPath: () => '' };",
+  }, ["music-metadata", "./canvas", "./local-library", "./supabase"]);
   const { sanitizeFilename } = require(outfile);
   for (const hostile of ["../../etc/passwd", "C:\\Windows\\evil", "..", "CON", "NUL.mp3", "aux"]) {
     const s = sanitizeFilename(hostile);
@@ -95,7 +84,7 @@ test("download filenames: traversal, reserved names and bidi spoofing are neutra
 test("cloud validation strips scheme-unsafe thumbs and device-owned settings keys", async () => {
   // The device-only list comes from the real module (built by `npm test`), so the stub can't drift.
   const { DEVICE_SETTINGS_FIELDS } = await import("../.test-build/sync-merge.mjs");
-  const outfile = await bundle("../electron/cloud-payload.ts", {
+  const outfile = await bundle("../backend/services/cloud-payload.ts", {
     config: "export const SYNCED_STORES = ['library','settings','player','recent-searches'];",
     "sync-merge": `export const DEVICE_SETTINGS_FIELDS = ${JSON.stringify(DEVICE_SETTINGS_FIELDS)};`,
   }, []);
@@ -124,16 +113,16 @@ test("local-library scan bounds hostile tag strings and oversize artwork", async
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bytune-sec-lib-"));
   const store = new Map();
   const { outputFiles } = await build({
-    entryPoints: [fileURLToPath(new URL("../electron/local-library.ts", import.meta.url))],
+    entryPoints: [fileURLToPath(new URL("../backend/services/local-library.ts", import.meta.url))],
     bundle: true, platform: "node", format: "cjs", write: false,
     plugins: [{
       name: "sec-lib-stub",
       setup(b) {
-        b.onResolve({ filter: /^electron$|^\.\/persist$|^\.\/local-paths$|^music-metadata$/ }, (a) => ({ path: a.path, namespace: "stub" }));
+        b.onResolve({ filter: /^\.\.\/host$|^\.\/persist$|^\.\.\/\.\.\/src\/shared\/local-paths$|^music-metadata$/ }, (a) => ({ path: a.path, namespace: "stub" }));
         b.onLoad({ filter: /.*/, namespace: "stub" }, (a) => ({
-          contents: a.path === "electron" ? "module.exports = globalThis.__es;"
+          contents: a.path === "../host" ? "module.exports = { hostApp: globalThis.__es.app, hostNativeImage: { createFromBuffer: () => ({ isEmpty: () => true, getSize: () => ({ width: 0, height: 0 }), resize: () => ({ toJPEG: () => Buffer.alloc(0) }), toJPEG: () => Buffer.alloc(0) }) } };"
             : a.path === "./persist" ? "module.exports = { readData: () => null, writeData: async (n, v) => { globalThis.__store.set(n, v); }, writeDataSync: () => {} };"
-            : a.path === "./local-paths" ? "export const isUnderPath = (p, root) => p.startsWith(root); export const folderHolds = (f, p) => p.startsWith(f.path);"
+            : a.path === "../../src/shared/local-paths" ? "export const isUnderPath = (p, root) => p.startsWith(root); export const folderHolds = (f, p) => p.startsWith(f.path);"
             : "module.exports = globalThis.__parse;",
           loader: "js",
         }));

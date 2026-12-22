@@ -60,15 +60,15 @@ async function loadSupabase({ profile = { mode: "account", userId: "A", username
     safeStorage: { isEncryptionAvailable: () => true, encryptString: (v) => Buffer.from(v), decryptString: (b) => b },
   };
   const { outputFiles } = await build({
-    entryPoints: [fileURLToPath(new URL("../electron/supabase.ts", import.meta.url))],
+    entryPoints: [fileURLToPath(new URL("../backend/services/supabase.ts", import.meta.url))],
     bundle: true, platform: "node", format: "cjs", write: false,
     plugins: [{
       name: "stub-electron-persist",
       setup(b) {
-        b.onResolve({ filter: /^electron$|^\.\/persist$/ }, (a) => ({ path: a.path, namespace: "stub" }));
+        b.onResolve({ filter: /^\.\.\/host$|^\.\/persist$/ }, (a) => ({ path: a.path, namespace: "stub" }));
         b.onLoad({ filter: /.*/, namespace: "stub" }, (a) => ({
-          contents: a.path === "electron"
-            ? "module.exports = globalThis.__electronStub;"
+          contents: a.path === "../host"
+            ? "const __e = globalThis.__electronStub; module.exports = { hostApp: __e.app, hostSafeStorage: __e.safeStorage, hostShell: __e.shell, hostDialog: __e.dialog, hostNativeImage: __e.nativeImage, hostSession: __e.session };"
             : "module.exports = globalThis.__persistStub;",
           loader: "js",
         }));

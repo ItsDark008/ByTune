@@ -4,7 +4,7 @@
  * rise — taps fade with a 10-day half-life, so the order follows what you do
  * now — and keeps hidden songs off Home while their artist steps back.
  *
- * On this device and per account (electron/data-transition), wiped by Reset
+ * On this device and per account (backend/services/data-transition), wiped by Reset
  * data, never synced.
  */
 import { create } from "zustand";

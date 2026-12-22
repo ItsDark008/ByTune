@@ -80,9 +80,9 @@ import { displayNameProblem, normalizeDisplayName } from "../lib/account-validat
 import { askToDisconnectSpotify, connectSpotify, ipcMessage, useSpotify } from "../lib/spotify";
 import { useUpdates } from "../lib/updates";
 import { SpotifyIcon } from "../components/SpotifyIcon";
-import { MATCH_LANGUAGES, type MatchLanguage } from "../../electron/track-match";
-import { folderCollections } from "../../electron/local-paths";
-import type { LocalFolderEntry, LocalTrack } from "../../electron/local-library";
+import { MATCH_LANGUAGES, type MatchLanguage } from "../shared/track-match";
+import { folderCollections } from "../shared/local-paths";
+import type { LocalFolderEntry, LocalTrack } from "../shared/api";
 import { LYRICS_NUDGE_STEP, describeLyricsShift } from "../lib/lyricsOffset";
 import { setOnboardingIntent } from "../lib/onboardingIntent";
 import { GuestDeleteModal } from "../components/AccountModals";
@@ -776,7 +776,7 @@ const MATCH_LANGUAGE_LABEL: Record<MatchLanguage | "", string> = {
 
 /**
  * Connect Spotify: the listener's own Spotify playlists and Liked Songs in the sidebar, matched to
- * YouTube Music. The session stays in main (electron/spotify.ts), sealed, never uploaded. The language
+ * YouTube Music. The session stays in main (backend/services/spotify.ts), sealed, never uploaded. The language
  * row applies to every import too.
  */
 function ConnectedServices() {
@@ -1602,7 +1602,7 @@ function DataPane() {
 
 /* ============================================================ about */
 
-/** Where updates stand (electron/updater.ts), and the one thing to do about it. */
+/** Where updates stand (src-tauri/src/updater.rs), and the one thing to do about it. */
 function UpdatesGroup() {
   const u = useUpdates();
   if (!u) return null;

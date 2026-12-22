@@ -1,5 +1,5 @@
 /**
- * Account validation rules — shared by the Electron main process (the
+ * Account validation rules — shared by the desktop backend (the
  * authority, talks to Supabase) and the renderer (live inline feedback), so
  * both sides can never disagree.
  *

@@ -35,7 +35,7 @@ function load(dir) {
       module, exports: module.exports, console, Buffer, URL, setTimeout, clearTimeout,
       process: { env: {}, on() {} },
       require(name) {
-        if (name === "electron") return electron;
+        if (name === "../host") { const __e = electron; return { hostApp: __e.app, hostSafeStorage: __e.safeStorage, hostShell: __e.shell, hostDialog: __e.dialog, hostNativeImage: __e.nativeImage, hostSession: __e.session }; }
         if (name === "./music-service") return { searchPage: async () => ({ rows: [], continuation: null }) };
         if (name.startsWith(".")) return get(path.resolve(path.dirname(file), `${name}.ts`));
         return require(name);
@@ -43,9 +43,9 @@ function load(dir) {
     }, { filename: file });
     return module.exports;
   }
-  const transition = get(path.join(root, "electron", "data-transition.ts"));
+  const transition = get(path.join(root, "backend", "services", "data-transition.ts"));
   transition.initializeOwner();
-  return { spotify: get(path.join(root, "electron", "spotify.ts")), transition, disk: get(path.join(root, "electron", "persist.ts")) };
+  return { spotify: get(path.join(root, "backend", "services", "spotify.ts")), transition, disk: get(path.join(root, "backend", "services", "persist.ts")) };
 }
 
 const connected = (name) => ({ cookie: `plain:${"c".repeat(40)}`, name, playlists: [{ id: "liked", name: "Liked Songs" }] });

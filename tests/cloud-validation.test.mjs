@@ -9,8 +9,8 @@ const require = createRequire(import.meta.url);
 async function fixture(rows) {
   const writes = [];
   const { outputFiles } = await build({
-    entryPoints: [fileURLToPath(new URL("../electron/sync.ts", import.meta.url))], bundle: true,
-    platform: "node", format: "cjs", write: false, external: ["electron"],
+    entryPoints: [fileURLToPath(new URL("../backend/services/sync.ts", import.meta.url))], bundle: true,
+    platform: "node", format: "cjs", write: false, external: ["../host"],
     plugins: [{ name: "isolated-cloud-boundary", setup(b) {
       b.onResolve({ filter: /^\.\/(persist|supabase|data-transition)$/ }, a => ({ path: a.path, namespace: "fixture" }));
       b.onLoad({ filter: /.*/, namespace: "fixture" }, a => ({ contents: a.path === "./persist"
@@ -21,7 +21,7 @@ async function fixture(rows) {
   });
   const module = { exports: {} };
   vm.runInNewContext(outputFiles[0].text, { module, exports: module.exports, writes, Buffer, console, setTimeout, clearTimeout,
-    require: n => n === "electron" ? { app: { getPath: () => { throw new Error("Unexpected filesystem access"); } } } : require(n) });
+    require: n => n === "../host" ? { hostApp: { getPath: () => { throw new Error("Unexpected filesystem access"); } } } : require(n) });
   // Every read returns the same row objects; `.in` narrows them to the asked-for stores.
   const query = (names) => ({
     in: (_column, list) => query(list),

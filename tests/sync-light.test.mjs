@@ -22,8 +22,8 @@ async function fixture({ local = {}, cloud = [], meta = null } = {}) {
   const disk = new Map(Object.entries(local));
   if (meta) disk.set("sync-meta", meta);
   const { outputFiles } = await build({
-    entryPoints: [fileURLToPath(new URL("../electron/sync.ts", import.meta.url))], bundle: true,
-    platform: "node", format: "cjs", write: false, external: ["electron"],
+    entryPoints: [fileURLToPath(new URL("../backend/services/sync.ts", import.meta.url))], bundle: true,
+    platform: "node", format: "cjs", write: false, external: ["../host"],
     plugins: [{ name: "isolated-cloud-boundary", setup(b) {
       b.onResolve({ filter: /^\.\/(persist|supabase|data-transition)$/ }, a => ({ path: a.path, namespace: "fixture" }));
       b.onLoad({ filter: /.*/, namespace: "fixture" }, a => ({ contents: a.path === "./persist"
@@ -75,7 +75,7 @@ async function fixture({ local = {}, cloud = [], meta = null } = {}) {
     module, exports: module.exports, disk, Buffer, console,
     setTimeout: (fn, ms) => { const id = nextId++; timers.set(id, { id, fn, ms }); return id; },
     clearTimeout: (id) => { timers.delete(id); },
-    require: n => n === "electron" ? { app: { getPath: () => userData } } : require(n),
+    require: n => n === "../host" ? { hostApp: { getPath: () => userData } } : require(n),
   });
   module.exports.bindClient(() => client);
   const settle = () => new Promise(r => setImmediate(r));

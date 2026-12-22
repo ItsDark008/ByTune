@@ -14,13 +14,13 @@ test("reset removes listening signals and artist cache but preserves downloaded 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bytune-reset-"));
   try {
     const { outputFiles } = await build({
-      entryPoints: [fileURLToPath(new URL("../electron/persist.ts", import.meta.url))],
-      bundle: true, platform: "node", format: "cjs", external: ["electron"], write: false,
+      entryPoints: [fileURLToPath(new URL("../backend/services/persist.ts", import.meta.url))],
+      bundle: true, platform: "node", format: "cjs", external: ["../host"], write: false,
     });
     const module = { exports: {} };
     vm.runInNewContext(outputFiles[0].text, {
       module, exports: module.exports, setTimeout, console,
-      require: (name) => name === "electron" ? { app: { getPath: () => dir } } : require(name),
+      require: (name) => name === "../host" ? { hostApp: { getPath: () => dir } } : require(name),
     });
     const { writeData, resetAppData } = module.exports;
     await writeData("listening-signals", { state: { skips: { artist: { count: 2 } } } });
@@ -40,8 +40,8 @@ test("reset removes listening signals and artist cache but preserves downloaded 
 test("same-file writes commit in invocation order and snapshot mutable input", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bytune-write-order-"));
   const { outputFiles } = await build({
-    entryPoints: [fileURLToPath(new URL("../electron/persist.ts", import.meta.url))],
-    bundle: true, platform: "node", format: "cjs", external: ["electron"], write: false,
+    entryPoints: [fileURLToPath(new URL("../backend/services/persist.ts", import.meta.url))],
+    bundle: true, platform: "node", format: "cjs", external: ["../host"], write: false,
   });
   let releaseFirst;
   const gate = new Promise((resolve) => { releaseFirst = resolve; });
@@ -66,7 +66,7 @@ test("same-file writes commit in invocation order and snapshot mutable input", a
   vm.runInNewContext(outputFiles[0].text, {
     module, exports: module.exports, setTimeout, console,
     require(name) {
-      if (name === "electron") return { app: { getPath: () => dir } };
+      if (name === "../host") { const __e = { app: { getPath: () => dir } }; return { hostApp: __e.app, hostSafeStorage: __e.safeStorage, hostShell: __e.shell, hostDialog: __e.dialog, hostNativeImage: __e.nativeImage, hostSession: __e.session }; }
       if (name === "fs") return fakeFs;
       return require(name);
     },

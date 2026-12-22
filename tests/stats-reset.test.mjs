@@ -14,13 +14,13 @@ test("production stats timer stays cleared after the real five-second deadline",
   let stats;
   try {
     const { outputFiles } = await build({
-      entryPoints: [fileURLToPath(new URL("../electron/stats.ts", import.meta.url))],
-      bundle: true, platform: "node", format: "cjs", external: ["electron"], write: false,
+      entryPoints: [fileURLToPath(new URL("../backend/services/stats.ts", import.meta.url))],
+      bundle: true, platform: "node", format: "cjs", external: ["../host"], write: false,
     });
     const module = { exports: {} };
     vm.runInNewContext(outputFiles[0].text, {
       module, exports: module.exports, console, setTimeout, clearTimeout,
-      require: (name) => name === "electron" ? { app: { getPath: () => dir } } : require(name),
+      require: (name) => name === "../host" ? { hostApp: { getPath: () => dir } } : require(name),
     });
     stats = module.exports;
     stats.initStats();
@@ -42,8 +42,8 @@ test("reset cancels stats flush and clears cached buckets and play-credit state"
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bytune-stats-reset-"));
   try {
     const { outputFiles } = await build({
-      entryPoints: [fileURLToPath(new URL("../electron/stats.ts", import.meta.url))],
-      bundle: true, platform: "node", format: "cjs", external: ["electron"], write: false,
+      entryPoints: [fileURLToPath(new URL("../backend/services/stats.ts", import.meta.url))],
+      bundle: true, platform: "node", format: "cjs", external: ["../host"], write: false,
     });
     const timers = new Set();
     const module = { exports: {} };
@@ -51,7 +51,7 @@ test("reset cancels stats flush and clears cached buckets and play-credit state"
       module, exports: module.exports, console,
       setTimeout(fn) { timers.add(fn); return fn; },
       clearTimeout(fn) { timers.delete(fn); },
-      require: (name) => name === "electron" ? { app: { getPath: () => dir } } : require(name),
+      require: (name) => name === "../host" ? { hostApp: { getPath: () => dir } } : require(name),
     });
     const stats = module.exports;
     const track = { id: "played", title: "Played", artist: "Artist", duration: 60, thumb: "" };
