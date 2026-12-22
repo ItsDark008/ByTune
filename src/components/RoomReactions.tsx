@@ -16,6 +16,16 @@ import {
   ROOM_REACTION_EMOJIS,
 } from "../lib/roomSocial";
 import { visibleActivity } from "../lib/visualActivity";
+import { Tooltip } from "./Tooltip";
+
+const REACTION_NAMES: Record<(typeof ROOM_REACTION_EMOJIS)[number], string> = {
+  "🔥": "Fire",
+  "💜": "Love",
+  "👏": "Applause",
+  "🤯": "Mind blown",
+  "🎵": "Vibe",
+  "😂": "Laugh",
+};
 
 interface FloatingReaction {
   id: string;
@@ -86,25 +96,29 @@ export function RoomReactionBar({ compact = false }: { compact?: boolean }) {
         compact ? "px-1.5 py-1" : "px-2 py-1"
       }`}
     >
-      {ROOM_REACTION_EMOJIS.map((emoji) => (
-        <button
-          key={emoji}
-          type="button"
-          disabled={coolingDown}
-          onClick={() => trigger(emoji)}
-          title={coolingDown ? "Slow down a moment" : `React with ${emoji}`}
-          aria-label={`React with ${emoji}`}
-          className={`${
-            compact ? "w-7 h-7 text-[14px]" : "w-8 h-8 text-[15px]"
-          } rounded-full grid place-items-center transition-transform duration-150 ${
-            coolingDown
-              ? "opacity-45 cursor-not-allowed"
-              : "hover:bg-ink-hi/[0.12] hover:scale-110 active:scale-95"
-          } ${bouncing === emoji ? "scale-125" : ""}`}
-        >
-          <span aria-hidden>{emoji}</span>
-        </button>
-      ))}
+      {ROOM_REACTION_EMOJIS.map((emoji) => {
+        const name = REACTION_NAMES[emoji];
+        const tip = coolingDown ? "Slow down — wait a moment" : `React: ${name}`;
+        return (
+          <Tooltip key={emoji} label={tip}>
+            <button
+              type="button"
+              disabled={coolingDown}
+              onClick={() => trigger(emoji)}
+              aria-label={`React with ${name}`}
+              className={`${
+                compact ? "w-7 h-7 text-[14px]" : "w-8 h-8 text-[15px]"
+              } rounded-full grid place-items-center transition-transform duration-150 ${
+                coolingDown
+                  ? "opacity-45 cursor-not-allowed"
+                  : "hover:bg-ink-hi/[0.12] hover:scale-110 active:scale-95"
+              } ${bouncing === emoji ? "scale-125" : ""}`}
+            >
+              <span aria-hidden>{emoji}</span>
+            </button>
+          </Tooltip>
+        );
+      })}
     </div>
   );
 }

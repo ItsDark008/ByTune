@@ -5,6 +5,7 @@
  */
 import { useState } from "react";
 import { Crown, Disc3 } from "lucide-react";
+import { Tooltip } from "./Tooltip";
 import {
   isFailedAvatarUrl,
   normalizeRoomAvatarUrl,
@@ -85,25 +86,33 @@ export function RoomAvatar({
       </span>
 
       {size !== "xs" && (isHost || isDj) && (
-        <span
-          aria-hidden
-          title={isHost ? "Host" : "DJ"}
-          className={`absolute -top-1 -right-1 rounded-full grid place-items-center border border-black/80 ${s.badge} ${
-            isHost ? "bg-amber-400 text-black" : "bg-sky-400 text-black"
-          }`}
+        <Tooltip
+          label={isHost ? "Host — full room & playback control" : "DJ — full playback & queue control"}
+          className="absolute -top-1 -right-1 inline-flex"
         >
-          {isHost ? <Crown className={s.icon} strokeWidth={2.5} /> : <Disc3 className={s.icon} strokeWidth={2.5} />}
-        </span>
+          <span
+            aria-label={isHost ? "Host" : "DJ"}
+            className={`rounded-full grid place-items-center border border-black/80 ${s.badge} ${
+              isHost ? "bg-amber-400 text-black" : "bg-sky-400 text-black"
+            }`}
+          >
+            {isHost ? <Crown className={s.icon} strokeWidth={2.5} /> : <Disc3 className={s.icon} strokeWidth={2.5} />}
+          </span>
+        </Tooltip>
       )}
 
       {showPresence && size !== "xs" && (
-        <span
-          aria-hidden
-          title={away ? "Away" : "Active"}
-          className={`absolute -bottom-0.5 -right-0.5 rounded-full border-[1.5px] border-black/85 ${s.dot} ${
-            away ? "bg-ink-hi/35" : "bg-emerald-400"
-          }`}
-        />
+        <Tooltip
+          label={away ? "Away — inactive for over 75s" : "Active now"}
+          className="absolute -bottom-0.5 -right-0.5 inline-flex"
+        >
+          <span
+            aria-label={away ? "Away" : "Active"}
+            className={`rounded-full border-[1.5px] border-black/85 ${s.dot} ${
+              away ? "bg-ink-hi/35" : "bg-emerald-400"
+            }`}
+          />
+        </Tooltip>
       )}
     </span>
   );

@@ -19,6 +19,7 @@ import { confirmClearHistory, historyMenuItems, trackMenuItems } from "../lib/tr
 import { Artwork, Btn, EqBars, IconBtn, Switch } from "./primitives";
 import { RoomAvatar } from "./RoomAvatar";
 import { RoomPanel } from "./RoomPanel";
+import { Tooltip } from "./Tooltip";
 import { canQueueEdit, canSkip } from "../lib/roomSync";
 import { useRoom } from "../stores/room";
 import { upgradeArtwork, wideArtwork } from "../lib/artwork";
@@ -67,10 +68,12 @@ function QueueCurrentRow({ track, addedBy }: { track: Track; addedBy?: QueueAuth
         <div className="flex items-center gap-1.5 mt-0.5 min-w-0">
           <FitText text={track.artist} className="text-[12px] text-ink-hi/55" />
           {addedBy && (
-            <span className="inline-flex items-center gap-1 shrink-0 text-[10.5px] text-ink-hi/50" title={`Added by ${addedBy.name}`}>
-              <RoomAvatar userId={addedBy.userId} name={addedBy.name} avatarUrl={addedBy.avatarUrl} size="xs" />
-              <span className="truncate max-w-[72px]">{addedBy.name}</span>
-            </span>
+            <Tooltip label={`Added by ${addedBy.name}`}>
+              <span className="inline-flex items-center gap-1 shrink-0 text-[10.5px] text-ink-hi/50">
+                <RoomAvatar userId={addedBy.userId} name={addedBy.name} avatarUrl={addedBy.avatarUrl} size="xs" />
+                <span className="truncate max-w-[72px]">{addedBy.name}</span>
+              </span>
+            </Tooltip>
           )}
         </div>
       </div>
@@ -85,6 +88,8 @@ function TrackRow({
   isPlaying,
   onPlay,
   onRemove,
+  disabledPlayTip,
+  disabledRemoveTip,
   actions,
   menu = () => trackMenuItems(track),
   sortable,
@@ -96,6 +101,10 @@ function TrackRow({
   isPlaying?: boolean;
   onPlay?: () => void;
   onRemove?: () => void;
+  /** Optional tooltip shown on a disabled jump button when room skip permission is missing */
+  disabledPlayTip?: string;
+  /** Optional tooltip shown on a disabled remove button when room queue edit permission is missing */
+  disabledRemoveTip?: string;
   /** hover-only buttons shown before the duration */
   actions?: ReactNode;
   /** right-click menu */
@@ -139,30 +148,56 @@ function TrackRow({
         <div className="flex items-center gap-1.5 mt-0.5 min-w-0">
           <FitText text={track.artist} className="text-[11.5px] text-ink-hi/55" />
           {addedBy && (
-            <span className="inline-flex items-center gap-1 shrink-0 text-[10.5px] text-ink-hi/45" title={`Added by ${addedBy.name}`}>
-              <RoomAvatar userId={addedBy.userId} name={addedBy.name} avatarUrl={addedBy.avatarUrl} size="xs" />
-            </span>
+            <Tooltip label={`Added by ${addedBy.name}`}>
+              <span className="inline-flex items-center gap-1 shrink-0 text-[10.5px] text-ink-hi/45">
+                <RoomAvatar userId={addedBy.userId} name={addedBy.name} avatarUrl={addedBy.avatarUrl} size="xs" />
+              </span>
+            </Tooltip>
           )}
         </div>
       </div>
       {isCurrent && isPlaying && <EqBars />}
       {/* Hover buttons sit before the duration on every row, so durations line up. */}
-      {(actions || onRemove) && (
+      {(actions || onRemove || disabledPlayTip || disabledRemoveTip) && (
         <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity shrink-0">
           {actions}
-          {onRemove && (
-            <button
-              onClick={(e) => {
-                e.stopPropagation();
-                onRemove();
-              }}
-              title="Remove from queue"
-              aria-label="Remove from queue"
-              className="p-1 rounded-md text-ink-hi/45 hover:text-red-400 hover:bg-ink-hi/[0.06] transition-colors"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
+          {!onPlay && disabledPlayTip && (
+            <Tooltip label={disabledPlayTip}>
+              <button
+                type="button"
+                disabled
+                aria-label={disabledPlayTip}
+                className="p-1 rounded-md text-ink-hi/20 cursor-not-allowed"
+              >
+                <Play className="w-3.5 h-3.5" />
+              </button>
+            </Tooltip>
           )}
+          {onRemove ? (
+            <Tooltip label="Remove from queue">
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onRemove();
+                }}
+                aria-label="Remove from queue"
+                className="p-1 rounded-md text-ink-hi/45 hover:text-red-400 hover:bg-ink-hi/[0.06] transition-colors"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </Tooltip>
+          ) : disabledRemoveTip ? (
+            <Tooltip label={disabledRemoveTip}>
+              <button
+                type="button"
+                disabled
+                aria-label={disabledRemoveTip}
+                className="p-1 rounded-md text-ink-hi/20 cursor-not-allowed"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </Tooltip>
+          ) : null}
         </div>
       )}
       {track.duration > 0 && (
@@ -304,6 +339,8 @@ export function QueuePanel({ onClose }: { onClose: () => void }) {
           style={sortable.styleFor(p)}
           sortable={allowRoomQueueEdit ? sortable.rowProps(p) : undefined}
           onPlay={allowRoomSkip ? () => jumpTo(index + 1 + p) : undefined}
+          disabledPlayTip={inRoom && !allowRoomSkip ? "Requires skip permission to jump tracks" : undefined}
+          disabledRemoveTip={inRoom && !allowRoomQueueEdit ? "Requires queue edit permission" : undefined}
           onRemove={
             allowRoomQueueEdit
               ? () => {
@@ -433,15 +470,26 @@ export function QueuePanel({ onClose }: { onClose: () => void }) {
             <div ref={scrollRef} className="flex-1 min-h-0 overflow-y-auto px-2 pb-3">
               <div className="flex items-center gap-3 px-2 pt-2 pb-1.5">
                 <h2 className="flex-1 text-[15px] font-bold tracking-[-0.2px] text-ink-hi">{inRoom ? "Up next in the room" : "Up next"}</h2>
-                {own.length > 0 && allowRoomQueueEdit && (
-                  <button
-                    onClick={() => usePlayer.getState().clearUpcoming()}
-                    className="text-[13px] font-semibold text-ink-hi/75 hover:text-ink-hi transition-colors"
-                    title="Clear your upcoming songs (AutoPlay's stay)"
-                  >
-                    Clear
-                  </button>
-                )}
+                {own.length > 0 && allowRoomQueueEdit ? (
+                  <Tooltip label={inRoom ? "Clear upcoming room songs" : "Clear your upcoming songs (AutoPlay's stay)"}>
+                    <button
+                      onClick={() => usePlayer.getState().clearUpcoming()}
+                      className="text-[13px] font-semibold text-ink-hi/75 hover:text-ink-hi transition-colors"
+                    >
+                      Clear
+                    </button>
+                  </Tooltip>
+                ) : own.length > 0 && inRoom ? (
+                  <Tooltip label="Requires queue edit permission">
+                    <button
+                      type="button"
+                      disabled
+                      className="text-[13px] font-semibold text-ink-hi/25 cursor-not-allowed"
+                    >
+                      Clear
+                    </button>
+                  </Tooltip>
+                ) : null}
                 {!inRoom && (
                   <>
                     <span aria-hidden className="text-[12.5px] font-semibold text-ink-hi/70">

@@ -36,6 +36,7 @@ import {
   RoomRequestControlButton,
   RoomVoteSkipButton,
 } from "../components/RoomSocialActions";
+import { Tooltip } from "../components/Tooltip";
 import { FitText } from "../components/FitText";
 import { upgradeArtwork } from "../lib/artwork";
 import { fmtTime, shortTitle } from "../lib/format";
@@ -293,7 +294,9 @@ function HostSettingsDrawer({ room, onClose }: { room: RoomState; onClose: () =>
           <Settings2 className="w-4 h-4 text-ink-hi/70" />
           <span>Room settings</span>
         </div>
-        <IconBtn icon={X} title="Close settings" size="sm" onClick={onClose} className="rounded-full text-ink-hi/55 hover:text-ink-hi" />
+        <Tooltip label="Close settings">
+          <IconBtn icon={X} title="Close settings" suppressNativeTitle size="sm" onClick={onClose} className="rounded-full text-ink-hi/55 hover:text-ink-hi" />
+        </Tooltip>
       </div>
 
       <div className="space-y-3">
@@ -544,15 +547,19 @@ function ActiveRoomView({ view }: { view: RoomViewData }) {
                   Live · {s.code}
                 </span>
                 {s.locked && (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-400/15 border border-amber-400/30 text-[11px] font-semibold text-amber-200">
-                    <Lock className="w-3 h-3" />
-                    Locked
-                  </span>
+                  <Tooltip label="Room is locked — new listeners can't join">
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-400/15 border border-amber-400/30 text-[11px] font-semibold text-amber-200">
+                      <Lock className="w-3 h-3" />
+                      Locked
+                    </span>
+                  </Tooltip>
                 )}
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-ink-hi/[0.08] border border-ink-hi/[0.10] text-[11px] font-medium text-ink-hi/80">
-                  <Shield className="w-3 h-3" />
-                  {preset.label}
-                </span>
+                <Tooltip label={preset.description}>
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-ink-hi/[0.08] border border-ink-hi/[0.10] text-[11px] font-medium text-ink-hi/80">
+                    <Shield className="w-3 h-3" />
+                    {preset.label}
+                  </span>
+                </Tooltip>
                 <span className="text-[11.5px] text-ink-hi/55 tabular-nums">
                   {s.members.length}/{s.maxMembers ?? 10} listeners
                 </span>
@@ -590,41 +597,48 @@ function ActiveRoomView({ view }: { view: RoomViewData }) {
 
               {/* Action bar */}
               <div className="flex flex-wrap items-center gap-2 pt-1.5">
-                <Btn variant="white" size="sm" icon={QrCode} onClick={() => setInviteOpen(true)}>
-                  Invite
-                </Btn>
-                <Btn
-                  variant="glass"
-                  size="sm"
-                  icon={RefreshCw}
-                  disabled={resyncing}
-                  onClick={() => void handleResync()}
-                  title={`Clock offset: ${view.offsetMs >= 0 ? "+" : ""}${view.offsetMs} ms`}
-                >
-                  {resyncing ? "Syncing…" : `Resync (${view.offsetMs >= 0 ? "+" : ""}${view.offsetMs}ms)`}
-                </Btn>
-                <RoomVoteSkipButton room={s} me={view.me} offsetMs={view.offsetMs} />
-                <RoomRequestControlButton room={s} me={view.me} />
-                {iHost && (
+                <Tooltip label="Share room code, link, or QR">
+                  <Btn variant="white" size="sm" icon={QrCode} onClick={() => setInviteOpen(true)}>
+                    Invite
+                  </Btn>
+                </Tooltip>
+                <Tooltip label={`Re-align playback clock (${view.offsetMs >= 0 ? "+" : ""}${view.offsetMs} ms)`}>
                   <Btn
                     variant="glass"
                     size="sm"
-                    icon={Settings2}
-                    onClick={() => setSettingsOpen((v) => !v)}
+                    icon={RefreshCw}
+                    disabled={resyncing}
+                    onClick={() => void handleResync()}
                   >
-                    Settings
+                    {resyncing ? "Syncing…" : `Resync (${view.offsetMs >= 0 ? "+" : ""}${view.offsetMs}ms)`}
                   </Btn>
+                </Tooltip>
+                <RoomVoteSkipButton room={s} me={view.me} offsetMs={view.offsetMs} />
+                <RoomRequestControlButton room={s} me={view.me} />
+                {iHost && (
+                  <Tooltip label="Customize room name, permissions & theme">
+                    <Btn
+                      variant="glass"
+                      size="sm"
+                      icon={Settings2}
+                      onClick={() => setSettingsOpen((v) => !v)}
+                    >
+                      Settings
+                    </Btn>
+                  </Tooltip>
                 )}
-                <Btn
-                  variant="ghost"
-                  size="sm"
-                  icon={LogOut}
-                  disabled={busy}
-                  onClick={() => void leaveRoom()}
-                  className="ml-auto text-ink-hi/70 hover:text-red-300"
-                >
-                  Leave
-                </Btn>
+                <Tooltip label="Leave room and restore your queue" className="inline-flex ml-auto">
+                  <Btn
+                    variant="ghost"
+                    size="sm"
+                    icon={LogOut}
+                    disabled={busy}
+                    onClick={() => void leaveRoom()}
+                    className="text-ink-hi/70 hover:text-red-300"
+                  >
+                    Leave
+                  </Btn>
+                </Tooltip>
               </div>
 
               <div className="pt-1">
@@ -710,19 +724,31 @@ function ActiveRoomView({ view }: { view: RoomViewData }) {
                           </div>
                         </div>
 
-                        {allowQueueEdit && (
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              removeAt(playerIndex + 1 + idx);
-                            }}
-                            title="Remove from queue"
-                            aria-label="Remove from queue"
-                            className="p-1.5 rounded-lg text-ink-hi/40 hover:text-red-400 hover:bg-ink-hi/[0.08] opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-all shrink-0"
-                          >
-                            <X className="w-3.5 h-3.5" />
-                          </button>
+                        {allowQueueEdit ? (
+                          <Tooltip label="Remove from queue">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                removeAt(playerIndex + 1 + idx);
+                              }}
+                              aria-label="Remove from queue"
+                              className="p-1.5 rounded-lg text-ink-hi/40 hover:text-red-400 hover:bg-ink-hi/[0.08] opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-all shrink-0"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </Tooltip>
+                        ) : (
+                          <Tooltip label="Requires queue edit permission">
+                            <button
+                              type="button"
+                              disabled
+                              aria-label="Remove from queue (requires permission)"
+                              className="p-1.5 rounded-lg text-ink-hi/20 cursor-not-allowed opacity-0 group-hover:opacity-100 transition-opacity shrink-0"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </Tooltip>
                         )}
                         {track.duration > 0 && (
                           <span className="w-10 text-right text-[11.5px] text-ink-hi/45 tabular-nums shrink-0">
@@ -778,16 +804,19 @@ function ActiveRoomView({ view }: { view: RoomViewData }) {
                         <div className="text-[11.5px] text-ink-hi/50 truncate">{memberRoleLabel(m, s, away)}</div>
                       </div>
                       {iHost && !isMe && (
-                        <IconBtn
-                          icon={MoreHorizontal}
-                          title={`Permissions for ${m.name}`}
-                          size="sm"
-                          onClick={(e) => {
-                            const rect = e.currentTarget.getBoundingClientRect();
-                            setPermTarget({ member: m, anchor: { x: rect.right, y: rect.bottom } });
-                          }}
-                          className="rounded-full text-ink-hi/55 hover:text-ink-hi opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
-                        />
+                        <Tooltip label={`Manage permissions for ${m.name}`}>
+                          <IconBtn
+                            icon={MoreHorizontal}
+                            title={`Permissions for ${m.name}`}
+                            suppressNativeTitle
+                            size="sm"
+                            onClick={(e) => {
+                              const rect = e.currentTarget.getBoundingClientRect();
+                              setPermTarget({ member: m, anchor: { x: rect.right, y: rect.bottom } });
+                            }}
+                            className="rounded-full text-ink-hi/55 hover:text-ink-hi opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+                          />
+                        </Tooltip>
                       )}
                     </li>
                   );
@@ -800,33 +829,34 @@ function ActiveRoomView({ view }: { view: RoomViewData }) {
               <div role="tablist" aria-label="Room feed" className="flex items-center gap-1 border-b border-ink-hi/[0.08] pb-2.5">
                 {(
                   [
-                    { id: "activity", label: "Activity", Icon: Activity, badge: 0 },
-                    { id: "chat", label: "Chat", Icon: MessageCircle, badge: unreadChat },
-                    { id: "history", label: "History", Icon: History, badge: 0 },
+                    { id: "activity", label: "Activity", tip: "Recent playback & permission events", Icon: Activity, badge: 0 },
+                    { id: "chat", label: "Chat", tip: "Ephemeral session chat (clears on leave)", Icon: MessageCircle, badge: unreadChat },
+                    { id: "history", label: "History", tip: "Last 15 songs played in this session", Icon: History, badge: 0 },
                   ] as const
-                ).map(({ id, label, Icon, badge }) => {
+                ).map(({ id, label, tip, Icon, badge }) => {
                   const active = sidebarTab === id;
                   return (
-                    <button
-                      key={id}
-                      type="button"
-                      role="tab"
-                      aria-selected={active}
-                      onClick={() => setSidebarTab(id)}
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[12.5px] font-semibold transition-colors ${
-                        active
-                          ? "bg-ink-hi/[0.12] text-ink-hi"
-                          : "text-ink-hi/55 hover:text-ink-hi hover:bg-ink-hi/[0.05]"
-                      }`}
-                    >
-                      <Icon className="w-3.5 h-3.5" />
-                      <span>{label}</span>
-                      {badge > 0 && (
-                        <span className="min-w-[16px] h-4 px-1 rounded-full bg-emerald-400 text-black text-[10px] font-bold grid place-items-center tabular-nums">
-                          {badge > 9 ? "9+" : badge}
-                        </span>
-                      )}
-                    </button>
+                    <Tooltip key={id} label={tip}>
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        onClick={() => setSidebarTab(id)}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[12.5px] font-semibold transition-colors ${
+                          active
+                            ? "bg-ink-hi/[0.12] text-ink-hi"
+                            : "text-ink-hi/55 hover:text-ink-hi hover:bg-ink-hi/[0.05]"
+                        }`}
+                      >
+                        <Icon className="w-3.5 h-3.5" />
+                        <span>{label}</span>
+                        {badge > 0 && (
+                          <span className="min-w-[16px] h-4 px-1 rounded-full bg-emerald-400 text-black text-[10px] font-bold grid place-items-center tabular-nums">
+                            {badge > 9 ? "9+" : badge}
+                          </span>
+                        )}
+                      </button>
+                    </Tooltip>
                   );
                 })}
               </div>

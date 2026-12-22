@@ -28,6 +28,7 @@ import {
   RoomRequestControlButton,
   RoomVoteSkipButton,
 } from "./RoomSocialActions";
+import { Tooltip } from "./Tooltip";
 import {
   formatRelativeAge,
   memberRoleLabel,
@@ -202,7 +203,11 @@ function InRoom({ view }: { view: RoomView }) {
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
               <span className="text-[14.5px] font-bold text-ink-hi truncate">{s.title || "Listening Room"}</span>
-              {s.locked && <Lock className="w-3.5 h-3.5 text-amber-300 shrink-0" aria-label="Locked" />}
+              {s.locked && (
+                <Tooltip label="Room is locked — new listeners can't join">
+                  <Lock className="w-3.5 h-3.5 text-amber-300 shrink-0" aria-label="Locked" />
+                </Tooltip>
+              )}
             </div>
             {s.mood && <div className="text-[11.5px] text-ink-hi/55 truncate mt-0.5">{s.mood}</div>}
           </div>
@@ -222,29 +227,37 @@ function InRoom({ view }: { view: RoomView }) {
         </div>
 
         <div className="flex gap-1.5">
-          <Btn
-            variant="white"
-            size="sm"
-            icon={copiedLink ? Check : Copy}
-            className="flex-1"
-            onClick={copyInvite}
-          >
-            {copiedLink ? "Copied" : "Copy link"}
-          </Btn>
-          <IconBtn
-            icon={QrCode}
-            title="Show invite QR code"
-            size="sm"
-            onClick={() => setInviteOpen(true)}
-            className="rounded-xl bg-ink-hi/[0.08] text-ink-hi/80 hover:text-ink-hi hover:bg-ink-hi/[0.14]"
-          />
-          <IconBtn
-            icon={RefreshCw}
-            title="Resync playback clock"
-            size="sm"
-            onClick={() => void handleResync()}
-            className={`rounded-xl bg-ink-hi/[0.08] text-ink-hi/80 hover:text-ink-hi hover:bg-ink-hi/[0.14] ${resyncing ? "opacity-50 pointer-events-none" : ""}`}
-          />
+          <Tooltip label="Copy invite link to clipboard" className="flex flex-1 min-w-0">
+            <Btn
+              variant="white"
+              size="sm"
+              icon={copiedLink ? Check : Copy}
+              className="w-full"
+              onClick={copyInvite}
+            >
+              {copiedLink ? "Copied" : "Copy link"}
+            </Btn>
+          </Tooltip>
+          <Tooltip label="Show invite code & QR">
+            <IconBtn
+              icon={QrCode}
+              title="Show invite QR code"
+              suppressNativeTitle
+              size="sm"
+              onClick={() => setInviteOpen(true)}
+              className="rounded-xl bg-ink-hi/[0.08] text-ink-hi/80 hover:text-ink-hi hover:bg-ink-hi/[0.14]"
+            />
+          </Tooltip>
+          <Tooltip label={`Re-align playback clock (${view.offsetMs >= 0 ? "+" : ""}${view.offsetMs} ms)`}>
+            <IconBtn
+              icon={RefreshCw}
+              title="Resync playback clock"
+              suppressNativeTitle
+              size="sm"
+              onClick={() => void handleResync()}
+              className={`rounded-xl bg-ink-hi/[0.08] text-ink-hi/80 hover:text-ink-hi hover:bg-ink-hi/[0.14] ${resyncing ? "opacity-50 pointer-events-none" : ""}`}
+            />
+          </Tooltip>
         </div>
       </div>
 
@@ -294,16 +307,19 @@ function InRoom({ view }: { view: RoomView }) {
                   <span className="block text-[11.5px] text-ink-hi/50 truncate">{memberRoleLabel(m, s, away)}</span>
                 </span>
                 {iHost && !me && (
-                  <IconBtn
-                    icon={MoreHorizontal}
-                    title={`Permissions for ${m.name}`}
-                    size="sm"
-                    onClick={(e) => {
-                      const rect = e.currentTarget.getBoundingClientRect();
-                      setPermTarget({ member: m, anchor: { x: rect.right, y: rect.bottom } });
-                    }}
-                    className="rounded-full text-ink-hi/55 hover:text-ink-hi opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
-                  />
+                  <Tooltip label={`Manage permissions for ${m.name}`}>
+                    <IconBtn
+                      icon={MoreHorizontal}
+                      title={`Permissions for ${m.name}`}
+                      suppressNativeTitle
+                      size="sm"
+                      onClick={(e) => {
+                        const rect = e.currentTarget.getBoundingClientRect();
+                        setPermTarget({ member: m, anchor: { x: rect.right, y: rect.bottom } });
+                      }}
+                      className="rounded-full text-ink-hi/55 hover:text-ink-hi opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+                    />
+                  </Tooltip>
                 )}
               </li>
             );
@@ -319,11 +335,13 @@ function InRoom({ view }: { view: RoomView }) {
               <div className="text-[13px] font-medium text-ink-hi">Lock room</div>
               <div className="text-[11.5px] text-ink-dim">Prevent new listeners from joining</div>
             </div>
-            <Switch
-              checked={s.locked === true}
-              label="Lock room"
-              onChange={(on) => void updateRoomSettings({ locked: on })}
-            />
+            <Tooltip label={s.locked ? "Unlock room to allow new joins" : "Lock room to block new joins"}>
+              <Switch
+                checked={s.locked === true}
+                label="Lock room"
+                onChange={(on) => void updateRoomSettings({ locked: on })}
+              />
+            </Tooltip>
           </div>
         )}
 
@@ -332,11 +350,13 @@ function InRoom({ view }: { view: RoomView }) {
             <div className="text-[13px] font-medium text-ink-hi">Show my Google photo</div>
             <div className="text-[11.5px] text-ink-dim">Or stay with initials in Rooms</div>
           </div>
-          <Switch
-            checked={shareAvatar}
-            label="Show my Google photo in Rooms"
-            onChange={(on) => void setRoomAvatarPrivacy(on)}
-          />
+          <Tooltip label={shareAvatar ? "Hide your Google photo in Rooms" : "Show your Google photo in Rooms"}>
+            <Switch
+              checked={shareAvatar}
+              label="Show my Google photo in Rooms"
+              onChange={(on) => void setRoomAvatarPrivacy(on)}
+            />
+          </Tooltip>
         </div>
       </div>
 
@@ -354,9 +374,11 @@ function InRoom({ view }: { view: RoomView }) {
         </div>
       )}
 
-      <Btn variant="ghost" size="md" icon={LogOut} className="w-full" disabled={busy} onClick={() => void leaveRoom()}>
-        Leave room
-      </Btn>
+      <Tooltip label="Leave room and restore your queue" className="flex w-full">
+        <Btn variant="ghost" size="md" icon={LogOut} className="w-full" disabled={busy} onClick={() => void leaveRoom()}>
+          Leave room
+        </Btn>
+      </Tooltip>
 
       <RoomInviteModal
         open={inviteOpen}
@@ -389,14 +411,25 @@ export function RoomPanel({ onClose }: { onClose: () => void }) {
       <div className="h-14 shrink-0 flex items-center gap-2 px-5 border-b border-ink-hi/[0.08]">
         <h2 className="text-[15px] font-bold tracking-[-0.2px] text-ink-hi">Room</h2>
         <div className="ml-auto flex items-center gap-1">
-          <IconBtn
-            icon={Maximize2}
-            title="Expand room view"
-            size="sm"
-            onClick={expandToView}
-            className="rounded-full text-ink-hi/55 hover:text-ink-hi"
-          />
-          <IconBtn icon={X} title="Close room panel" onClick={onClose} className="rounded-full text-ink-hi/55 hover:text-ink-hi" />
+          <Tooltip label="Open full Room view" side="bottom">
+            <IconBtn
+              icon={Maximize2}
+              title="Expand room view"
+              suppressNativeTitle
+              size="sm"
+              onClick={expandToView}
+              className="rounded-full text-ink-hi/55 hover:text-ink-hi"
+            />
+          </Tooltip>
+          <Tooltip label="Close room panel" side="bottom">
+            <IconBtn
+              icon={X}
+              title="Close room panel"
+              suppressNativeTitle
+              onClick={onClose}
+              className="rounded-full text-ink-hi/55 hover:text-ink-hi"
+            />
+          </Tooltip>
         </div>
       </div>
       <div className="flex-1 min-h-0 overflow-y-auto px-4 py-5">

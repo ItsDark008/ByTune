@@ -8,6 +8,7 @@ import { useEffect, useState } from "react";
 import { Hand, SkipForward, X } from "lucide-react";
 import { Btn } from "./primitives";
 import { RoomAvatar } from "./RoomAvatar";
+import { Tooltip } from "./Tooltip";
 import { requestRoomControl, setMemberPerms, voteSkip } from "../lib/rooms";
 import {
   CONTROL_REQUEST_COOLDOWN_MS,
@@ -69,29 +70,34 @@ export function RoomRequestControlButton({
 
   const disabled = sending || waitSec > 0;
   const label = waitSec > 0 ? `Requested (${waitSec}s)` : "Request control";
+  const tip = waitSec > 0 ? `Wait ${waitSec}s before asking again` : "Ask the host for DJ playback control";
 
   if (compact) {
     return (
-      <button
-        type="button"
-        disabled={disabled}
-        onClick={() => void handleRequest()}
-        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11.5px] font-semibold border transition-colors ${
-          disabled
-            ? "bg-ink-hi/[0.04] border-ink-hi/[0.06] text-ink-hi/40 cursor-not-allowed"
-            : "bg-ink-hi/[0.07] border-ink-hi/[0.10] text-ink-hi/85 hover:bg-ink-hi/[0.12] hover:text-ink-hi"
-        }`}
-      >
-        <Hand className="w-3.5 h-3.5 shrink-0" />
-        <span>{label}</span>
-      </button>
+      <Tooltip label={tip}>
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={() => void handleRequest()}
+          className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11.5px] font-semibold border transition-colors ${
+            disabled
+              ? "bg-ink-hi/[0.04] border-ink-hi/[0.06] text-ink-hi/40 cursor-not-allowed"
+              : "bg-ink-hi/[0.07] border-ink-hi/[0.10] text-ink-hi/85 hover:bg-ink-hi/[0.12] hover:text-ink-hi"
+          }`}
+        >
+          <Hand className="w-3.5 h-3.5 shrink-0" />
+          <span>{label}</span>
+        </button>
+      </Tooltip>
     );
   }
 
   return (
-    <Btn variant="glass" size="sm" icon={Hand} disabled={disabled} onClick={() => void handleRequest()}>
-      {label}
-    </Btn>
+    <Tooltip label={tip}>
+      <Btn variant="glass" size="sm" icon={Hand} disabled={disabled} onClick={() => void handleRequest()}>
+        {label}
+      </Btn>
+    </Tooltip>
   );
 }
 
@@ -112,7 +118,7 @@ export function RoomVoteSkipButton({
   const visible = room.voteSkipEnabled === true && room.track !== null && !iHost && !canSkip(room, me);
   if (!visible) return null;
 
-  const { count, threshold, hasVoted } = voteSkipProgress(room, Date.now() + offsetMs, me);
+  const { count, threshold, activeCount, hasVoted } = voteSkipProgress(room, Date.now() + offsetMs, me);
 
   const handleVote = async (): Promise<void> => {
     if (voting) return;
@@ -125,36 +131,43 @@ export function RoomVoteSkipButton({
   };
 
   const label = hasVoted ? `Voted skip ${count}/${threshold}` : `Vote skip ${count}/${threshold}`;
+  const tip = hasVoted
+    ? `Vote recorded (${count}/${threshold} needed to skip)`
+    : `Vote to skip — needs strict majority (${threshold} of ${activeCount} active)`;
 
   if (compact) {
     return (
-      <button
-        type="button"
-        disabled={voting}
-        onClick={() => void handleVote()}
-        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11.5px] font-semibold border transition-colors tabular-nums ${
-          hasVoted
-            ? "bg-amber-400/18 border-amber-400/40 text-amber-200 hover:bg-amber-400/24"
-            : "bg-ink-hi/[0.07] border-ink-hi/[0.10] text-ink-hi/85 hover:bg-ink-hi/[0.12] hover:text-ink-hi"
-        } ${voting ? "opacity-55 pointer-events-none" : ""}`}
-      >
-        <SkipForward className="w-3.5 h-3.5 shrink-0" />
-        <span>{label}</span>
-      </button>
+      <Tooltip label={tip}>
+        <button
+          type="button"
+          disabled={voting}
+          onClick={() => void handleVote()}
+          className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11.5px] font-semibold border transition-colors tabular-nums ${
+            hasVoted
+              ? "bg-amber-400/18 border-amber-400/40 text-amber-200 hover:bg-amber-400/24"
+              : "bg-ink-hi/[0.07] border-ink-hi/[0.10] text-ink-hi/85 hover:bg-ink-hi/[0.12] hover:text-ink-hi"
+          } ${voting ? "opacity-55 pointer-events-none" : ""}`}
+        >
+          <SkipForward className="w-3.5 h-3.5 shrink-0" />
+          <span>{label}</span>
+        </button>
+      </Tooltip>
     );
   }
 
   return (
-    <Btn
-      variant={hasVoted ? "white" : "glass"}
-      size="sm"
-      icon={SkipForward}
-      disabled={voting}
-      onClick={() => void handleVote()}
-      className="tabular-nums"
-    >
-      {label}
-    </Btn>
+    <Tooltip label={tip}>
+      <Btn
+        variant={hasVoted ? "white" : "glass"}
+        size="sm"
+        icon={SkipForward}
+        disabled={voting}
+        onClick={() => void handleVote()}
+        className="tabular-nums"
+      >
+        {label}
+      </Btn>
+    </Tooltip>
   );
 }
 
@@ -218,18 +231,21 @@ export function RoomControlRequestBanner({
               </div>
             </div>
             <div className={`flex items-center gap-1.5 ${compact ? "justify-end" : "shrink-0"}`}>
-              <Btn variant="white" size="sm" disabled={busy} onClick={() => void promote(req.senderId)}>
-                {busy ? "Updating…" : "Make DJ"}
-              </Btn>
-              <button
-                type="button"
-                onClick={() => dismiss(req.senderId)}
-                title="Dismiss request"
-                aria-label={`Dismiss request from ${name}`}
-                className="w-7 h-7 rounded-full grid place-items-center text-ink-hi/55 hover:text-ink-hi hover:bg-ink-hi/[0.10] transition-colors"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
+              <Tooltip label="Grant full playback & queue control">
+                <Btn variant="white" size="sm" disabled={busy} onClick={() => void promote(req.senderId)}>
+                  {busy ? "Updating…" : "Make DJ"}
+                </Btn>
+              </Tooltip>
+              <Tooltip label="Dismiss this control request">
+                <button
+                  type="button"
+                  onClick={() => dismiss(req.senderId)}
+                  aria-label={`Dismiss request from ${name}`}
+                  className="w-7 h-7 rounded-full grid place-items-center text-ink-hi/55 hover:text-ink-hi hover:bg-ink-hi/[0.10] transition-colors"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </Tooltip>
             </div>
           </div>
         );

@@ -5,6 +5,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Send } from "lucide-react";
 import { RoomAvatar } from "./RoomAvatar";
+import { Tooltip } from "./Tooltip";
 import { formatRelativeAge } from "../lib/roomPresets";
 import { sendRoomChat } from "../lib/rooms";
 import {
@@ -143,19 +144,28 @@ export function RoomEphemeralChat({ room, me, offsetMs }: { room: RoomState; me:
             aria-label="Send a message to the room"
             className="flex-1 min-w-0 h-8 px-3 rounded-xl bg-ink-hi/[0.06] border border-ink-hi/10 text-[12.5px] text-ink-hi placeholder:text-ink-ghost outline-none focus:border-ink-hi/35 transition-colors"
           />
-          <button
-            type="submit"
-            disabled={!canSend}
-            title={cooldown ? "Wait a moment before sending again" : "Send message"}
-            aria-label="Send message"
-            className={`w-8 h-8 rounded-xl grid place-items-center transition-colors shrink-0 ${
-              canSend
-                ? "bg-ink-hi text-black hover:bg-ink-hi/90"
-                : "bg-ink-hi/[0.06] text-ink-hi/30 cursor-not-allowed"
-            }`}
+          <Tooltip
+            label={
+              cooldown
+                ? "Slow down — 1 message every 2s"
+                : cleanPreview.length === 0
+                  ? "Type a message to send"
+                  : "Send ephemeral message"
+            }
           >
-            <Send className="w-3.5 h-3.5" />
-          </button>
+            <button
+              type="submit"
+              disabled={!canSend}
+              aria-label="Send message"
+              className={`w-8 h-8 rounded-xl grid place-items-center transition-colors shrink-0 ${
+                canSend
+                  ? "bg-ink-hi text-black hover:bg-ink-hi/90"
+                  : "bg-ink-hi/[0.06] text-ink-hi/30 cursor-not-allowed"
+              }`}
+            >
+              <Send className="w-3.5 h-3.5" />
+            </button>
+          </Tooltip>
         </div>
         <div className="flex items-center justify-between px-1 text-[10.5px] text-ink-hi/35">
           <span>Ephemeral · clears on leave</span>

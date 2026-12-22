@@ -8,6 +8,7 @@ import { inviteLink } from "../lib/roomSync";
 import { qrSvgPath } from "../lib/qrSvg";
 import { useUI } from "../stores/ui";
 import { Btn, IconBtn } from "./primitives";
+import { Tooltip } from "./Tooltip";
 
 export function RoomInviteModal({
   open,
@@ -79,7 +80,9 @@ export function RoomInviteModal({
               {title || "Listening Room"}
             </h3>
           </div>
-          <IconBtn icon={X} title="Close" onClick={onClose} className="rounded-full text-ink-hi/60 hover:text-ink-hi" />
+          <Tooltip label="Close invite dialog">
+            <IconBtn icon={X} title="Close" suppressNativeTitle onClick={onClose} className="rounded-full text-ink-hi/60 hover:text-ink-hi" />
+          </Tooltip>
         </div>
 
         {locked && (
@@ -110,22 +113,28 @@ export function RoomInviteModal({
         </div>
 
         <div className="grid grid-cols-2 gap-2">
-          <Btn
-            variant="white"
-            size="md"
-            icon={copied === "link" ? Check : Link2}
-            onClick={() => copyValue(link, "link")}
-          >
-            {copied === "link" ? "Copied" : "Copy link"}
-          </Btn>
-          <Btn
-            variant="glass"
-            size="md"
-            icon={copied === "code" ? Check : Copy}
-            onClick={() => copyValue(code, "code")}
-          >
-            {copied === "code" ? "Copied" : "Copy code"}
-          </Btn>
+          <Tooltip label="Copy invite deep link" className="flex w-full">
+            <Btn
+              variant="white"
+              size="md"
+              className="w-full"
+              icon={copied === "link" ? Check : Link2}
+              onClick={() => copyValue(link, "link")}
+            >
+              {copied === "link" ? "Copied" : "Copy link"}
+            </Btn>
+          </Tooltip>
+          <Tooltip label="Copy 6-character room code" className="flex w-full">
+            <Btn
+              variant="glass"
+              size="md"
+              className="w-full"
+              icon={copied === "code" ? Check : Copy}
+              onClick={() => copyValue(code, "code")}
+            >
+              {copied === "code" ? "Copied" : "Copy code"}
+            </Btn>
+          </Tooltip>
         </div>
       </div>
     </div>

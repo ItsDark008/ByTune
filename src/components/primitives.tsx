@@ -232,6 +232,7 @@ export function Btn({
 export function IconBtn({
   icon: Icon,
   title,
+  suppressNativeTitle = false,
   active,
   danger,
   onClick,
@@ -240,6 +241,8 @@ export function IconBtn({
 }: {
   icon: LucideIcon;
   title: string;
+  /** Suppress native browser title tooltip when wrapped in custom <Tooltip>. */
+  suppressNativeTitle?: boolean;
   active?: boolean;
   danger?: boolean;
   onClick?: (e: React.MouseEvent) => void;
@@ -250,7 +253,7 @@ export function IconBtn({
   return (
     <button
       onClick={onClick}
-      title={title}
+      title={suppressNativeTitle ? undefined : title}
       aria-label={title}
       className={`${dim} rounded-lg transition-all active:scale-90 ${className} ${
         active
