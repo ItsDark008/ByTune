@@ -12,7 +12,8 @@ import type { SpotifyPlaylistInfo, SpotifyStatus } from "../types";
  * class name in front of it (IPC writes "GoogleAuthError: …" for an error with its own name).
  */
 export function ipcMessage(err: unknown, fallback: string): string {
-  const text = err instanceof Error ? err.message.replace(/^Error invoking remote method '[^']+': /, "").replace(/^[A-Za-z]*Error: /, "").trim() : "";
+  const raw = err instanceof Error ? err.message : typeof err === "string" ? err : "";
+  const text = raw.replace(/^Error invoking remote method '[^']+': /, "").replace(/^[A-Za-z]*Error: /, "").trim();
   return text || fallback;
 }
 

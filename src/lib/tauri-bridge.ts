@@ -9,7 +9,7 @@
  * work identically on Windows, macOS, and Linux without modifying any CSS or
  * JSX.
  */
-import { invoke } from "@tauri-apps/api/core";
+import { invoke as rawInvoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import type { ByTuneApi, LocalTrack, UpdateState } from "../shared/api";
@@ -99,6 +99,17 @@ function subscribe<T>(eventName: string, cb: (payload: T) => void): () => void {
     unlisten?.();
     unlisten = null;
   };
+}
+
+/**
+ * Wraps Tauri v2's `invoke` so string rejections become real `Error` instances
+ * (matching the `Error` contract expected by `ipcMessage` and `catch` blocks).
+ */
+function invoke<T = unknown>(cmd: string, args?: Record<string, unknown>): Promise<T> {
+  return rawInvoke<T>(cmd, args).catch((err: unknown) => {
+    if (err instanceof Error) throw err;
+    throw new Error(typeof err === "string" ? err : String(err ?? "IPC call failed"));
+  });
 }
 
 function sidecar<T = unknown>(method: string, ...params: unknown[]): Promise<T> {
