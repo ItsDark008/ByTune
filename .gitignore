@@ -48,3 +48,9 @@ phase*-rect-results.json
 
 # Per-run temp dir for tests (scripts/with-test-temp.mjs)
 .test-tmp/
+
+# Tauri build artifacts & generated schemas
+src-tauri/target/
+src-tauri/gen/schemas/
+src-tauri/binaries/
+

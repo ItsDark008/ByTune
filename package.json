@@ -90,7 +90,17 @@
             "CFBundleTypeName": "Audio file",
             "CFBundleTypeRole": "Viewer",
             "LSHandlerRank": "Alternate",
-            "CFBundleTypeExtensions": ["mp3", "m4a", "aac", "flac", "ogg", "oga", "opus", "wav", "webm"]
+            "CFBundleTypeExtensions": [
+              "mp3",
+              "m4a",
+              "aac",
+              "flac",
+              "ogg",
+              "oga",
+              "opus",
+              "wav",
+              "webm"
+            ]
           }
         ]
       }
@@ -137,6 +147,7 @@
   "devDependencies": {
     "@electric-sql/pglite": "0.5.10",
     "@resvg/resvg-js": "^2.6.2",
+    "@tauri-apps/cli": "^2.13.1",
     "@types/jsdom": "^30.0.0",
     "@types/node": "^22.10.0",
     "@types/react": "^18.3.12",
@@ -161,6 +172,7 @@
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.116.0",
+    "@tauri-apps/api": "^2.13.0",
     "bgutils-js": "^4.0.3",
     "electron-updater": "^6.8.11",
     "jsdom": "^29.1.1",
