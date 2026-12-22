@@ -12,7 +12,7 @@ export default defineConfig({
     strictPort: true,
     // Test runs (.test-tmp) and the app's own builds (dist-electron, release) lock files the page never
     // imports; watching them crashed the dev server with EBUSY mid-run.
-    watch: { ignored: ["**/.test-tmp/**", "**/dist-electron/**", "**/release/**", "**/src-tauri/**"] },
+    watch: { ignored: ["**/.test-tmp/**", "**/dist-electron/**", "**/dist-sidecar/**", "**/release/**", "**/src-tauri/**"] },
   },
   build: {
     outDir: "dist",

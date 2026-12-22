@@ -53,4 +53,5 @@ phase*-rect-results.json
 src-tauri/target/
 src-tauri/gen/schemas/
 src-tauri/binaries/
+dist-sidecar/
 

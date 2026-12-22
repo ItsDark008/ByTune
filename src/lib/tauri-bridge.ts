@@ -1,0 +1,403 @@
+/**
+ * Transparent Tauri v2 adapter for `window.bytune` (`ByTuneApi`).
+ *
+ * Exposes the exact same interface and semantics as `electron/preload.ts` so
+ * zero React components, Zustand stores, or CSS files need to change.
+ *
+ * Also installs a transparent `.app-drag` / `.app-no-drag` listener when
+ * running in Tauri so frameless titlebar dragging and double-click maximize
+ * work identically on Windows, macOS, and Linux without modifying any CSS or
+ * JSX.
+ */
+import { invoke } from "@tauri-apps/api/core";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import type { ByTuneApi } from "../../electron/preload";
+import type {
+  ApplePlaylistInfo,
+  AppleStatus,
+  ArtistArtwork,
+  DownloadProgress,
+  ImportedPlaylist,
+  ImportSong,
+  MoodPage,
+  PodcastPage,
+  PodcastShelf,
+  RadioPage,
+  RoomChange,
+  RoomView,
+  SearchSuggestion,
+  SpotifyPlaylistInfo,
+  SpotifyStatus,
+  Track,
+} from "../types";
+import type { LocalTrack } from "../../electron/local-library";
+import type { UpdateState } from "../../electron/updater";
+import type { WindowActivity } from "./windowActivity";
+
+interface InjectedRuntime {
+  platform?: string;
+  versions?: {
+    app?: string;
+    electron?: string;
+    chrome?: string;
+    node?: string;
+    tauri?: string;
+  };
+}
+
+declare global {
+  interface Window {
+    __TAURI_INTERNALS__?: unknown;
+    __BYTUNE_RUNTIME__?: InjectedRuntime;
+  }
+}
+
+export function isTauriRuntime(): boolean {
+  return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+}
+
+function detectPlatformFallback(): string {
+  if (typeof navigator === "undefined") return "darwin";
+  const p = (navigator.platform || navigator.userAgent || "").toLowerCase();
+  if (p.includes("win")) return "win32";
+  if (p.includes("mac")) return "darwin";
+  return "linux";
+}
+
+function base64ToBytes(b64: unknown): Uint8Array | null {
+  if (typeof b64 !== "string" || !b64) return null;
+  const binary = atob(b64);
+  const out = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) out[i] = binary.charCodeAt(i);
+  return out;
+}
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = "";
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  return btoa(binary);
+}
+
+/**
+ * Subscribe to a Tauri event with a synchronous unsubscribe function (matching
+ * Electron's `ipcRenderer.on` / `removeListener` contract even if unsubscribed
+ * before the async `listen()` promise resolves).
+ */
+function subscribe<T>(eventName: string, cb: (payload: T) => void): () => void {
+  let disposed = false;
+  let unlisten: UnlistenFn | null = null;
+  void listen<T>(eventName, (event) => {
+    if (!disposed) cb(event.payload);
+  })
+    .then((fn) => {
+      if (disposed) fn();
+      else unlisten = fn;
+    })
+    .catch(() => undefined);
+  return () => {
+    disposed = true;
+    unlisten?.();
+    unlisten = null;
+  };
+}
+
+function sidecar<T = unknown>(method: string, ...params: unknown[]): Promise<T> {
+  return invoke<T>("sidecar_call", { method, params });
+}
+
+function fireAndForget(promise: Promise<unknown>): void {
+  void promise.catch(() => undefined);
+}
+
+export function createTauriApi(runtime?: InjectedRuntime): ByTuneApi {
+  const platform = runtime?.platform || detectPlatformFallback();
+  const versions = {
+    app: runtime?.versions?.app ?? "",
+    electron: runtime?.versions?.electron ?? "",
+    chrome: runtime?.versions?.chrome ?? "",
+    node: runtime?.versions?.node ?? "",
+  };
+
+  // Lazy document scope capture (mirrors electron/preload.ts so PiP window
+  // never causes an unhandled rejection on open).
+  let documentScopePromise: Promise<string> | null = null;
+  const documentScope = (): Promise<string> => {
+    if (documentScopePromise === null) {
+      documentScopePromise = sidecar<string>("data:scope");
+      documentScopePromise.catch(() => {
+        documentScopePromise = null;
+      });
+    }
+    return documentScopePromise;
+  };
+
+  const api: ByTuneApi = {
+    platform: platform as NodeJS.Platform,
+    versions,
+
+    // Music (sidecar runs youtubei.js + po-token)
+    search: (query: string, light = false) => sidecar("music:search", query, light),
+    searchPage: (query: string, filter: string) => sidecar("music:searchPage", query, filter),
+    searchMore: (token: string, filter: string) => sidecar("music:searchMore", token, filter),
+    suggestions: (query: string): Promise<{ items: SearchSuggestion[] }> => sidecar("music:suggestions", query),
+    getAlbum: (id: string) => sidecar("music:album", id),
+    getArtist: (id: string, expandSongs?: boolean) => sidecar("music:artist", id, expandSongs),
+    getPlaylist: (id: string) => sidecar("music:playlist", id),
+    getPlaylistPage: (id: string) => sidecar("music:playlistPage", id),
+    getHome: () => sidecar("music:home"),
+    getRadio: (id: string, token?: string): Promise<RadioPage> => sidecar("music:radio", id, token),
+    getCharts: () => sidecar("music:charts"),
+    getMoods: () => sidecar("music:moods"),
+    getMoodCovers: (browseId: string, params: string): Promise<string[]> =>
+      sidecar("music:moodCovers", browseId, params),
+    getMoodPage: (browseId: string, params: string): Promise<MoodPage> =>
+      sidecar("music:moodPage", browseId, params),
+    marketInfo: () => sidecar("market:current"),
+    getLyrics: (track: { id: string; title: string; artist: string; album?: string; duration?: number }) =>
+      sidecar("music:lyrics", track),
+    enrichDurations: (ids: string[]) => sidecar("music:enrich", ids),
+    playbackEvent: (event: { type: string; track?: unknown; positionSec: number; playedSec: number; deltaMs: number }) =>
+      fireAndForget(sidecar("playback:event", event)),
+    statsSummary: (period: string) => sidecar("stats:summary", period),
+    getStreamUrl: (id: string, forceRotate = false, quality?: string) =>
+      invoke<string>("music_stream", { id, forceRotate, quality }),
+
+    // Local library & artwork
+    localLibrary: () => sidecar("library:get"),
+    scanLibrary: (filterNonMusic = true) => sidecar("library:scan", filterNonMusic),
+    setLibraryFolders: (folders: string[]) => sidecar("library:setFolders", folders),
+    addLibraryFolders: (paths: string[]) => sidecar("library:addFolders", paths),
+    renameLibraryFolder: (folderPath: string, displayName: string) =>
+      sidecar("library:renameFolder", folderPath, displayName),
+    removeLibraryFolder: (folderPath: string) => sidecar("library:removeFolder", folderPath),
+    libraryFolderStatuses: () => sidecar("library:folderStatuses"),
+    localTrackUrl: (id: string) => invoke<string | null>("library_track_url", { id }),
+    localArtBytes: async (thumb: string) => base64ToBytes(await sidecar("library:artbytes", thumb)),
+    remoteArtBytes: async (url: string) => base64ToBytes(await sidecar("art:remoteBytes", url)),
+    getCanvas: (q: { title: string; artist: string; album?: string }) => sidecar("canvas:get", q),
+    getArtistArtwork: (name: string, animate: boolean): Promise<ArtistArtwork | null> =>
+      sidecar("canvas:artistArtwork", name, animate),
+
+    // Updates (wired in Phase 3)
+    updateState: (): Promise<UpdateState> => invoke("updates_state"),
+    checkForUpdates: (): Promise<void> => invoke("updates_check"),
+    installUpdate: (): Promise<void> => invoke("updates_install"),
+    restartToUpdate: (): Promise<void> => invoke("updates_restart"),
+    onUpdateState: (cb: (state: UpdateState) => void) => subscribe("updates:changed", cb),
+
+    // Window controls & activity (full OS wiring in Phase 3, core controls active now)
+    getWindowActivity: (): Promise<WindowActivity> => invoke("window_activity_get"),
+    onWindowActivity: (cb: (state: WindowActivity) => void) => subscribe("window:activity", cb),
+    windowMinimize: () => fireAndForget(getCurrentWindow().minimize()),
+    windowMaximizeToggle: () => fireAndForget(getCurrentWindow().toggleMaximize()),
+    windowClose: () => fireAndForget(getCurrentWindow().close()),
+    isMaximized: () => getCurrentWindow().isMaximized(),
+    introDone: () => fireAndForget(invoke("window_intro_done")),
+    naturalScrolling: (): Promise<boolean | null> => invoke("input_natural_scrolling"),
+    setOverlayChrome: (visible: boolean) => invoke("window_set_overlay_chrome", { visible }),
+    setFullScreen: (fs: boolean) =>
+      getCurrentWindow()
+        .setFullscreen(fs === true)
+        .then(() => true),
+    onMaximizeChange: (cb: (maximized: boolean) => void) => subscribe("window:maximized", cb),
+    onFullScreenChange: (cb: (fullscreen: boolean) => void) => subscribe("window:fullscreen", cb),
+
+    // Miniplayer (PiP)
+    pipToggle: () => invoke("pip_toggle"),
+    pipIsOpen: () => invoke("pip_is_open"),
+    pipClose: () => fireAndForget(invoke("pip_close")),
+    pipMinimize: () => fireAndForget(invoke("pip_minimize")),
+    pipSetCompact: (on: boolean) => fireAndForget(invoke("pip_set_compact", { on: on === true })),
+    pipShowMain: () => fireAndForget(invoke("pip_show_main")),
+    pipSendState: (snapshot: unknown) => fireAndForget(invoke("pip_send_state", { snapshot })),
+    pipSendCommand: (command: unknown) => fireAndForget(invoke("pip_send_command", { command })),
+    onPipState: (cb: (snapshot: unknown) => void) => subscribe("pip:state", cb),
+    onPipCommand: (cb: (command: unknown) => void) => subscribe("pip:command", cb),
+    onPipOpenChange: (cb: (open: boolean) => void) => subscribe("pip:open-changed", cb),
+    onPipNeedState: (cb: () => void) => subscribe("pip:need-state", () => cb()),
+    onPipCursorInside: (cb: (inside: boolean) => void) => subscribe("pip:cursor-inside", cb),
+
+    // Persistence
+    readData: async (name: string) => {
+      try {
+        return await sidecar("data:read", name, await documentScope());
+      } catch {
+        return null;
+      }
+    },
+    writeData: async (name: string, data: unknown) => {
+      const scope = await documentScope();
+      return sidecar("data:write", name, data, scope);
+    },
+    resetData: () => sidecar("app:resetData"),
+
+    // Backup & Playlist export/import
+    backupExport: () => sidecar("backup:export"),
+    backupImport: () => sidecar("backup:import"),
+    playlistExport: (name: string, m3u8: string, json: string): Promise<{ path?: string; cancelled?: boolean }> =>
+      invoke("playlist_export", { name, m3u8, json }),
+    playlistImport: (): Promise<{ name: string; ext: string; text: string } | null> => invoke("playlist_import"),
+
+    // Spotify & Apple Music
+    spotifyPublicPlaylist: (link: string): Promise<ImportedPlaylist> => sidecar("spotify:publicPlaylist", link),
+    applePublicPlaylist: (link: string): Promise<ImportedPlaylist> => sidecar("apple:publicPlaylist", link),
+    appleStatus: (): Promise<AppleStatus> => sidecar("apple:status"),
+    appleConnect: (): Promise<AppleStatus> => invoke("apple_connect"),
+    appleDisconnect: (): Promise<AppleStatus> => sidecar("apple:disconnect"),
+    applePlaylists: (): Promise<ApplePlaylistInfo[]> => sidecar("apple:playlists"),
+    applePlaylist: (id: string): Promise<ImportedPlaylist> => sidecar("apple:playlist", id),
+    spotifyStatus: (): Promise<SpotifyStatus> => sidecar("spotify:status"),
+    spotifyConnect: (): Promise<SpotifyStatus> => invoke("spotify_connect"),
+    spotifyDisconnect: (): Promise<SpotifyStatus> => sidecar("spotify:disconnect"),
+    spotifyPlaylists: (): Promise<SpotifyPlaylistInfo[]> => sidecar("spotify:playlists"),
+    spotifyPlaylist: (id: string): Promise<ImportedPlaylist> => sidecar("spotify:playlist", id),
+    matchSong: (song: ImportSong, prefer: string): Promise<Track | null> => sidecar("match:song", song, prefer),
+
+    // Rooms
+    roomCurrent: (): Promise<RoomView> => sidecar("room:current"),
+    roomCreate: (): Promise<RoomView> => sidecar("room:create"),
+    roomJoin: (code: string): Promise<RoomView> => sidecar("room:join", code),
+    roomLeave: (): Promise<RoomView> => sidecar("room:leave"),
+    roomUpdate: (change: RoomChange): Promise<RoomView> => sidecar("room:update", change),
+    roomHostOnly: (on: boolean): Promise<RoomView> => sidecar("room:hostOnly", on),
+    roomMakeHost: (userId: string): Promise<RoomView> => sidecar("room:makeHost", userId),
+    roomRemove: (userId: string): Promise<RoomView> => sidecar("room:remove", userId),
+    roomStash: (snapshot: unknown): Promise<void> => sidecar("room:stash", snapshot),
+    roomUnstash: (): Promise<unknown> => sidecar("room:unstash"),
+    roomTakeInvite: (): Promise<string | null> => invoke("room_take_invite"),
+    onRoomState: (cb: (view: RoomView) => void) => subscribe("room:state", cb),
+    onRoomInvite: (cb: () => void) => subscribe("room:invite", () => cb()),
+
+    // Replay image export/copy
+    saveReplayImage: (png: Uint8Array, name: string): Promise<{ path?: string; cancelled?: boolean }> =>
+      invoke("replay_save_image", { pngBase64: bytesToBase64(png), name }),
+    copyReplayImage: (png: Uint8Array): Promise<boolean> =>
+      invoke("replay_copy_image", { pngBase64: bytesToBase64(png) }),
+
+    // Local ReplayGain & Podcasts
+    localGainDb: (id: string): Promise<number | null> => sidecar("local:gainDb", id),
+    getPodcast: (id: string): Promise<PodcastPage> => sidecar("music:podcast", id),
+    getPodcasts: (): Promise<PodcastShelf[]> => sidecar("music:podcasts"),
+
+    // Accounts & Sync
+    authGetSession: () => sidecar("auth:getSession"),
+    authSignUp: (username: string, password: string, displayName: string) =>
+      sidecar("auth:signUp", username, password, displayName),
+    authSignIn: (username: string, password: string) => sidecar("auth:signIn", username, password),
+    authSignInGoogle: () => sidecar("auth:signInGoogle"),
+    authSignInDrive: () => sidecar("auth:signInDrive"),
+    authMoveToDrive: () => sidecar("auth:moveToDrive"),
+    authCancelGoogle: () => sidecar("auth:cancelGoogle"),
+    authContinueGuest: (displayName?: string) => sidecar("auth:continueGuest", displayName),
+    authClearGuestProfile: () => sidecar("auth:clearGuestProfile"),
+    authUsernameAvailable: (username: string) => sidecar("auth:usernameAvailable", username),
+    authSetUsername: (username: string, displayName?: string) => sidecar("auth:setUsername", username, displayName),
+    authSkipUsername: (displayName?: string) => sidecar("auth:skipUsername", displayName),
+    authSetDisplayName: (name: string) => sidecar("auth:setDisplayName", name),
+    authSignOut: () => sidecar("auth:signOut"),
+    onAuthChanged: (cb) => subscribe("auth:changed", cb),
+    syncStatus: () => sidecar("sync:status"),
+    syncNow: () => sidecar("sync:now"),
+    syncBackupNow: () => sidecar("sync:backupNow"),
+    syncRestoreNow: () => sidecar("sync:restoreNow"),
+    onSyncRestored: (cb) => subscribe("sync:restored", cb),
+
+    // Native menus & Windows media flyout
+    onMenuCommand: (cb: (command: string) => void) => subscribe("menu:command", cb),
+    menuPushState: (state: { playing: boolean; shuffle: boolean; repeat: "off" | "all" | "one" }) =>
+      fireAndForget(invoke("menu_push_state", { state })),
+    mediaSetMetadata: (track: { title: string; artist: string; album: string; thumb: string } | null) =>
+      fireAndForget(invoke("media_set_metadata", { track })),
+    mediaSetPosition: (position: number, duration: number) =>
+      fireAndForget(invoke("media_set_position", { position, duration })),
+    onMediaAction: (cb: (a: { action: string; seekTime?: number }) => void) => subscribe("media:action", cb),
+
+    // Audio files opened with ByTune
+    takeOpenedFiles: (): Promise<{ tracks: LocalTrack[]; unplayable: string[] }[]> => invoke("files_take"),
+    onFilesOpened: (cb: () => void) => subscribe("files:opened", () => cb()),
+    openedFiles: (): Promise<LocalTrack[]> => sidecar("library:opened"),
+    forgetOpenedFile: (id: string): Promise<LocalTrack[]> => sidecar("library:forgetOpened", id),
+
+    // Filesystem helpers
+    defaultDownloadDir: () => sidecar("app:defaultDownloadDir"),
+    pickFolder: () => invoke("app_pick_folder"),
+    revealPath: (p: string) => invoke("app_reveal_path", { path: p }),
+    openPath: (p: string) => invoke("app_open_path", { path: p }),
+
+    // Downloads
+    startDownload: (track: Track, dir?: string, quality?: string, exportCompat?: boolean) =>
+      sidecar("download:start", track, dir, quality, exportCompat),
+    cancelDownload: (id: string) => sidecar("download:cancel", id),
+    downloadQueue: () => sidecar("download:queue"),
+    onDownloadEvent: (cb) => subscribe("download:event", cb),
+    onDownloadProgress: (cb: (p: DownloadProgress) => void) => subscribe("download:progress", cb),
+  };
+
+  return api;
+}
+
+const NO_DRAG_SELECTOR = ".app-no-drag, button, a, input, textarea, select, [role='button'], [contenteditable='true']";
+
+function isInDragRegion(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return false;
+  const dragAncestor = target.closest(".app-drag");
+  if (!dragAncestor) return false;
+  const noDrag = target.closest(NO_DRAG_SELECTOR);
+  // Only opt out if the no-drag element lives inside (or equals) the drag region.
+  return !noDrag || !dragAncestor.contains(noDrag);
+}
+
+/**
+ * Emulates `-webkit-app-region: drag` / `no-drag` natively across Windows,
+ * macOS, and Linux via Tauri v2's `startDragging()` / `toggleMaximize()`,
+ * without touching any React component or CSS file.
+ */
+function installDragRegionAdapter(): void {
+  if (typeof document === "undefined") return;
+  const isPip = new URLSearchParams(window.location.search).get("window") === "pip";
+
+  document.addEventListener("mousedown", (e) => {
+    if (e.button !== 0 || e.detail !== 1) return;
+    if (!isInDragRegion(e.target)) return;
+    fireAndForget(getCurrentWindow().startDragging());
+  });
+
+  if (!isPip) {
+    document.addEventListener("dblclick", (e) => {
+      if (e.button !== 0) return;
+      if (!isInDragRegion(e.target)) return;
+      fireAndForget(getCurrentWindow().toggleMaximize());
+    });
+  }
+}
+
+/**
+ * Synchronously installs `window.bytune` when running inside Tauri v2.
+ * No-op in Electron (where preload already injected `window.bytune`) and in
+ * plain browser dev.
+ */
+export function installTauriBridge(): void {
+  if (!isTauriRuntime()) return;
+  if (window.bytune) return;
+  const api = createTauriApi(window.__BYTUNE_RUNTIME__);
+  window.bytune = api;
+  installDragRegionAdapter();
+
+  // Refresh version metadata asynchronously if initialization_script wasn't present.
+  if (!window.__BYTUNE_RUNTIME__?.versions?.app) {
+    void invoke<InjectedRuntime>("get_runtime_info")
+      .then((info) => {
+        if (info?.versions) {
+          api.versions.app = info.versions.app ?? api.versions.app;
+        }
+      })
+      .catch(() => undefined);
+  }
+}
+
+// Run immediately on module import (before `src/lib/platform.ts` and React).
+installTauriBridge();
