@@ -20,7 +20,7 @@
     "active": true,
     "targets": "all",
     "category": "Music",
-    "shortDescription": "ByTune — desktop music player for Windows, macOS & Linux",
+    "shortDescription": "ByTune — Tauri v2 desktop music player for Windows & Linux",
     "icon": [
       "icons/icon.png",
       "icons/icon.ico",
