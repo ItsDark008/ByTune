@@ -13,6 +13,8 @@ import { PGlite } from "@electric-sql/pglite";
 const MIGRATION = readFileSync(new URL("../supabase/migrations/0002-rooms.sql", import.meta.url), "utf8");
 const NAMES = readFileSync(new URL("../supabase/migrations/0003-display-names.sql", import.meta.url), "utf8");
 const LONGER = readFileSync(new URL("../supabase/migrations/0004-room-queue-and-away.sql", import.meta.url), "utf8");
+const ADVISOR = readFileSync(new URL("../supabase/migrations/0005-advisor-fixes.sql", import.meta.url), "utf8");
+const ROOMS_V2 = readFileSync(new URL("../supabase/migrations/0008-rooms-v2.sql", import.meta.url), "utf8");
 const SUPABASE = `
   create role anon nologin;
   create role authenticated nologin;
@@ -20,7 +22,7 @@ const SUPABASE = `
   -- Supabase's defaults: tables in public are granted to both roles; RLS decides the rows.
   alter default privileges in schema public grant all on tables to anon, authenticated;
   create schema auth;
-  create table auth.users (id uuid primary key);
+  create table auth.users (id uuid primary key, raw_user_meta_data jsonb default '{}'::jsonb);
   create function auth.uid() returns uuid language sql stable as
     $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
   grant usage on schema auth to anon, authenticated;
@@ -29,11 +31,20 @@ const SUPABASE = `
     payload jsonb, event text, private boolean);
   alter table realtime.messages enable row level security;
   grant usage on schema realtime to authenticated;
-  grant select on realtime.messages to authenticated;
+  grant select, insert on realtime.messages to authenticated;
+  grant usage, select on sequence realtime.messages_id_seq to authenticated;
   create function realtime.topic() returns text language sql stable as $$ select current_setting('realtime.topic', true) $$;
   create function realtime.send(payload jsonb, event text, topic text, private boolean default true) returns void
     language sql as $$ insert into realtime.messages (topic, extension, payload, event, private) values (topic, 'broadcast', payload, event, private) $$;
   create table public.profiles (id uuid primary key references auth.users(id), username text unique not null);
+  create table public.user_data (user_id uuid not null references auth.users(id), store_name text not null, payload jsonb not null, primary key (user_id, store_name));
+  alter table public.profiles enable row level security;
+  alter table public.user_data enable row level security;
+  create policy "insert own profile" on public.profiles for insert with check (auth.uid() = id);
+  create policy "update own profile" on public.profiles for update using (auth.uid() = id) with check (auth.uid() = id);
+  create policy "read own data" on public.user_data for select using (auth.uid() = user_id);
+  create policy "insert own data" on public.user_data for insert with check (auth.uid() = user_id);
+  create policy "update own data" on public.user_data for update using (auth.uid() = user_id) with check (auth.uid() = user_id);
 `;
 const ALICE = "00000000-0000-4000-8000-00000000000a";
 const BOB = "00000000-0000-4000-8000-00000000000b";
@@ -51,6 +62,8 @@ async function database() {
   await db.exec(MIGRATION);
   await db.exec(NAMES);
   await db.exec(LONGER);
+  await db.exec(ADVISOR);
+  await db.exec(ROOMS_V2);
   // Runs one statement as a signed-in user (or signed out with user null), as Supabase's API would.
   const as = async (user, sql, params = [], topic = "") => {
     await db.query("select set_config('request.jwt.claim.sub', $1, false), set_config('realtime.topic', $2, false)", [user ?? "", topic]);
@@ -201,6 +214,8 @@ test("the migration runs twice without trouble", async () => {
   await db.exec(MIGRATION);
   await db.exec(NAMES);
   await db.exec(LONGER);
+  await db.exec(ADVISOR);
+  await db.exec(ROOMS_V2);
   const again = await call(BOB, "room_create");
   assert.match(again.code, /^[A-HJKMNP-Z2-9]{6}$/);
 });
@@ -283,4 +298,187 @@ test("someone who stops checking in for 3 minutes leaves the room, and the host 
   await quiet(CAROL, 5);
   const alone = await call(BOB, "room_ping", [room.id]);
   assert.deepEqual(alone.members.map((m) => m.name), ["bob"], "the one checking in stays");
+});
+
+/* ---------------- Rooms v2 (0008): perms, avatars, customization, vote-skip, isolation ---------------- */
+
+test("0008: single room_create overload (no PGRST203) works with 0 args and custom options, and GRANT/REVOKE holds", async () => {
+  const { db, as, call } = await database();
+  const procs = (await db.query("select count(*)::int as n from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'room_create'")).rows;
+  assert.equal(procs[0].n, 1, "only one room_create function exists (no 0-arg overload ambiguity)");
+
+  const zeroArg = await call(ALICE, "room_create");
+  assert.equal(zeroArg.defaultPerms, 15);
+  assert.equal(zeroArg.maxMembers, 10);
+  assert.equal(zeroArg.locked, false);
+
+  const custom = await call(BOB, "room_create", ["Late Night Indie", "Chill vibes", 4, 8]);
+  assert.equal(custom.title, "Late Night Indie");
+  assert.equal(custom.mood, "Chill vibes");
+  assert.equal(custom.defaultPerms, 4);
+  assert.equal(custom.hostOnly, false);
+  assert.equal(custom.maxMembers, 8);
+
+  // Signed-out (anon) cannot execute any new RPC; signed-in cannot call internal helpers.
+  for (const [fn, args] of [
+    ["room_create", []],
+    ["room_update_settings", [custom.id, "X", null, null, null, null, null, null, null]],
+    ["room_set_member_perms", [custom.id, ALICE, "dj", null]],
+    ["room_vote_skip", [custom.id]],
+    ["room_social_topic_ok", [`room-social:${custom.id}`]],
+  ]) {
+    await assert.rejects(call(null, fn, args), /permission denied/, `anon blocked on ${fn}`);
+  }
+  for (const [helper, params] of [
+    [`room_effective_perms($1::uuid, $2::uuid)`, [custom.id, BOB]],
+    [`room_member_avatar($1::uuid)`, [BOB]],
+    [`room_avatar_url_ok('https://lh3.googleusercontent.com/a/x=s96-c')`, []],
+  ]) {
+    await assert.rejects(as(BOB, `select public.${helper}`, params), /permission denied/, `authenticated blocked on ${helper}`);
+  }
+});
+
+test("0008: granular bitmask permissions, queue-only append, per-member overrides, and natural song-end exception", async () => {
+  const { db, call } = await database();
+  // Preset: Queue-only (default_perms = 4 = PERM_QUEUE_ADD)
+  let s = await call(ALICE, "room_create", ["Queue Free", null, 4, 10]);
+  s = await call(BOB, "room_join", [s.code]);
+  s = await call(ALICE, "room_update", [s.id, s.seq, song(YT(1)), 0, true, [song(YT(2))], true, "played Song 1"]);
+  const origAnchor = s.anchorMs;
+
+  // Bob can append a song to the queue (with his own addedBy) without touching playback anchor.
+  const bobSong = { ...song(YT(3)), addedBy: { userId: BOB, name: "bob" } };
+  s = await call(BOB, "room_update", [s.id, s.seq, s.track, 99999, true, [...s.queue, bobSong], false, "added Song 3"]);
+  assert.equal(s.queue.length, 2);
+  assert.equal(s.queue[1].addedBy.userId, BOB);
+  assert.equal(s.anchorMs, origAnchor, "queue-only update preserves server playback anchor");
+
+  // Bob cannot spoof Alice's attribution on a newly added track.
+  const spoofed = { ...song(YT(4)), addedBy: { userId: ALICE, name: "alice" } };
+  await assert.rejects(
+    call(BOB, "room_update", [s.id, s.seq, s.track, 0, true, [...s.queue, spoofed], false, ""]),
+    /Invalid track attribution/
+  );
+
+  // Bob cannot skip, pause, seek, or reorder/remove the queue.
+  await assert.rejects(call(BOB, "room_update", [s.id, s.seq, song(YT(9)), 0, true, s.queue, true, ""]), /change tracks/);
+  await assert.rejects(call(BOB, "room_update", [s.id, s.seq, s.track, 0, false, s.queue, false, "paused"]), /control playback/);
+  await assert.rejects(call(BOB, "room_update", [s.id, s.seq, s.track, 50_000, true, s.queue, true, ""]), /control playback/);
+  await assert.rejects(call(BOB, "room_update", [s.id, s.seq, s.track, 0, true, [s.queue[1], s.queue[0]], false, ""]), /edit the queue/);
+
+  // Natural song-end exception: blocked while song just started, allowed once server clock passes track duration.
+  await assert.rejects(
+    call(BOB, "room_update", [s.id, s.seq, s.queue[0], 0, true, [s.queue[1]], false, ""]),
+    /change tracks/,
+    "cannot spoof natural song-end before track finishes"
+  );
+  await db.query(
+    "update public.rooms set updated_at = now() - interval '205 seconds', anchor_ms = public.room_now_ms() - 205000 where id = $1",
+    [s.id]
+  );
+  s = await call(BOB, "room_update", [s.id, s.seq, s.queue[0], 0, true, [s.queue[1]], false, ""]);
+  assert.equal(s.track.id, YT(2), "natural song-end advances even without PERM_SKIP");
+
+  // Promote Bob to DJ: now he can skip and edit queue.
+  s = await call(ALICE, "room_set_member_perms", [s.id, BOB, "dj", null]);
+  assert.equal(s.members.find((m) => m.userId === BOB).role, "dj");
+  assert.equal(s.members.find((m) => m.userId === BOB).perms, 15);
+  s = await call(BOB, "room_update", [s.id, s.seq, song(YT(5)), 0, true, [], true, "played Song 5"]);
+  assert.equal(s.track.id, YT(5));
+
+  // Granular override: playback-only (1) allows pause, blocks skip.
+  s = await call(ALICE, "room_set_member_perms", [s.id, BOB, "member", 1]);
+  assert.equal(s.members.find((m) => m.userId === BOB).perms, 1);
+  s = await call(BOB, "room_update", [s.id, s.seq, s.track, 0, false, [], false, "paused"]);
+  assert.equal(s.playing, false);
+  await assert.rejects(call(BOB, "room_update", [s.id, s.seq, song(YT(6)), 0, true, [], true, ""]), /change tracks/);
+});
+
+test("0008: room settings, lock, DJ handover priority, and strict-majority vote-to-skip (2 vs 3 members)", async () => {
+  const { call } = await database();
+  let s = await call(ALICE, "room_create");
+  s = await call(BOB, "room_join", [s.code]);
+  await assert.rejects(call(BOB, "room_update_settings", [s.id, "Hack", null, null, null, null, null, null, null]), /Only the host/);
+
+  // Update settings: title, custom theme, lock, enable vote-skip.
+  s = await call(ALICE, "room_update_settings", [s.id, "Synthwave", "Night drive", 0, 5, true, "custom", "#8F9BF4", true]);
+  assert.equal(s.title, "Synthwave");
+  assert.equal(s.mood, "Night drive");
+  assert.equal(s.hostOnly, true);
+  assert.equal(s.locked, true);
+  assert.equal(s.themeMode, "custom");
+  assert.equal(s.accentColor, "#8F9BF4");
+  assert.equal(s.voteSkipEnabled, true);
+
+  // Locked room blocks Carol, allows existing member Bob.
+  await assert.rejects(call(CAROL, "room_join", [s.code]), /locked/);
+  const rejoined = await call(BOB, "room_join", [s.code]);
+  assert.equal(rejoined.id, s.id);
+
+  // Start a song + queue for vote-skip tests.
+  s = await call(ALICE, "room_update", [s.id, s.seq, song(YT(1)), 0, true, [song(YT(2)), song(YT(3))], true, ""]);
+
+  // 2 active members -> strict majority is floor(2/2)+1 = 2 (Bob alone CANNOT override host!).
+  s = await call(BOB, "room_vote_skip", [s.id]);
+  assert.equal(s.track.id, YT(1), "1 vote out of 2 does not skip");
+  assert.deepEqual(s.skipVotes, [BOB]);
+  s = await call(ALICE, "room_vote_skip", [s.id]);
+  assert.equal(s.track.id, YT(2), "2 votes out of 2 skips to next song");
+  assert.deepEqual(s.skipVotes, [], "skipVotes reset after skip");
+
+  // Unlock and bring Carol in: 3 active members -> strict majority is floor(3/2)+1 = 2.
+  s = await call(ALICE, "room_update_settings", [s.id, null, null, null, null, false, null, null, null]);
+  s = await call(CAROL, "room_join", [s.code]);
+  s = await call(BOB, "room_vote_skip", [s.id]);
+  assert.equal(s.track.id, YT(2), "1 vote out of 3 does not skip");
+  s = await call(CAROL, "room_vote_skip", [s.id]);
+  assert.equal(s.track.id, YT(3), "2 votes out of 3 skips to next song");
+
+  // Host handover prefers a DJ over an earlier-joined regular member.
+  s = await call(ALICE, "room_set_member_perms", [s.id, CAROL, "dj", null]);
+  await call(ALICE, "room_leave", [s.id]);
+  s = await call(CAROL, "room_ping", [s.id]);
+  assert.equal(s.hostId, CAROL, "DJ inherits host before regular member Bob");
+});
+
+test("0008: Google avatar URL checks, privacy toggle trigger (show_avatar=false), and social topic isolation", async () => {
+  const { db, as, call } = await database();
+  const googleUrl = "https://lh3.googleusercontent.com/a/ACg8ocTest123=s96-c";
+  await db.query("update auth.users set raw_user_meta_data = $1::jsonb where id = $2", [JSON.stringify({ avatar_url: googleUrl }), ALICE]);
+
+  // Reject bad avatar URLs in display_names & room_members.
+  await assert.rejects(
+    as(BOB, "insert into public.display_names (user_id, name, avatar_url) values ($1, 'Bob', 'https://evil.example/x.png')", [BOB]),
+    /violates check constraint/
+  );
+  await as(BOB, "insert into public.display_names (user_id, name, avatar_url, show_avatar) values ($1, 'Bob', $2, true)", [BOB, googleUrl]);
+
+  let s = await call(ALICE, "room_create");
+  assert.equal(s.members[0].avatarUrl, googleUrl, "falls back to Google auth.users metadata when show_avatar is not false");
+  s = await call(BOB, "room_join", [s.code]);
+  assert.equal(s.members.find((m) => m.userId === BOB).avatarUrl, googleUrl);
+
+  // Bob disables show_avatar -> trigger immediately updates room_members.avatar_url to null and broadcasts!
+  await as(BOB, "update public.display_names set show_avatar = false where user_id = $1", [BOB]);
+  const stateTopic = `room:${s.id}`;
+  const [lastState] = await as(ALICE, "select payload from realtime.messages where topic = $1 order by id desc limit 1", [stateTopic], stateTopic);
+  assert.equal(lastState.payload.members.find((m) => m.userId === BOB).avatarUrl, null, "privacy toggle hides avatar immediately");
+
+  // Realtime isolation: member CANNOT insert into room:<id> (server-only state), CAN insert into room-social:<id>.
+  await assert.rejects(
+    as(BOB, "insert into realtime.messages (topic, extension, payload, event, private) values ($1, 'broadcast', '{}'::jsonb, 'state', true)", [stateTopic], stateTopic),
+    /row-level security/,
+    "members cannot spoof server state broadcasts on room:<id>"
+  );
+  const socialTopic = `room-social:${s.id}`;
+  await as(BOB, "insert into realtime.messages (topic, extension, payload, event, private) values ($1, 'broadcast', '{\"emoji\":\"🔥\"}'::jsonb, 'reaction', true)", [socialTopic], socialTopic);
+  const heardSocial = await as(ALICE, "select event, payload from realtime.messages where topic = $1", [socialTopic], socialTopic);
+  assert.equal(heardSocial.length, 1);
+  assert.equal(heardSocial[0].event, "reaction");
+  assert.equal((await as(CAROL, "select id from realtime.messages where topic = $1", [socialTopic], socialTopic)).length, 0, "outsider cannot hear social topic");
+  await assert.rejects(
+    as(CAROL, "insert into realtime.messages (topic, extension, payload, event, private) values ($1, 'broadcast', '{}'::jsonb, 'reaction', true)", [socialTopic], socialTopic),
+    /row-level security/,
+    "outsider cannot post to social topic"
+  );
 });

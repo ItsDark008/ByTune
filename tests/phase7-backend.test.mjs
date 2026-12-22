@@ -106,7 +106,7 @@ function fixture() {
             moveGuestSpotify: async (owner) => { spotifyCalls.push(`moveGuest:${owner}`); },
           };
           if (name === "./services/apple-music") return { forgetAppleMusic: async () => {}, moveAppleMusic: async () => {} };
-          if (name === "./services/rooms") return { onRoomChange() {}, forgetAccount() {}, leaveRoom: async () => { roomCalls.push("leave"); return {}; }, roomView: () => ({ state: null }), bindRoomsAccount() {}, recover: async () => {} };
+          if (name === "./services/rooms") return { onRoomChange() {}, onRoomEphemeral() {}, forgetAccount() {}, leaveRoom: async () => { roomCalls.push("leave"); return {}; }, roomView: () => ({ state: null }), bindRoomsAccount() {}, recover: async () => {} };
           if (name === "./services/google-auth") return { signOut: async () => {}, needsSignIn: () => false, identity: () => null, cancelSignIn() {} };
           if (name === "./services/rooms-auth") return { signOut: async () => {}, currentRoomsAccount: async () => null };
           return {};

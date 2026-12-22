@@ -82,9 +82,11 @@ async function loadRpcChannels() {
         applePlaylist: async () => ({ name: "", songs: [], total: 0 }), publicPlaylist: async () => ({ name: "", songs: [], total: 0 }),
       };
       if (name === "./services/rooms") return {
-        onRoomChange() {}, forgetAccount() {}, bindRoomsAccount() {}, roomView: () => ({ state: null, me: null, offsetMs: 0 }), createRoom: async () => ({}), joinRoom: async () => ({}),
-        leaveRoom: async () => ({}), updateRoom: async () => ({}), setHostOnly: async () => ({}), makeHost: async () => ({}),
-        removeMember: async () => ({}), stash: async () => {}, unstash: async () => null, resync() {}, recover: async () => {},
+        onRoomChange() {}, onRoomEphemeral() {}, forgetAccount() {}, bindRoomsAccount() {}, roomView: () => ({ state: null, me: null, offsetMs: 0 }), createRoom: async () => ({}), joinRoom: async () => ({}),
+        leaveRoom: async () => ({}), updateRoom: async () => ({}), setHostOnly: async () => ({}),
+        updateRoomSettings: async () => ({}), setMemberPerms: async () => ({}), voteSkip: async () => ({}), broadcastEphemeral: async () => ({}),
+        makeHost: async () => ({}),
+        removeMember: async () => ({}), stash: async () => {}, unstash: async () => null, resync: async () => ({}), recover: async () => {},
       };
       if (name === "./services/rooms-auth") return { signOut: async () => {}, roomsAccount: async () => { throw new Error("no account"); }, currentRoomsAccount: async () => null };
       if (name === "./services/google-auth") return { signOut: async () => {}, needsSignIn: () => false, identity: () => null, cancelSignIn() {}, signIn: async () => { throw new Error("cancelled"); } };

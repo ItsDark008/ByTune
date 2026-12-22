@@ -20,6 +20,13 @@ export interface Track {
   localPath?: string;
   /** a podcast episode — kept out of Replay, recommendations and AutoPlay */
   episode?: boolean;
+  /** Rooms: who added this track to the shared queue (optional, retrocompatible) */
+  addedBy?: TrackAttribution;
+}
+
+export interface TrackAttribution {
+  userId: string;
+  name: string;
 }
 
 export interface Album {
@@ -242,26 +249,88 @@ export interface AppleStatus {
   problem?: string;
 }
 
-/** A room: people listening to the same song at the same moment (supabase/migrations/0002-rooms.sql). */
+export type RoomMemberRole = "member" | "dj" | "listener";
+export type RoomThemeMode = "artwork" | "custom";
+
+export interface RoomMember {
+  userId: string;
+  name: string;
+  lastSeenMs: number;
+  role?: RoomMemberRole;
+  /** Effective bitmask (0..15): 1=playback, 2=skip, 4=queue_add, 8=queue_edit */
+  perms?: number;
+  /** Explicit per-member bitmask override (0..15), or null when inheriting role/room default */
+  permsOverride?: number | null;
+  /** Normalized Google avatar thumbnail URL (=s96-c) or null */
+  avatarUrl?: string | null;
+}
+
+/** A room: people listening to the same song at the same moment (supabase/migrations/0002..0008). */
 export interface RoomState {
   id: string;
   /** what people type to join: 6 characters, no look-alikes */
   code: string;
   hostId: string;
-  /** only the host may play, pause, skip, seek or change the queue */
+  /** legacy flag (kept in sync with defaultPerms === 0) */
   hostOnly: boolean;
+  /** room-wide default permission bitmask (0..15) for regular members */
+  defaultPerms?: number;
+  /** maximum allowed participants (2..50) */
+  maxMembers?: number;
+  /** optional custom room title (1..40 chars) */
+  title?: string | null;
+  /** optional room mood / description (1..80 chars) */
+  mood?: string | null;
+  /** dynamic artwork palette vs host-chosen custom accent */
+  themeMode?: RoomThemeMode;
+  /** custom hex accent (#RRGGBB) when themeMode === "custom" */
+  accentColor?: string | null;
+  /** blocks new non-members from joining even with the code */
+  locked?: boolean;
+  /** enables strict-majority vote-to-skip */
+  voteSkipEnabled?: boolean;
+  /** userIds who voted to skip the current track */
+  skipVotes?: string[];
   track: Track | null;
   /** where `track` is at `anchorMs` (the server's clock) */
   positionMs: number;
   anchorMs: number;
   playing: boolean;
-  /** up next, at most 25 songs */
+  /** up next, at most 100 songs */
   queue: Track[];
   activity: { atMs: number; text: string }[];
-  members: { userId: string; name: string; lastSeenMs: number }[];
+  members: RoomMember[];
   /** bumps on every change; an update names the seq it was based on */
   seq: number;
 }
+
+export interface RoomCreateOptions {
+  title?: string | null;
+  mood?: string | null;
+  defaultPerms?: number;
+  maxMembers?: number;
+}
+
+export interface RoomSettingsPatch {
+  title?: string | null;
+  mood?: string | null;
+  defaultPerms?: number;
+  maxMembers?: number;
+  locked?: boolean;
+  themeMode?: RoomThemeMode;
+  accentColor?: string | null;
+  voteSkipEnabled?: boolean;
+}
+
+export type RoomEphemeralEvent =
+  | { kind: "reaction"; id: string; senderId: string; senderName: string; senderAvatarUrl?: string | null; emoji: string; sentAt: number }
+  | { kind: "chat"; id: string; senderId: string; senderName: string; senderAvatarUrl?: string | null; text: string; sentAt: number }
+  | { kind: "control_request"; id: string; senderId: string; senderName: string; senderAvatarUrl?: string | null; sentAt: number };
+
+export type RoomEphemeralInput =
+  | { kind: "reaction"; emoji: string }
+  | { kind: "chat"; text: string }
+  | { kind: "control_request" };
 
 /** What the page knows of its room: the state, who it is, and this computer's clock offset to the server's. */
 export interface RoomView {

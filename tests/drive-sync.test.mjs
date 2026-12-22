@@ -163,7 +163,7 @@ function computer(google, server, label) {
             moveSpotify: async (from, to) => { spotify.push(`${from}→${to}`); },
           };
           if (name === "./services/apple-music") return { forgetAppleMusic: async () => {}, moveAppleMusic: async () => {} };
-          if (name === "./services/rooms") return { onRoomChange() {}, forgetAccount() {}, bindRoomsAccount() {}, leaveRoom: async () => ({}), roomView: () => ({ state: null }), recover: async () => {} };
+          if (name === "./services/rooms") return { onRoomChange() {}, onRoomEphemeral() {}, forgetAccount() {}, bindRoomsAccount() {}, leaveRoom: async () => ({}), roomView: () => ({ state: null }), recover: async () => {} };
           return {};
         }
         if (name.startsWith(".")) return load(path.resolve(path.dirname(file), `${name}.ts`));

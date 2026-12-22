@@ -43,7 +43,7 @@ test("actual sidecar reset RPC clears files and stops the real stats timer", asy
         if (name === "./downloaded-files" || name === "./services/downloaded-files") return { noteLibrary() {}, noteDownloaded() {}, downloadedFilePath: () => null };
         if (name === "./spotify" || name === "./services/spotify") return { forgetSpotify: async () => {}, moveGuestSpotify: async () => {} };
         if (name === "./apple-music" || name === "./services/apple-music") return { forgetAppleMusic: async () => {}, moveAppleMusic: async () => {} };
-        if (name === "./rooms" || name === "./services/rooms") return { onRoomChange() {}, forgetAccount() {}, leaveRoom: async () => ({}), roomView: () => ({ state: null }), bindRoomsAccount() {}, recover: async () => {} };
+        if (name === "./rooms" || name === "./services/rooms") return { onRoomChange() {}, onRoomEphemeral() {}, forgetAccount() {}, leaveRoom: async () => ({}), roomView: () => ({ state: null }), bindRoomsAccount() {}, recover: async () => {} };
         if (name === "./google-auth" || name === "./services/google-auth") return { signOut: async () => {}, needsSignIn: () => false, identity: () => null };
         if (name === "./rooms-auth" || name === "./services/rooms-auth") return { signOut: async () => {} };
         if (name.startsWith("../../src/")) return srcModule(name.replace("../../src/", "../src/"));

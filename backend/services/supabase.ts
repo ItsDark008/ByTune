@@ -27,6 +27,7 @@ import {
   passwordProblem,
   usernameProblem,
 } from "../../src/lib/account-validators";
+import { normalizeRoomAvatarUrl } from "../../src/lib/avatar";
 
 export type AuthMode = "guest" | "account";
 /**
@@ -54,6 +55,8 @@ export interface LocalProfile {
   displayNamePending?: boolean;
   /** A new Google account's name (or the guest's, carried over), offered while it picks a username. */
   suggestedDisplayName?: string;
+  /** Normalized Google profile photo URL (=s96-c) for Rooms, when signed in with Google. */
+  avatarUrl?: string;
   deviceId: string;
   createdAt: number;
 }
@@ -70,6 +73,8 @@ export interface SessionInfo {
   displayName?: string | null;
   /** Offered as the display name: a guest's own as they create an account, or a new Google account's. */
   suggestedDisplayName?: string;
+  /** Normalized Google profile photo URL (=s96-c) for Rooms, when available. */
+  avatarUrl?: string | null;
   /** True right after a reinstall (install dir marker missing, data kept). */
   freshInstall: boolean;
   /** Fresh Google sign-in still using the auto-generated username. */
@@ -210,10 +215,13 @@ export function sessionInfo(): SessionInfo {
       email: profile.email ?? null,
       username: null,
       displayName: profile.displayName ?? null,
+      avatarUrl: normalizeRoomAvatarUrl(profile.avatarUrl) ?? null,
       freshInstall,
     };
   }
   const username = profile.username ?? null;
+  const meta = currentSession?.user?.user_metadata as Record<string, unknown> | undefined;
+  const metaAvatar = normalizeRoomAvatarUrl(meta?.avatar_url ?? meta?.picture);
   return {
     mode: "account",
     kind: "supabase",
@@ -222,6 +230,7 @@ export function sessionInfo(): SessionInfo {
     email: legacyEmail(),
     username,
     displayName: profile.displayName ?? null,
+    avatarUrl: normalizeRoomAvatarUrl(profile.avatarUrl) ?? metaAvatar ?? null,
     freshInstall,
     ...(accountsOpen() ? { moveBy: ACCOUNTS_CLOSE } : {}),
     needsUsername: profile.pendingUsername === true,
@@ -234,16 +243,18 @@ export function sessionInfo(): SessionInfo {
 /* ------------------------------------------------------------------ */
 
 /** The local profile for a Drive account just signed in (or moved to). A guest's carried name is used up. */
-export async function setDriveProfile(account: { userId: string; email: string; displayName?: string; legacyUserId?: string }): Promise<SessionInfo> {
+export async function setDriveProfile(account: { userId: string; email: string; displayName?: string; avatarUrl?: string; legacyUserId?: string }): Promise<SessionInfo> {
   carriedName = null;
   const same = readProfile()?.userId === account.userId;
+  const cleanAvatar = normalizeRoomAvatarUrl(account.avatarUrl) ?? undefined;
   await writeProfile({
-    ...(same ? {} : { displayName: undefined }),
+    ...(same ? {} : { displayName: undefined, avatarUrl: undefined }),
     mode: "account",
     kind: "drive",
     userId: account.userId,
     email: account.email,
     ...(account.displayName ? { displayName: account.displayName } : {}),
+    ...(cleanAvatar ? { avatarUrl: cleanAvatar } : {}),
     legacyUserId: account.legacyUserId,
     username: undefined,
     pendingUsername: undefined,
@@ -673,13 +684,16 @@ async function finishGoogleSignIn(code: string): Promise<SessionInfo> {
     // name on the Google account (cut to the length a display name can be).
     const meta = data.user.user_metadata ?? {};
     const fromGoogle = normalizeDisplayName([...normalizeDisplayName(String(meta.full_name ?? meta.name ?? ""))].slice(0, DISPLAY_NAME_MAX).join(""));
+    const googleAvatar = normalizeRoomAvatarUrl(meta.avatar_url ?? meta.picture) ?? undefined;
     const suggested = carriedName ?? (fromGoogle || undefined);
     // Fresh Google user — let them choose a real username once.
-    const profile = await accountProfile(userId, { username, pendingUsername: true, suggestedDisplayName: suggested });
+    const profile = await accountProfile(userId, { username, pendingUsername: true, suggestedDisplayName: suggested, ...(googleAvatar ? { avatarUrl: googleAvatar } : {}) });
     return { mode: profile.mode, userId, username, freshInstall: false, needsUsername: true, isNewAccount: true };
   }
   username = existing.username;
-  const profile = await accountProfile(userId, { username });
+  const meta = data.user.user_metadata ?? {};
+  const googleAvatar = normalizeRoomAvatarUrl(meta.avatar_url ?? meta.picture) ?? undefined;
+  const profile = await accountProfile(userId, { username, ...(googleAvatar ? { avatarUrl: googleAvatar } : {}) });
   return { mode: profile.mode, userId, username, freshInstall: false, isNewAccount: false };
 }
 

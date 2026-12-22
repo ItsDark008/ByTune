@@ -29,15 +29,22 @@ const bundle = build({
 }).then((r) => r.outputFiles[0].text);
 
 const ME = "8d2f2a44-0000-4000-8000-00000000000a";
+const OTHER = "8d2f2a44-0000-4000-8000-00000000000b";
 const song = (n, extra = {}) => ({ id: `yt${String(n).padStart(9, "0")}`, title: `Song ${n}`, artist: "Artist", duration: 200, thumb: "", ...extra });
 
 /** A fake Supabase answering the room functions; `oldServer` takes 25 songs at most, like 0002. */
 function fakeSupabase() {
-  const s = { calls: [], oldServer: false, member: true, now: () => Date.now() };
+  const s = { calls: [], channels: [], sentBroadcasts: [], oldServer: false, member: true, now: () => Date.now() };
   const state = (extra = {}) => ({
-    id: "room-1", code: "ABC234", hostId: ME, hostOnly: false, track: null, positionMs: 0, anchorMs: 0, playing: false,
+    id: "room-1", code: "ABC234", hostId: ME, hostOnly: false, defaultPerms: 15, maxMembers: 10,
+    track: null, positionMs: 0, anchorMs: 0, playing: false,
     queue: [], activity: [], seq: 1, serverMs: s.now(),
-    members: s.member ? [{ userId: ME, name: "me", lastSeenMs: s.now() }] : [],
+    members: s.member
+      ? [
+          { userId: ME, name: "me", lastSeenMs: s.now(), role: "member", perms: 15, avatarUrl: "https://lh3.googleusercontent.com/a/me=s96-c" },
+          { userId: OTHER, name: "sam", lastSeenMs: s.now(), role: "member", perms: 15, avatarUrl: null },
+        ]
+      : [],
     ...extra,
   });
   s.client = {
@@ -49,10 +56,39 @@ function fakeSupabase() {
         if (s.oldServer && args.p_queue.length > 25) return { data: null, error: { message: "Not a queue" } };
         return { data: state({ track: args.p_track, queue: args.p_queue, seq: 2 }), error: null };
       }
+      if (fn === "room_create" && args) {
+        return { data: state({ title: args.p_title, mood: args.p_mood, defaultPerms: args.p_default_perms, maxMembers: args.p_max_members }), error: null };
+      }
+      if (fn === "room_update_settings") {
+        return { data: state({ title: args.p_title || null, locked: args.p_locked ?? false, seq: 2 }), error: null };
+      }
+      if (fn === "room_set_member_perms") {
+        return { data: state({ seq: 2 }), error: null };
+      }
+      if (fn === "room_vote_skip") {
+        return { data: state({ skipVotes: [ME], seq: 2 }), error: null };
+      }
       return { data: state(), error: null };
     },
-    channel() {
-      const ch = { on: () => ch, subscribe: () => ch };
+    channel(topic, opts) {
+      const handlers = new Map();
+      const ch = {
+        topic,
+        opts,
+        on(_type, filter, cb) {
+          handlers.set(filter.event, cb);
+          return ch;
+        },
+        subscribe: () => ch,
+        async send(msg) {
+          s.sentBroadcasts.push({ topic, msg });
+          return "ok";
+        },
+        emit(event, payload) {
+          handlers.get(event)?.({ payload });
+        },
+      };
+      s.channels.push(ch);
       return ch;
     },
     realtime: { setAuth: async () => undefined },
@@ -77,9 +113,11 @@ async function load() {
   fs.writeFileSync(file, await bundle);
   const rooms = require(file);
   const views = [];
+  const ephemerals = [];
   rooms.onRoomChange((view) => views.push(view));
+  rooms.onRoomEphemeral((evt) => ephemerals.push(evt));
   return {
-    rooms, server, views,
+    rooms, server, views, ephemerals,
     updates: () => server.calls.filter((c) => c.fn === "room_update"),
     cleanup: async () => { await rooms.leaveRoom().catch(() => undefined); fs.rmSync(dir, { recursive: true, force: true }); },
   };
@@ -149,5 +187,56 @@ test("taken out while checking in all along: that was the host", async () => {
     await h.rooms.updateRoom(change([])).catch(() => undefined);
     assert.equal(h.views.at(-1).state, null);
     assert.equal(h.views.at(-1).problem, "You were removed from the room.");
+  } finally { await h.cleanup(); }
+});
+
+test("0008 v2 RPC wrappers, resync return, isolated room-social channel (self: false), and ephemeral rate limits", async () => {
+  const h = await load();
+  try {
+    const created = await h.rooms.createRoom({ title: "Night Mix", mood: "Chill", defaultPerms: 4, maxMembers: 6 });
+    assert.equal(created.state.title, "Night Mix");
+    assert.equal(created.state.defaultPerms, 4);
+
+    // State channel and social channel are strictly separated; social channel sets broadcast.self = false.
+    const stateCh = h.server.channels.find((c) => c.topic === "room:room-1");
+    const socialCh = h.server.channels.find((c) => c.topic === "room-social:room-1");
+    assert.ok(stateCh, "state channel subscribed");
+    assert.ok(socialCh, "social channel subscribed");
+    assert.equal(socialCh.opts.config.broadcast.self, false);
+
+    // Settings, member perms, vote-skip, resync RPC wrappers
+    const updated = await h.rooms.updateRoomSettings({ title: "Renamed", locked: true });
+    assert.equal(updated.state.title, "Renamed");
+    assert.equal(updated.state.locked, true);
+    await h.rooms.setMemberPerms(OTHER, "dj", null);
+    assert.equal(h.server.calls.at(-1).fn, "room_set_member_perms");
+    const voted = await h.rooms.voteSkip();
+    assert.deepEqual(voted.state.skipVotes, [ME]);
+    const synced = await h.rooms.resync();
+    assert.equal(synced.state.id, "room-1");
+
+    // Ephemeral reactions: sent on room-social, emitted once locally, rate-limited after 3 in 5s.
+    await h.rooms.broadcastEphemeral({ kind: "reaction", emoji: "🔥" });
+    await h.rooms.broadcastEphemeral({ kind: "reaction", emoji: "💜" });
+    await h.rooms.broadcastEphemeral({ kind: "reaction", emoji: "👏" });
+    await assert.rejects(h.rooms.broadcastEphemeral({ kind: "reaction", emoji: "🎵" }), /Slow down/);
+    assert.equal(h.server.sentBroadcasts.length, 3);
+    assert.ok(h.server.sentBroadcasts.every((b) => b.topic === "room-social:room-1"));
+    assert.equal(h.ephemerals.filter((e) => e.kind === "reaction").length, 3);
+
+    // Incoming self-echo is ignored (no duplicate), incoming other member uses authoritative name from state.members.
+    socialCh.emit("reaction", { id: "echo-1", senderId: ME, senderName: "spoof", emoji: "🔥" });
+    assert.equal(h.ephemerals.filter((e) => e.kind === "reaction").length, 3, "self echo ignored");
+    socialCh.emit("chat", { id: "rx-chat-1", senderId: OTHER, senderName: "FAKE NAME", text: "nice track!" });
+    const chatEvt = h.ephemerals.at(-1);
+    assert.equal(chatEvt.kind, "chat");
+    assert.equal(chatEvt.senderName, "sam", "uses server-authoritative member name");
+    assert.equal(chatEvt.text, "nice track!");
+
+    // Chat & control_request outgoing rate-limits
+    await h.rooms.broadcastEphemeral({ kind: "chat", text: "hello" });
+    await assert.rejects(h.rooms.broadcastEphemeral({ kind: "chat", text: "spam" }), /Slow down/);
+    await h.rooms.broadcastEphemeral({ kind: "control_request" });
+    await assert.rejects(h.rooms.broadcastEphemeral({ kind: "control_request" }), /already asked/);
   } finally { await h.cleanup(); }
 });

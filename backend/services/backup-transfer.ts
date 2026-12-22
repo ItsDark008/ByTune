@@ -51,6 +51,7 @@ export const SETTINGS_KEYS = new Set([
   "loudnessLevel",
   "matchLanguage",
   "profilePhoto",
+  "shareGoogleAvatarInRooms",
   "hiddenShortcuts",
 ]);
 

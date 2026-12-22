@@ -21,6 +21,8 @@ export interface SessionInfo {
   displayName: string | null;
   /** Offered as the display name on the sign-up screens: a guest's own, or a new Google account's. */
   suggestedDisplayName?: string;
+  /** Normalized Google profile photo thumbnail URL (=s96-c) for Rooms, when available. */
+  avatarUrl?: string | null;
   freshInstall: boolean;
   /** Fresh Google sign-in still using the auto-generated username. */
   needsUsername?: boolean;
@@ -41,6 +43,7 @@ export const useSession = create<SessionState>((set) => ({
   username: null,
   displayName: null,
   suggestedDisplayName: undefined,
+  avatarUrl: null,
   freshInstall: false,
   needsUsername: false,
   loaded: false,
@@ -57,6 +60,7 @@ export const useSession = create<SessionState>((set) => ({
         username: info?.username ?? null,
         displayName: typeof info?.displayName === "string" ? info.displayName : null,
         suggestedDisplayName: typeof info?.suggestedDisplayName === "string" ? info.suggestedDisplayName : undefined,
+        avatarUrl: typeof info?.avatarUrl === "string" ? info.avatarUrl : null,
         freshInstall: info?.freshInstall === true,
         needsUsername: info?.needsUsername === true,
         loaded: true,

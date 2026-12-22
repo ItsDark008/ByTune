@@ -13,6 +13,11 @@ import type {
   PodcastShelf,
   RadioPage,
   RoomChange,
+  RoomCreateOptions,
+  RoomEphemeralEvent,
+  RoomEphemeralInput,
+  RoomMemberRole,
+  RoomSettingsPatch,
   RoomView,
   SearchSuggestion,
   SpotifyPlaylistInfo,
@@ -245,17 +250,23 @@ export interface ByTuneApi {
 
   // Rooms
   roomCurrent: () => Promise<RoomView>;
-  roomCreate: () => Promise<RoomView>;
+  roomCreate: (opts?: RoomCreateOptions) => Promise<RoomView>;
   roomJoin: (code: string) => Promise<RoomView>;
   roomLeave: () => Promise<RoomView>;
   roomUpdate: (change: RoomChange) => Promise<RoomView>;
   roomHostOnly: (on: boolean) => Promise<RoomView>;
+  roomUpdateSettings: (patch: RoomSettingsPatch) => Promise<RoomView>;
+  roomSetMemberPerms: (userId: string, role: RoomMemberRole, permsOverride?: number | null) => Promise<RoomView>;
+  roomVoteSkip: () => Promise<RoomView>;
+  roomBroadcastEphemeral: (input: RoomEphemeralInput) => Promise<RoomEphemeralEvent>;
+  roomResync: () => Promise<RoomView>;
   roomMakeHost: (userId: string) => Promise<RoomView>;
   roomRemove: (userId: string) => Promise<RoomView>;
   roomStash: (snapshot: unknown) => Promise<void>;
   roomUnstash: () => Promise<unknown>;
   roomTakeInvite: () => Promise<string | null>;
   onRoomState: (cb: (view: RoomView) => void) => () => void;
+  onRoomEphemeral: (cb: (event: RoomEphemeralEvent) => void) => () => void;
   onRoomInvite: (cb: () => void) => () => void;
 
   // Replay & podcasts
@@ -280,6 +291,7 @@ export interface ByTuneApi {
   authSetUsername: (username: string, displayName?: string) => Promise<any>;
   authSkipUsername: (displayName?: string) => Promise<any>;
   authSetDisplayName: (name: string) => Promise<any>;
+  authSetRoomAvatarPrivacy: (show: boolean) => Promise<any>;
   authSignOut: () => Promise<any>;
   onAuthChanged: (cb: (info: { mode: string | null; userId: string | null; username: string | null; freshInstall?: boolean }) => void) => () => void;
   syncStatus: () => Promise<any>;

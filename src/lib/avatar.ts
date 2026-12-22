@@ -21,6 +21,35 @@ function avatarColor(seed: string): string {
   return AVATAR_COLORS[h % AVATAR_COLORS.length];
 }
 
+const GOOGLE_AVATAR_HOST = /^lh\d+\.googleusercontent\.com$/i;
+const MAX_AVATAR_URL_LEN = 512;
+
+/**
+ * Validates and normalizes a Google profile photo URL for Rooms:
+ * - Strict https:// + lh<N>.googleusercontent.com host (no userinfo/hash, <= 512 chars)
+ * - Normalizes any existing size suffix (=s..., =w..., ?sz=...) to =s96-c thumbnails.
+ * Returns null for any invalid or non-Google URL.
+ */
+export function normalizeRoomAvatarUrl(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > MAX_AVATAR_URL_LEN) return null;
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== "https:" || !GOOGLE_AVATAR_HOST.test(parsed.hostname)) return null;
+  if (parsed.username || parsed.password || !parsed.pathname || parsed.pathname === "/") return null;
+  parsed.hash = "";
+  parsed.searchParams.delete("sz");
+  const cleanPath = parsed.pathname.replace(/=(?:s|w|h)\d+[^/]*$/i, "");
+  parsed.pathname = `${cleanPath}=s96-c`;
+  const out = parsed.toString();
+  return out.length <= MAX_AVATAR_URL_LEN ? out : null;
+}
+
 /**
  * The avatar for a session. The colour stays tied to the account, so it doesn't change with a new
  * display name. The letter is the first one of the name shown (a guest without a name, and a session

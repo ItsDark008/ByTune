@@ -1,10 +1,15 @@
 -- ============================================================
 -- ByTune cloud schema — paste into Supabase → SQL Editor → Run
 -- ============================================================
--- Then run migrations/0002-rooms.sql for Rooms (listen together),
--- migrations/0003-display-names.sql for display names,
--- migrations/0004-room-queue-and-away.sql for longer room queues, and
--- migrations/0005-advisor-fixes.sql for the database advisors' fixes.
+-- Then run migrations in order:
+--   migrations/0001-username-charset.sql     — username charset
+--   migrations/0002-rooms.sql                — Rooms (listen together)
+--   migrations/0003-display-names.sql        — display names
+--   migrations/0004-room-queue-and-away.sql  — longer room queues & 3-min away drop
+--   migrations/0005-advisor-fixes.sql        — database advisor fixes
+--   migrations/0006-user-data-delete.sql     — user_data delete policy (Drive move)
+--   migrations/0007-google-account-has-library.sql — pre-sign-in Google library check
+--   migrations/0008-rooms-v2.sql             — Rooms v2 (granular perms, avatars, customization, social topic)
 
 -- One row per user. The UNIQUE constraint is what guarantees no two
 -- accounts can ever claim the same username (the app checks availability

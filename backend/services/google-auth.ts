@@ -17,6 +17,7 @@ import type { AddressInfo } from "net";
 import * as persist from "./persist";
 import { openSecret, sealSecret } from "./secrets";
 import { GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET } from "../../src/lib/config";
+import { normalizeRoomAvatarUrl } from "../../src/lib/avatar";
 
 export const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.appdata";
 const SCOPES = ["openid", "email", "profile", DRIVE_SCOPE];
@@ -56,6 +57,8 @@ export interface GoogleIdentity {
   sub: string;
   email: string;
   name: string;
+  /** Normalized Google profile photo thumbnail URL (=s96-c), when present in the ID token. */
+  picture?: string;
 }
 
 interface Stored extends GoogleIdentity {
@@ -91,7 +94,10 @@ function load(): Stored | null {
   const raw = openSecret(sealed);
   try {
     const value = raw ? (JSON.parse(raw) as Partial<Stored>) : null;
-    stored = value?.sub && value.refreshToken ? { sub: value.sub, email: value.email ?? "", name: value.name ?? "", refreshToken: value.refreshToken } : null;
+    const picture = normalizeRoomAvatarUrl(value?.picture) ?? undefined;
+    stored = value?.sub && value.refreshToken
+      ? { sub: value.sub, email: value.email ?? "", name: value.name ?? "", ...(picture ? { picture } : {}), refreshToken: value.refreshToken }
+      : null;
   } catch {
     stored = null;
   }
@@ -106,7 +112,7 @@ async function save(value: Stored | null): Promise<void> {
 /** The signed-in Google account, or null. */
 export function identity(): GoogleIdentity | null {
   const s = load();
-  return s ? { sub: s.sub, email: s.email, name: s.name } : null;
+  return s ? { sub: s.sub, email: s.email, name: s.name, ...(s.picture ? { picture: s.picture } : {}) } : null;
 }
 
 /** True after Google refused the saved sign-in: syncing waits until the person signs in again. */
@@ -134,10 +140,12 @@ export function readIdToken(token: string): GoogleIdentity & { exp: number } {
   ) {
     throw new GoogleAuthError("Google sent back a sign-in for a different app.", "failed");
   }
+  const picture = normalizeRoomAvatarUrl(claims.picture) ?? undefined;
   return {
     sub: claims.sub,
     email: typeof claims.email === "string" ? claims.email : "",
     name: typeof claims.name === "string" ? claims.name : "",
+    ...(picture ? { picture } : {}),
     exp,
   };
 }
@@ -229,9 +237,11 @@ const keepAccess = (body: Record<string, unknown>): void => {
   access = { token, expiresAt: Date.now() + (Number.isFinite(secs) && secs > 0 ? secs : 3600) * 1000 };
 };
 
-const keepIdToken = (body: Record<string, unknown>): void => {
-  if (typeof body.id_token !== "string") return;
-  idToken = { token: body.id_token, expiresAt: readIdToken(body.id_token).exp * 1000 };
+const keepIdToken = (body: Record<string, unknown>): GoogleIdentity | null => {
+  if (typeof body.id_token !== "string") return null;
+  const who = readIdToken(body.id_token);
+  idToken = { token: body.id_token, expiresAt: who.exp * 1000 };
+  return { sub: who.sub, email: who.email, name: who.name, ...(who.picture ? { picture: who.picture } : {}) };
 };
 
 /**
@@ -272,8 +282,8 @@ export async function signIn(opts: { loginHint?: string } = {}): Promise<{ ident
   keepAccess(body);
   keepIdToken(body);
   expired = false;
-  await save({ sub: who.sub, email: who.email, name: who.name, refreshToken });
-  return { identity: { sub: who.sub, email: who.email, name: who.name }, idToken: body.id_token };
+  await save({ sub: who.sub, email: who.email, name: who.name, ...(who.picture ? { picture: who.picture } : {}), refreshToken });
+  return { identity: { sub: who.sub, email: who.email, name: who.name, ...(who.picture ? { picture: who.picture } : {}) }, idToken: body.id_token };
 }
 
 /** Exchanges the saved refresh token for fresh tokens; concurrent callers share one request. */
@@ -288,9 +298,13 @@ function refresh(): Promise<void> {
     try {
       const body = await tokenRequest({ refresh_token: s.refreshToken, grant_type: "refresh_token" });
       keepAccess(body);
-      keepIdToken(body);
+      const refreshedIdentity = keepIdToken(body);
       expired = false;
-      if (typeof body.refresh_token === "string" && body.refresh_token !== s.refreshToken) await save({ ...s, refreshToken: body.refresh_token });
+      const nextRefresh = typeof body.refresh_token === "string" && body.refresh_token !== s.refreshToken ? body.refresh_token : s.refreshToken;
+      const nextPicture = refreshedIdentity?.picture ?? s.picture;
+      if (nextRefresh !== s.refreshToken || nextPicture !== s.picture) {
+        await save({ ...s, ...(nextPicture ? { picture: nextPicture } : {}), refreshToken: nextRefresh });
+      }
     } catch (err) {
       if (err instanceof GoogleAuthError && err.problem === "expired") expired = true;
       throw err;

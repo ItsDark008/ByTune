@@ -10,11 +10,32 @@
  */
 import { hasBridge, requireBridge } from "./bridge";
 import { ipcMessage } from "./spotify";
-import { MAX_ROOM_QUEUE, offBy, roomCodeIn, roomPosition } from "./roomSync";
+import {
+  canPlayback,
+  canQueueAdd,
+  canQueueEdit,
+  canSkip,
+  effectivePerms,
+  isUuid,
+  MAX_ROOM_QUEUE,
+  offBy,
+  roomCodeIn,
+  roomPosition,
+  sanitizeTrackAttribution,
+} from "./roomSync";
 import { usePlayer, type RepeatMode } from "../stores/player";
 import { inRoom, stoppingHere, useRoom, type LocalStop } from "../stores/room";
+import { useSettings } from "../stores/settings";
 import { useUI } from "../stores/ui";
-import type { RoomChange, RoomView, Track } from "../types";
+import type {
+  RoomChange,
+  RoomCreateOptions,
+  RoomEphemeralEvent,
+  RoomMemberRole,
+  RoomSettingsPatch,
+  RoomView,
+  Track,
+} from "../types";
 
 const isLocal = (t: Track | null | undefined): boolean => !!t && (t.id.startsWith("local:") || !!t.localPath);
 const ids = (list: readonly Track[]): string => list.map((t) => t.id).join(" ");
@@ -98,18 +119,62 @@ function apply(view: RoomView): void {
 
 /* ---------------- what the listener does, sent to the room ---------------- */
 
+/** Preserves existing server queue objects untouched (for JSONB prefix checks) and stamps `addedBy` on new tracks. */
+function prepareRoomQueue(localQueue: Track[], serverQueue: readonly Track[], me: string | null, meName: string | null): Track[] {
+  const pool = new Map<string, Track[]>();
+  for (const t of serverQueue) {
+    const bucket = pool.get(t.id);
+    if (bucket) bucket.push(t);
+    else pool.set(t.id, [t]);
+  }
+  const attribution = isUuid(me) && meName ? sanitizeTrackAttribution({ userId: me, name: meName }) : undefined;
+  return localQueue.map((t) => {
+    const bucket = pool.get(t.id);
+    if (bucket && bucket.length > 0) return bucket.shift()!;
+    if (attribution && !t.addedBy) return { ...t, addedBy: attribution };
+    return t;
+  });
+}
+
+function prepareRoomTrack(
+  localTrack: Track | null,
+  serverTrack: Track | null,
+  serverQueue: readonly Track[],
+  me: string | null,
+  meName: string | null
+): Track | null {
+  if (!localTrack) return null;
+  if (serverTrack && serverTrack.id === localTrack.id) return serverTrack;
+  const fromQueue = serverQueue.find((t) => t.id === localTrack.id);
+  if (fromQueue) return fromQueue;
+  const attribution = isUuid(me) && meName ? sanitizeTrackAttribution({ userId: me, name: meName }) : undefined;
+  return attribution && !localTrack.addedBy ? { ...localTrack, addedBy: attribution } : localTrack;
+}
+
 /** `says`: what the listener is told when it goes (songs of theirs that stay out of the room). */
-let intent: { lead: boolean; note: string; says: string[] } | null = null;
+let intent: { lead: boolean; note: string; says: string[]; ended: boolean } | null = null;
 let sending: Promise<void> = Promise.resolve();
 /** A change is on its way to the room: nothing may put the player back meanwhile. */
 let inFlight = false;
+const reactionListeners = new Set<(evt: Extract<RoomEphemeralEvent, { kind: "reaction" }>) => void>();
+
+/** Subscribe to live ephemeral emoji reactions (used by Phase 3 overlay). */
+export function onRoomReaction(cb: (evt: Extract<RoomEphemeralEvent, { kind: "reaction" }>) => void): () => void {
+  reactionListeners.add(cb);
+  return () => reactionListeners.delete(cb);
+}
 
 /** Collects one action's changes (it may make several) and sends them once. */
-function propose(lead: boolean, note: string, says: string[] = []): void {
+function propose(lead: boolean, note: string, says: string[] = [], ended = false): void {
   const first = !intent;
   intent = intent
-    ? { lead: intent.lead || lead, note: note || intent.note, says: [...new Set([...intent.says, ...says])] }
-    : { lead, note, says };
+    ? {
+        lead: intent.lead || lead,
+        note: note || intent.note,
+        says: [...new Set([...intent.says, ...says])],
+        ended: intent.ended && ended,
+      }
+    : { lead, note, says, ended };
   if (first) queueMicrotask(() => (sending = sending.then(send)));
 }
 
@@ -119,29 +184,63 @@ async function send(): Promise<void> {
   const room = useRoom.getState().view;
   const s = room.state;
   if (!want || !s) return;
-  if (s.hostOnly && room.me !== s.hostId) {
-    toast("Only the host controls the music in this room");
-    apply(room);
-    return;
-  }
   const p = usePlayer.getState();
-  const track = p.queue[p.index] ?? null;
-  if (isLocal(track)) {
+  const rawTrack = p.queue[p.index] ?? null;
+  if (isLocal(rawTrack)) {
     toast("Songs from this computer can't play in a room");
     apply(room);
     return;
   }
-  // Said only for songs the listener added: one played from a playlist that has a few just leaves them out.
-  for (const text of want.says) toast(text);
-  const queue = roomQueue(p);
+  const rawQueue = roomQueue(p);
   // Stopped here only to wait for the room's common start, or on its own (stopHere): for the room
   // it's still playing.
   const playing = p.playing || (s.playing && (startTimer !== 0 || sittingOut !== null));
+
+  // Client-side granular permission guard (server also enforces authoritatively in room_update).
+  const trackChanged = rawTrack?.id !== s.track?.id;
+  const playingChanged = playing !== s.playing;
+  const queueChanged = ids(rawQueue) !== ids(s.queue);
+  const isPureAppend =
+    queueChanged &&
+    rawQueue.length > s.queue.length &&
+    ids(rawQueue.slice(0, s.queue.length)) === ids(s.queue);
+  const hostOnlyBlocked = s.hostOnly && effectivePerms(s, room.me) === 0;
+
+  if (!want.ended) {
+    if (trackChanged && !canSkip(s, room.me)) {
+      toast(hostOnlyBlocked ? "Only the host controls the music in this room" : "Only the host or DJs can change tracks in this room");
+      apply(room);
+      return;
+    }
+    if (!trackChanged && (playingChanged || want.lead) && !canPlayback(s, room.me)) {
+      toast(hostOnlyBlocked ? "Only the host controls the music in this room" : "Only the host or DJs can control playback in this room");
+      apply(room);
+      return;
+    }
+    if (!trackChanged && queueChanged) {
+      if (isPureAppend && !canQueueAdd(s, room.me)) {
+        toast(hostOnlyBlocked ? "Only the host controls the music in this room" : "Only the host or DJs can add songs to the queue in this room");
+        apply(room);
+        return;
+      }
+      if (!isPureAppend && !canQueueEdit(s, room.me)) {
+        toast(hostOnlyBlocked ? "Only the host controls the music in this room" : "Only the host or DJs can edit the queue in this room");
+        apply(room);
+        return;
+      }
+    }
+  }
+
+  // Said only for songs the listener added: one played from a playlist that has a few just leaves them out.
+  for (const text of want.says) toast(text);
   // Nothing new for the room (none of the songs added could go in): the queue goes back to the room's.
-  if (!want.lead && !want.note && track?.id === s.track?.id && playing === s.playing && ids(queue) === ids(s.queue)) {
+  if (!want.lead && !want.note && rawTrack?.id === s.track?.id && playing === s.playing && ids(rawQueue) === ids(s.queue)) {
     apply(room);
     return;
   }
+  const meName = s.members.find((m) => m.userId === room.me)?.name ?? null;
+  const track = prepareRoomTrack(rawTrack, s.track, s.queue, room.me, meName);
+  const queue = prepareRoomQueue(rawQueue, s.queue, room.me, meName);
   const change: RoomChange = {
     baseSeq: s.seq,
     track,
@@ -157,6 +256,7 @@ async function send(): Promise<void> {
   try {
     const view = await requireBridge().roomUpdate(change);
     useRoom.setState({ view });
+    useRoom.getState().noteTrackPlayed(view.state?.track ?? null);
     inFlight = false;
     apply(view);
   } catch (err) {
@@ -183,7 +283,7 @@ function watchPlayer(): () => void {
     // no common start, and nobody did it.
     const ended = !!before && prev.duration > 0 && prev.position >= prev.duration - 2;
     if (cur?.id !== before?.id) {
-      propose(!ended, ended ? "" : `played ${cur?.title ?? "a song"}`);
+      propose(!ended, ended ? "" : `played ${cur?.title ?? "a song"}`, [], ended);
     } else if (p.seekNonce !== prev.seekNonce) {
       propose(true, "");
     } else if (p.playing !== prev.playing) {
@@ -193,7 +293,7 @@ function watchPlayer(): () => void {
         queueMicrotask(() => apply(useRoom.getState().view));
         return;
       }
-      propose(p.playing, p.playing ? "pressed play" : ended ? "" : "paused");
+      propose(p.playing, p.playing ? "pressed play" : ended ? "" : "paused", [], ended);
     } else if (ids(p.queue.slice(p.index + 1)) !== ids(prev.queue.slice(prev.index + 1))) {
       // Named by what reaches the room: none from this computer, and only what fits in its queue.
       const had = new Set(prev.queue.slice(prev.index + 1).map((t) => t.id));
@@ -296,7 +396,9 @@ async function enter(open: () => Promise<RoomView>, starting: boolean): Promise<
   try {
     await setAside();
     const view = await open();
+    useRoom.getState().clearSessionExtras();
     useRoom.setState({ view });
+    useRoom.getState().noteTrackPlayed(view.state?.track ?? null);
     quietly(() => {
       usePlayer.getState().dropAutoplay();
       usePlayer.setState({ shuffle: false, repeat: "off", unshuffled: null });
@@ -319,7 +421,8 @@ async function enter(open: () => Promise<RoomView>, starting: boolean): Promise<
   }
 }
 
-export const startRoom = (): Promise<void> => enter(() => requireBridge().roomCreate(), true);
+export const startRoom = (opts?: RoomCreateOptions): Promise<void> =>
+  enter(() => (opts ? requireBridge().roomCreate(opts) : requireBridge().roomCreate()), true);
 export const joinRoom = (code: string): Promise<void> => enter(() => requireBridge().roomJoin(code), false);
 
 export async function leaveRoom(): Promise<void> {
@@ -331,15 +434,119 @@ export async function leaveRoom(): Promise<void> {
   }
 }
 
+export async function updateRoomSettings(patch: RoomSettingsPatch): Promise<boolean> {
+  try {
+    const view = await requireBridge().roomUpdateSettings(patch);
+    useRoom.setState({ view });
+    return true;
+  } catch (err) {
+    toast(ipcMessage(err, "Couldn't update room settings"), "error");
+    return false;
+  }
+}
+
+export async function setMemberPerms(userId: string, role: RoomMemberRole, permsOverride?: number | null): Promise<boolean> {
+  try {
+    const view = await requireBridge().roomSetMemberPerms(userId, role, permsOverride ?? null);
+    useRoom.setState({ view });
+    useRoom.getState().dismissControlRequest(userId);
+    return true;
+  } catch (err) {
+    toast(ipcMessage(err, "Couldn't update member permissions"), "error");
+    return false;
+  }
+}
+
+export async function voteSkip(): Promise<boolean> {
+  try {
+    const view = await requireBridge().roomVoteSkip();
+    useRoom.setState({ view });
+    useRoom.getState().noteTrackPlayed(view.state?.track ?? null);
+    apply(view);
+    return true;
+  } catch (err) {
+    toast(ipcMessage(err, "Couldn't vote to skip"), "error");
+    return false;
+  }
+}
+
+export async function resyncRoom(): Promise<boolean> {
+  try {
+    const view = await requireBridge().roomResync();
+    useRoom.setState({ view });
+    if (view.state) apply(view);
+    return true;
+  } catch (err) {
+    toast(ipcMessage(err, "Couldn't resync with the room"), "error");
+    return false;
+  }
+}
+
+export async function sendRoomReaction(emoji: string): Promise<boolean> {
+  try {
+    await requireBridge().roomBroadcastEphemeral({ kind: "reaction", emoji });
+    return true;
+  } catch (err) {
+    toast(ipcMessage(err, "Couldn't send reaction"), "error");
+    return false;
+  }
+}
+
+export async function sendRoomChat(text: string): Promise<boolean> {
+  try {
+    await requireBridge().roomBroadcastEphemeral({ kind: "chat", text });
+    return true;
+  } catch (err) {
+    toast(ipcMessage(err, "Couldn't send message"), "error");
+    return false;
+  }
+}
+
+export async function requestRoomControl(): Promise<boolean> {
+  try {
+    await requireBridge().roomBroadcastEphemeral({ kind: "control_request" });
+    toast("Asked the host for control");
+    return true;
+  } catch (err) {
+    toast(ipcMessage(err, "Couldn't ask for control"), "error");
+    return false;
+  }
+}
+
+export async function setRoomAvatarPrivacy(show: boolean): Promise<boolean> {
+  useSettings.getState().setShareGoogleAvatarInRooms(show);
+  if (!hasBridge()) return true;
+  try {
+    await requireBridge().authSetRoomAvatarPrivacy(show);
+    return true;
+  } catch (err) {
+    toast(ipcMessage(err, "Couldn't update room avatar visibility"), "error");
+    return false;
+  }
+}
+
+function receivedEphemeral(evt: RoomEphemeralEvent): void {
+  if (!inRoom()) return;
+  if (evt.kind === "chat") {
+    useRoom.getState().pushChat(evt);
+  } else if (evt.kind === "control_request") {
+    useRoom.getState().pushControlRequest(evt);
+  } else if (evt.kind === "reaction") {
+    for (const cb of reactionListeners) cb(evt);
+  }
+}
+
 /** A room's change of state from main: applied, or (the room gone) the listener's own queue back. */
 function received(view: RoomView): void {
   const was = inRoom();
   useRoom.setState({ view });
   if (view.state) {
+    useRoom.getState().noteTrackPlayed(view.state.track);
     if (!intent && !inFlight) apply(view);
   } else if (was) {
     cancelStart();
     sittingOut = null;
+    useRoom.getState().clearSessionExtras();
     if (view.problem) toast(view.problem);
     void bringBack();
   }
@@ -367,7 +574,13 @@ async function takeInvite(): Promise<void> {
 export function listenForRooms(): () => void {
   if (!hasBridge()) return () => undefined;
   const bridge = requireBridge();
-  const stops = [watchPlayer(), watchDrift(), bridge.onRoomState(received), bridge.onRoomInvite(() => void takeInvite())];
+  const stops = [
+    watchPlayer(),
+    watchDrift(),
+    bridge.onRoomState(received),
+    ...(bridge.onRoomEphemeral ? [bridge.onRoomEphemeral(receivedEphemeral)] : []),
+    bridge.onRoomInvite(() => void takeInvite()),
+  ];
   void bridge
     .roomCurrent()
     .then((view) => {

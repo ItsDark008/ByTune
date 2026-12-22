@@ -16,7 +16,17 @@ import type { RealtimeChannel, SupabaseClient } from "@supabase/supabase-js";
 import * as persist from "./persist";
 import * as auth from "./supabase";
 import { clockOffset, MAX_ROOM_QUEUE, roomState, roomTrack, type ClockSample } from "../../src/lib/roomSync";
-import type { RoomChange, RoomState, RoomView, Track } from "../../src/types";
+import type {
+  RoomChange,
+  RoomCreateOptions,
+  RoomEphemeralEvent,
+  RoomEphemeralInput,
+  RoomMemberRole,
+  RoomSettingsPatch,
+  RoomState,
+  RoomView,
+  Track,
+} from "../../src/types";
 
 const STASH = "room-stash";
 const PING_MS = 30_000;
@@ -26,10 +36,25 @@ const QUEUE_BYTES = 120_000;
 const OLD_MAX_QUEUE = 25;
 /** Unheard from for this long, a member has been let go (0004: after 3 minutes without a check-in). */
 const AWAY_MS = 2 * 60_000;
+const CTRL_RE = /[\u0000-\u001f\u007f]/;
+
+/** Outgoing / incoming sliding-window rate limits for ephemeral broadcasts on `room-social:<id>`. */
+const OUT_LIMITS = {
+  reaction: { max: 3, windowMs: 5_000, error: "Slow down a bit with reactions." },
+  chat: { max: 1, windowMs: 2_000, error: "Slow down a bit before sending another message." },
+  control_request: { max: 1, windowMs: 30_000, error: "You already asked for control recently. Please wait a moment." },
+} as const;
+
+const IN_LIMITS = {
+  reaction: { max: 6, windowMs: 5_000 },
+  chat: { max: 3, windowMs: 4_000 },
+  control_request: { max: 1, windowMs: 20_000 },
+} as const;
 
 let state: RoomState | null = null;
 let problem: string | undefined;
 let channel: RealtimeChannel | null = null;
+let socialChannel: RealtimeChannel | null = null;
 let samples: ClockSample[] = [];
 let offsetMs = 0;
 let pingTimer: ReturnType<typeof setInterval> | null = null;
@@ -37,7 +62,28 @@ let retryTimer: ReturnType<typeof setTimeout> | null = null;
 let retryMs = 1000;
 /** When the room last answered this listener as one of its members. */
 let lastHeard = 0;
+let ephemeralSeq = 0;
+const outWindows = new Map<string, number[]>();
+const inWindows = new Map<string, number[]>();
 let publish: (view: RoomView) => void = () => undefined;
+let publishEphemeral: (event: RoomEphemeralEvent) => void = () => undefined;
+
+function takeWindow(map: Map<string, number[]>, key: string, max: number, windowMs: number, now = Date.now()): boolean {
+  const cutoff = now - windowMs;
+  const recent = (map.get(key) ?? []).filter((t) => t > cutoff);
+  if (recent.length >= max) {
+    map.set(key, recent);
+    return false;
+  }
+  recent.push(now);
+  map.set(key, recent);
+  if (map.size > 200) {
+    for (const [k, v] of map) {
+      if (v.every((t) => t <= cutoff)) map.delete(k);
+    }
+  }
+  return true;
+}
 
 /** Out of the room: after being out of touch long enough, that was for being away. */
 const outOfRoom = (otherwise: string): string =>
@@ -46,6 +92,11 @@ const outOfRoom = (otherwise: string): string =>
 /** Where the room's changes go (main sends them to the page). */
 export function onRoomChange(send: (view: RoomView) => void): void {
   publish = send;
+}
+
+/** Where ephemeral social events (reactions, chat, control requests) go. */
+export function onRoomEphemeral(send: (event: RoomEphemeralEvent) => void): void {
+  publishEphemeral = send;
 }
 
 /** Who is in rooms here: the server client signed in for them, and their id on it. */
@@ -127,11 +178,46 @@ function take(raw: unknown, timing?: { sentAt: number; receivedAt: number }): vo
   publish(roomView());
 }
 
+function handleIncomingSocial(kind: RoomEphemeralEvent["kind"], raw: unknown): void {
+  if (!state || !raw || typeof raw !== "object") return;
+  const p = raw as Record<string, unknown>;
+  const senderId = typeof p.senderId === "string" ? p.senderId : "";
+  // Never duplicate our own broadcasts (belt-and-suspenders alongside broadcast.self = false).
+  if (!senderId || senderId === account?.userId) return;
+  // Must be a current member; always use server-authoritative name & avatar from state.members.
+  const member = state.members.find((m) => m.userId === senderId);
+  if (!member) return;
+  const lim = IN_LIMITS[kind];
+  if (!takeWindow(inWindows, `${kind}:${senderId}`, lim.max, lim.windowMs)) return;
+
+  const id = typeof p.id === "string" && p.id.length <= 64 ? p.id : `rx_${Date.now()}_${++ephemeralSeq}`;
+  const sentAt = Date.now();
+  const base = {
+    id,
+    senderId,
+    senderName: member.name,
+    ...(member.avatarUrl !== undefined ? { senderAvatarUrl: member.avatarUrl } : {}),
+    sentAt,
+  };
+  if (kind === "reaction") {
+    const emoji = typeof p.emoji === "string" ? p.emoji.trim() : "";
+    if (!emoji || emoji.length > 16 || CTRL_RE.test(emoji)) return;
+    publishEphemeral({ kind: "reaction", ...base, emoji });
+  } else if (kind === "chat") {
+    const text = typeof p.text === "string" ? p.text.trim() : "";
+    if (!text || text.length > 160 || CTRL_RE.test(text)) return;
+    publishEphemeral({ kind: "chat", ...base, text });
+  } else if (kind === "control_request") {
+    publishEphemeral({ kind: "control_request", ...base });
+  }
+}
+
 async function listen(roomId: string): Promise<void> {
   const c = (await signedIn()).client;
   await stopListening();
   // Private channels authorize with the signed-in user's token (the realtime.messages policy).
   await c.realtime.setAuth();
+  // Authoritative server-only state topic: members have SELECT-only policy, never INSERT.
   const ch = c.channel(`room:${roomId}`, { config: { private: true } });
   ch.on("broadcast", { event: "state" }, (msg) => take(msg.payload));
   channel = ch;
@@ -144,6 +230,15 @@ async function listen(roomId: string): Promise<void> {
       reconnect();
     }
   });
+
+  // Dedicated social topic for client ephemeral broadcasts (isolated from authoritative state).
+  // broadcast.self = false prevents echoing sender's own messages back.
+  const sch = c.channel(`room-social:${roomId}`, { config: { private: true, broadcast: { self: false } } });
+  sch.on("broadcast", { event: "reaction" }, (msg) => handleIncomingSocial("reaction", msg.payload));
+  sch.on("broadcast", { event: "chat" }, (msg) => handleIncomingSocial("chat", msg.payload));
+  sch.on("broadcast", { event: "control_request" }, (msg) => handleIncomingSocial("control_request", msg.payload));
+  socialChannel = sch;
+  sch.subscribe();
 }
 
 function reconnect(): void {
@@ -157,8 +252,12 @@ function reconnect(): void {
 
 async function stopListening(): Promise<void> {
   const ch = channel;
+  const sch = socialChannel;
   channel = null;
-  if (ch) await (account?.client ?? auth.getClient())?.removeChannel(ch).catch(() => undefined);
+  socialChannel = null;
+  const client = account?.client ?? auth.getClient();
+  if (ch) await client?.removeChannel(ch).catch(() => undefined);
+  if (sch) await client?.removeChannel(sch).catch(() => undefined);
 }
 
 async function ping(): Promise<void> {
@@ -178,6 +277,8 @@ function end(why?: string): void {
   pingTimer = null;
   retryTimer = null;
   void stopListening();
+  outWindows.clear();
+  inWindows.clear();
   state = null;
   problem = why;
   publish(roomView());
@@ -198,8 +299,22 @@ async function enter(raw: unknown): Promise<RoomView> {
   return roomView();
 }
 
-export async function createRoom(): Promise<RoomView> {
-  return enter(await rpc("room_create"));
+export async function createRoom(opts?: RoomCreateOptions): Promise<RoomView> {
+  const hasOpts =
+    !!opts &&
+    (opts.title !== undefined ||
+      opts.mood !== undefined ||
+      opts.defaultPerms !== undefined ||
+      opts.maxMembers !== undefined);
+  if (!hasOpts) return enter(await rpc("room_create"));
+  return enter(
+    await rpc("room_create", {
+      p_title: opts.title ?? null,
+      p_mood: opts.mood ?? null,
+      p_default_perms: opts.defaultPerms ?? 15,
+      p_max_members: opts.maxMembers ?? 10,
+    })
+  );
 }
 
 export async function joinRoom(code: string): Promise<RoomView> {
@@ -263,6 +378,81 @@ export async function setHostOnly(on: boolean): Promise<RoomView> {
   return roomView();
 }
 
+export async function updateRoomSettings(patch: RoomSettingsPatch): Promise<RoomView> {
+  if (!state) throw new Error("You're not in a room.");
+  take(
+    await rpc("room_update_settings", {
+      p_room: state.id,
+      p_title: patch.title === undefined ? null : (patch.title ?? ""),
+      p_mood: patch.mood === undefined ? null : (patch.mood ?? ""),
+      p_default_perms: patch.defaultPerms ?? null,
+      p_max_members: patch.maxMembers ?? null,
+      p_locked: patch.locked ?? null,
+      p_theme_mode: patch.themeMode ?? null,
+      p_accent_color: patch.accentColor === undefined ? null : (patch.accentColor ?? ""),
+      p_vote_skip: patch.voteSkipEnabled ?? null,
+    })
+  );
+  return roomView();
+}
+
+export async function setMemberPerms(userId: string, role: RoomMemberRole, permsOverride?: number | null): Promise<RoomView> {
+  if (!state) throw new Error("You're not in a room.");
+  take(
+    await rpc("room_set_member_perms", {
+      p_room: state.id,
+      p_user: userId,
+      p_role: role,
+      p_perms_override: permsOverride ?? null,
+    })
+  );
+  return roomView();
+}
+
+export async function voteSkip(): Promise<RoomView> {
+  if (!state) throw new Error("You're not in a room.");
+  take(await rpc("room_vote_skip", { p_room: state.id }));
+  return roomView();
+}
+
+export async function broadcastEphemeral(input: RoomEphemeralInput): Promise<RoomEphemeralEvent> {
+  if (!state || !account?.userId) throw new Error("You're not in a room.");
+  if (!socialChannel) throw new Error("Room live channel isn't connected yet.");
+  const lim = OUT_LIMITS[input.kind];
+  if (!takeWindow(outWindows, input.kind, lim.max, lim.windowMs)) {
+    throw new Error(lim.error);
+  }
+  const me = state.members.find((m) => m.userId === account!.userId);
+  const id = `tx_${Date.now()}_${++ephemeralSeq}`;
+  const sentAt = Date.now();
+  const base = {
+    id,
+    senderId: account.userId,
+    senderName: me?.name ?? "Someone",
+    ...(me?.avatarUrl !== undefined ? { senderAvatarUrl: me.avatarUrl } : {}),
+    sentAt,
+  };
+  let evt: RoomEphemeralEvent;
+  if (input.kind === "reaction") {
+    const emoji = input.emoji.trim();
+    if (!emoji || emoji.length > 16 || CTRL_RE.test(emoji)) throw new Error("Invalid reaction.");
+    evt = { kind: "reaction", ...base, emoji };
+  } else if (input.kind === "chat") {
+    const text = input.text.trim();
+    if (!text || text.length > 160 || CTRL_RE.test(text)) throw new Error("Message must be 1 to 160 characters.");
+    evt = { kind: "chat", ...base, text };
+  } else {
+    evt = { kind: "control_request", ...base };
+  }
+
+  const res = await socialChannel.send({ type: "broadcast", event: evt.kind, payload: evt });
+  if (res !== "ok" && res !== undefined) {
+    throw new Error("Couldn't send that to the room right now.");
+  }
+  publishEphemeral(evt);
+  return evt;
+}
+
 export async function makeHost(userId: string): Promise<RoomView> {
   if (!state) throw new Error("You're not in a room.");
   take(await rpc("room_make_host", { p_room: state.id, p_user: userId }));
@@ -275,12 +465,12 @@ export async function removeMember(userId: string): Promise<RoomView> {
   return roomView();
 }
 
-/** Back from sleep: the clock may have jumped, and updates were missed. */
-export function resync(): void {
-  if (!state) return;
-  void measureClock()
-    .catch(() => undefined)
-    .then(() => ping());
+/** Back from sleep or user-requested 1-click resync: re-measure server clock and refresh room state. */
+export async function resync(): Promise<RoomView> {
+  if (!state) return roomView();
+  await measureClock().catch(() => undefined);
+  await ping();
+  return roomView();
 }
 
 /* ---------------- the listener's own queue, set aside ---------------- */

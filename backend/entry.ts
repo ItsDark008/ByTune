@@ -75,9 +75,10 @@ import * as stats from "./services/stats";
 import * as auth from "./services/supabase";
 import * as sync from "./services/sync";
 import { DISPLAY_NAME_MAX, displayNameProblem, normalizeDisplayName } from "../src/lib/account-validators";
+import { normalizeRoomAvatarUrl } from "../src/lib/avatar";
 import { accountsOpen } from "../src/lib/config";
 import { roomCodeIn } from "../src/lib/roomSync";
-import type { Track } from "../src/types";
+import type { RoomCreateOptions, RoomEphemeralInput, RoomMemberRole, RoomSettingsPatch, Track } from "../src/types";
 
 /* ------------------------------------------------------------------ */
 /* NDJSON stdio transport                                             */
@@ -200,10 +201,37 @@ function googleDisplayName(name: string): string | null {
 
 type ServerAccount = { client: NonNullable<ReturnType<typeof auth.getClient>>; userId: string };
 
-async function shareNameWithRooms(account: ServerAccount, name: string | null | undefined): Promise<void> {
-  if (!name) return;
-  const { error } = await account.client.from("display_names").upsert({ user_id: account.userId, name });
-  if (error) console.warn("[bytune-sidecar] rooms name:", error.message);
+function roomAvatarPrivacyOn(): boolean {
+  const raw = persist.readData("settings") as { state?: { shareGoogleAvatarInRooms?: unknown } } | null;
+  return raw?.state?.shareGoogleAvatarInRooms !== false;
+}
+
+function currentGoogleAvatarUrl(): string | null {
+  return normalizeRoomAvatarUrl(auth.sessionInfo().avatarUrl ?? google.identity()?.picture ?? null);
+}
+
+async function shareProfileWithRooms(
+  account: ServerAccount,
+  name: string | null | undefined,
+  opts?: { showAvatar?: boolean; avatarUrl?: string | null; strict?: boolean }
+): Promise<void> {
+  const s = auth.sessionInfo();
+  const cleanName = normalizeDisplayName(name ?? s.displayName ?? s.username ?? "") || "Listener";
+  const showAvatar = opts?.showAvatar ?? roomAvatarPrivacyOn();
+  const avatarUrl = showAvatar ? normalizeRoomAvatarUrl(opts?.avatarUrl !== undefined ? opts.avatarUrl : currentGoogleAvatarUrl()) : null;
+  const { error } = await account.client
+    .from("display_names")
+    .upsert({ user_id: account.userId, name: cleanName, avatar_url: avatarUrl, show_avatar: showAvatar });
+  if (!error) return;
+  // Older server (pre-0008): display_names has only user_id + name.
+  if (!opts?.strict && /column .* does not exist|schema cache/i.test(error.message)) {
+    if (!name) return;
+    const { error: fallbackErr } = await account.client.from("display_names").upsert({ user_id: account.userId, name: cleanName });
+    if (fallbackErr) console.warn("[bytune-sidecar] rooms name:", fallbackErr.message);
+    return;
+  }
+  if (opts?.strict) throw new Error(error.message);
+  console.warn("[bytune-sidecar] rooms profile:", error.message);
 }
 
 async function roomsAccountNow(): Promise<rooms.RoomsAccount> {
@@ -211,12 +239,14 @@ async function roomsAccountNow(): Promise<rooms.RoomsAccount> {
   if (s.mode !== "account" || !s.userId) throw new Error("Rooms need an account: sign in first.");
   if (s.kind === "drive") {
     const account = await roomsAuth.roomsAccount(s.userId);
-    await shareNameWithRooms(account, s.displayName);
+    await shareProfileWithRooms(account, s.displayName);
     return account;
   }
   const c = auth.getClient();
   if (!c) throw new Error("Rooms need an account: sign in first.");
-  return { client: c, userId: s.userId };
+  const account = { client: c, userId: s.userId };
+  await shareProfileWithRooms(account, s.displayName ?? s.username);
+  return account;
 }
 
 async function bringOldGoogleLibrary(): Promise<void> {
@@ -294,6 +324,9 @@ async function initSidecar(cfg: Partial<HostConfig>): Promise<{ ready: true }> {
   });
   rooms.onRoomChange((view) => {
     emitEvent("room:state", view);
+  });
+  rooms.onRoomEphemeral((evt) => {
+    emitEvent("room:ephemeral", evt);
   });
   downloads.addDownloadListener((e) => {
     if (e.type === "done" && e.path) downloaded.noteDownloaded(e.id, e.path);
@@ -743,8 +776,34 @@ export async function dispatch(method: string, params: unknown[]): Promise<unkno
     // Rooms
     case "room:current":
       return rooms.roomView();
-    case "room:create":
-      return rooms.createRoom();
+    case "room:create": {
+      const raw = params[0];
+      if (raw === undefined || raw === null) return rooms.createRoom();
+      if (typeof raw !== "object" || Array.isArray(raw)) throw new Error("Invalid room options.");
+      const o = raw as Record<string, unknown>;
+      const opts: RoomCreateOptions = {};
+      if (o.title !== undefined) {
+        if (o.title !== null && (typeof o.title !== "string" || o.title.length > 60)) throw new Error("Invalid room name.");
+        opts.title = o.title;
+      }
+      if (o.mood !== undefined) {
+        if (o.mood !== null && (typeof o.mood !== "string" || o.mood.length > 100)) throw new Error("Invalid room description.");
+        opts.mood = o.mood;
+      }
+      if (o.defaultPerms !== undefined) {
+        if (typeof o.defaultPerms !== "number" || !Number.isInteger(o.defaultPerms) || o.defaultPerms < 0 || o.defaultPerms > 15) {
+          throw new Error("Invalid room permissions.");
+        }
+        opts.defaultPerms = o.defaultPerms;
+      }
+      if (o.maxMembers !== undefined) {
+        if (typeof o.maxMembers !== "number" || !Number.isInteger(o.maxMembers) || o.maxMembers < 2 || o.maxMembers > 50) {
+          throw new Error("Room limit must be between 2 and 50.");
+        }
+        opts.maxMembers = o.maxMembers;
+      }
+      return rooms.createRoom(opts);
+    }
     case "room:join": {
       const code = params[0];
       const c = typeof code === "string" && code.length <= 100 ? roomCodeIn(code) : null;
@@ -779,6 +838,81 @@ export async function dispatch(method: string, params: unknown[]): Promise<unkno
       if (typeof params[0] !== "boolean") throw new Error("Not a setting");
       return rooms.setHostOnly(params[0]);
     }
+    case "room:updateSettings": {
+      const raw = params[0];
+      if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error("Invalid room settings.");
+      const o = raw as Record<string, unknown>;
+      const patch: RoomSettingsPatch = {};
+      if (o.title !== undefined) {
+        if (o.title !== null && (typeof o.title !== "string" || o.title.length > 60)) throw new Error("Invalid room name.");
+        patch.title = o.title;
+      }
+      if (o.mood !== undefined) {
+        if (o.mood !== null && (typeof o.mood !== "string" || o.mood.length > 100)) throw new Error("Invalid room description.");
+        patch.mood = o.mood;
+      }
+      if (o.defaultPerms !== undefined) {
+        if (typeof o.defaultPerms !== "number" || !Number.isInteger(o.defaultPerms) || o.defaultPerms < 0 || o.defaultPerms > 15) {
+          throw new Error("Invalid room permissions.");
+        }
+        patch.defaultPerms = o.defaultPerms;
+      }
+      if (o.maxMembers !== undefined) {
+        if (typeof o.maxMembers !== "number" || !Number.isInteger(o.maxMembers) || o.maxMembers < 2 || o.maxMembers > 50) {
+          throw new Error("Room limit must be between 2 and 50.");
+        }
+        patch.maxMembers = o.maxMembers;
+      }
+      if (o.locked !== undefined) {
+        if (typeof o.locked !== "boolean") throw new Error("Invalid lock setting.");
+        patch.locked = o.locked;
+      }
+      if (o.themeMode !== undefined) {
+        if (o.themeMode !== "artwork" && o.themeMode !== "custom") throw new Error("Invalid theme mode.");
+        patch.themeMode = o.themeMode;
+      }
+      if (o.accentColor !== undefined) {
+        if (o.accentColor !== null && (typeof o.accentColor !== "string" || !/^#[0-9A-Fa-f]{6}$/.test(o.accentColor))) {
+          throw new Error("Invalid accent color.");
+        }
+        patch.accentColor = o.accentColor;
+      }
+      if (o.voteSkipEnabled !== undefined) {
+        if (typeof o.voteSkipEnabled !== "boolean") throw new Error("Invalid vote-skip setting.");
+        patch.voteSkipEnabled = o.voteSkipEnabled;
+      }
+      return rooms.updateRoomSettings(patch);
+    }
+    case "room:setMemberPerms": {
+      const userId = uuidArg(params[0]);
+      const role = params[1];
+      if (role !== "member" && role !== "dj" && role !== "listener") throw new Error("Invalid role.");
+      const override = params[2];
+      if (override !== undefined && override !== null && (typeof override !== "number" || !Number.isInteger(override) || override < 0 || override > 15)) {
+        throw new Error("Invalid member permissions.");
+      }
+      return rooms.setMemberPerms(userId, role as RoomMemberRole, (override ?? null) as number | null);
+    }
+    case "room:voteSkip":
+      return rooms.voteSkip();
+    case "room:broadcastEphemeral": {
+      const raw = params[0];
+      if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error("Invalid room message.");
+      const o = raw as Record<string, unknown>;
+      let input: RoomEphemeralInput;
+      if (o.kind === "reaction") {
+        if (typeof o.emoji !== "string" || o.emoji.length > 24) throw new Error("Invalid reaction.");
+        input = { kind: "reaction", emoji: o.emoji };
+      } else if (o.kind === "chat") {
+        if (typeof o.text !== "string" || o.text.length > 200) throw new Error("Invalid message.");
+        input = { kind: "chat", text: o.text };
+      } else if (o.kind === "control_request") {
+        input = { kind: "control_request" };
+      } else {
+        throw new Error("Invalid room message kind.");
+      }
+      return rooms.broadcastEphemeral(input);
+    }
     case "room:makeHost":
       return rooms.makeHost(uuidArg(params[0]));
     case "room:remove":
@@ -793,8 +927,7 @@ export async function dispatch(method: string, params: unknown[]): Promise<unkno
     case "room:unstash":
       return rooms.unstash();
     case "room:resync":
-      rooms.resync();
-      return true;
+      return rooms.resync();
 
     // Auth & Sync
     case "auth:getSession":
@@ -829,7 +962,7 @@ export async function dispatch(method: string, params: unknown[]): Promise<unkno
           (inDrive ? await cloud.name().catch(() => null) : null) ??
           (migrateGuest ? auth.carriedGuestName() : null) ??
           googleDisplayName(identity.name);
-        await auth.setDriveProfile({ userId, email: identity.email, displayName: name ?? undefined });
+        await auth.setDriveProfile({ userId, email: identity.email, displayName: name ?? undefined, avatarUrl: identity.picture });
         await transition.changeOwner(userId, migrateGuest);
         rooms.forgetAccount();
         if (previous !== userId) {
@@ -867,7 +1000,7 @@ export async function dispatch(method: string, params: unknown[]): Promise<unkno
         const remoteName = await cloud.name().catch(() => null);
         const name = before.displayName ?? remoteName ?? googleDisplayName(identity.name);
         const previousOwner = transition.currentOwner();
-        await auth.setDriveProfile({ userId, email: identity.email, displayName: name ?? undefined, legacyUserId: server?.userId });
+        await auth.setDriveProfile({ userId, email: identity.email, displayName: name ?? undefined, avatarUrl: identity.picture, legacyUserId: server?.userId });
         await transition.adoptOwner(userId);
         rooms.forgetAccount();
         await spotify.moveSpotify(previousOwner, userId);
@@ -931,7 +1064,22 @@ export async function dispatch(method: string, params: unknown[]): Promise<unkno
       if (info.kind === "drive" && info.userId && info.displayName) {
         await currentDrive()?.setName(info.displayName).catch(() => undefined);
         const room = await roomsAuth.currentRoomsAccount(info.userId).catch(() => null);
-        if (room) await shareNameWithRooms(room, info.displayName);
+        if (room) await shareProfileWithRooms(room, info.displayName);
+      }
+      return sessionView();
+    }
+    case "auth:setRoomAvatarPrivacy": {
+      if (typeof params[0] !== "boolean") throw new Error("Invalid avatar privacy setting.");
+      const show = params[0];
+      const s = auth.sessionInfo();
+      if (s.mode !== "account" || !s.userId) return sessionView();
+      if (s.kind === "drive") {
+        const existing = await roomsAuth.currentRoomsAccount(s.userId).catch(() => null);
+        const account = existing ?? (rooms.roomView().state ? await roomsAuth.roomsAccount(s.userId) : null);
+        if (account) await shareProfileWithRooms(account, s.displayName, { showAvatar: show, strict: true });
+      } else {
+        const c = auth.getClient();
+        if (c) await shareProfileWithRooms({ client: c, userId: s.userId }, s.displayName ?? s.username, { showAvatar: show, strict: true });
       }
       return sessionView();
     }

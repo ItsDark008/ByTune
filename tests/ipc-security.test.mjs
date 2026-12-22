@@ -63,6 +63,7 @@ async function harness({ legacyStores = false } = {}) {
       };
       if (name === "./services/rooms") return {
         onRoomChange() {},
+        onRoomEphemeral() {},
         forgetAccount() {},
         joinRoom: (code) => { calls.push(["join", code]); return {}; },
         updateRoom: (change) => { calls.push(["update", JSON.parse(JSON.stringify(change))]); return {}; },

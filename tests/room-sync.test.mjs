@@ -84,3 +84,109 @@ test("a room's state is checked field by field", async () => {
   assert.equal(roomState({ ...raw, track: { id: "local:x" } }).track, null);
   assert.equal(roomState("nope"), null);
 });
+
+test("0008 v2 state fields, permissions bitmask, vote-skip threshold, and track attribution", async () => {
+  const {
+    roomState,
+    roomTrack,
+    effectivePerms,
+    canPlayback,
+    canSkip,
+    canQueueAdd,
+    canQueueEdit,
+    voteSkipThreshold,
+  } = await mod;
+  const ALICE = "00000000-0000-4000-8000-00000000000a";
+  const BOB = "00000000-0000-4000-8000-00000000000b";
+  const CAROL = "00000000-0000-4000-8000-00000000000c";
+
+  // Track attribution preserved when valid, stripped when invalid.
+  assert.deepEqual(
+    roomTrack({ id: "dQw4w9WgXcQ", title: "Song", artist: "A", duration: 200, addedBy: { userId: BOB, name: "  Bob  ", extra: 1 } }).addedBy,
+    { userId: BOB, name: "Bob" }
+  );
+  assert.equal(roomTrack({ id: "dQw4w9WgXcQ", addedBy: { userId: "not-a-uuid", name: "Bob" } }).addedBy, undefined);
+
+  const s = roomState({
+    id: "8d2f2a44-0000-4000-8000-000000000001",
+    code: "ABC234",
+    hostId: ALICE,
+    hostOnly: false,
+    defaultPerms: 4,
+    maxMembers: 12,
+    title: "Late Night",
+    mood: "Lo-fi & chill",
+    themeMode: "custom",
+    accentColor: "#8F9BF4",
+    locked: true,
+    voteSkipEnabled: true,
+    skipVotes: [BOB, "bad-id", BOB],
+    track: null,
+    positionMs: 0,
+    anchorMs: 1_793_000_000_000,
+    playing: false,
+    queue: [],
+    activity: [],
+    members: [
+      { userId: ALICE, name: "alice", lastSeenMs: 5, role: "member", perms: 15, permsOverride: null, avatarUrl: "https://lh3.googleusercontent.com/a/abc=s400-c" },
+      { userId: BOB, name: "bob", lastSeenMs: 5, role: "member", perms: 4, permsOverride: null, avatarUrl: "https://evil.example/x.png" },
+      { userId: CAROL, name: "carol", lastSeenMs: 5, role: "dj", perms: 15, permsOverride: null, avatarUrl: null },
+    ],
+    seq: 3,
+  });
+
+  assert.equal(s.title, "Late Night");
+  assert.equal(s.mood, "Lo-fi & chill");
+  assert.equal(s.defaultPerms, 4);
+  assert.equal(s.maxMembers, 12);
+  assert.equal(s.locked, true);
+  assert.equal(s.themeMode, "custom");
+  assert.equal(s.accentColor, "#8F9BF4");
+  assert.equal(s.voteSkipEnabled, true);
+  assert.deepEqual(s.skipVotes, [BOB]);
+  assert.equal(s.members[0].avatarUrl, "https://lh3.googleusercontent.com/a/abc=s96-c");
+  assert.equal(s.members[1].avatarUrl, null, "non-Google avatar rejected");
+
+  assert.equal(effectivePerms(s, ALICE), 15);
+  assert.equal(effectivePerms(s, BOB), 4);
+  assert.equal(canQueueAdd(s, BOB), true);
+  assert.equal(canQueueEdit(s, BOB), false);
+  assert.equal(canSkip(s, BOB), false);
+  assert.equal(canPlayback(s, BOB), false);
+  assert.equal(canSkip(s, CAROL), true);
+
+  // Strict majority: 1->1, 2->2, 3->2, 4->3
+  assert.equal(voteSkipThreshold(1), 1);
+  assert.equal(voteSkipThreshold(2), 2);
+  assert.equal(voteSkipThreshold(3), 2);
+  assert.equal(voteSkipThreshold(4), 3);
+});
+
+test("normalizeRoomAvatarUrl handles Google sizing suffixes, query strings, and rejects unsafe URLs", async () => {
+  const avMod = await build({
+    entryPoints: [fileURLToPath(new URL("../src/lib/avatar.ts", import.meta.url))],
+    bundle: true, platform: "node", format: "esm", write: false,
+  }).then((r) => import(`data:text/javascript;base64,${Buffer.from(r.outputFiles[0].text).toString("base64")}`));
+  const { normalizeRoomAvatarUrl } = avMod;
+
+  assert.equal(
+    normalizeRoomAvatarUrl("https://lh3.googleusercontent.com/a/ACg8ocXYZ=s400-c"),
+    "https://lh3.googleusercontent.com/a/ACg8ocXYZ=s96-c"
+  );
+  assert.equal(
+    normalizeRoomAvatarUrl("https://lh5.googleusercontent.com/a/ACg8ocXYZ=s96-c-mo?sz=256&keep=1#frag"),
+    "https://lh5.googleusercontent.com/a/ACg8ocXYZ=s96-c?keep=1"
+  );
+  assert.equal(
+    normalizeRoomAvatarUrl("https://lh3.googleusercontent.com/a/ACg8ocNoSuffix"),
+    "https://lh3.googleusercontent.com/a/ACg8ocNoSuffix=s96-c"
+  );
+  for (const bad of [
+    null, "", "http://lh3.googleusercontent.com/a/x", "https://evil.example/a/x",
+    "https://user:pass@lh3.googleusercontent.com/a/x", "https://lh3.googleusercontent.com/",
+    "javascript:alert(1)", "data:image/jpeg;base64,AAAA",
+    `https://lh3.googleusercontent.com/a/${"x".repeat(520)}`,
+  ]) {
+    assert.equal(normalizeRoomAvatarUrl(bad), null, String(bad));
+  }
+});
