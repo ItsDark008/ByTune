@@ -20,8 +20,8 @@ use tokio::sync::Mutex;
 
 use crate::AppState;
 
-pub const RELEASES_URL: &str = "https://github.com/rishiteja21/ByTune/releases";
-pub const DOWNLOAD_PAGE: &str = "https://bytune.space";
+pub const RELEASES_URL: &str = "https://github.com/ItsDark008/ByTune/releases";
+pub const DOWNLOAD_PAGE: &str = "https://github.com/ItsDark008/ByTune/releases/latest";
 const FIRST_CHECK_SECS: u64 = 20;
 const CHECK_EVERY_SECS: u64 = 6 * 60 * 60;
 
@@ -447,14 +447,14 @@ mod tests {
     #[test]
     fn extracts_tag_from_github_redirect_location() {
         assert_eq!(
-            tag_from_location(Some("https://github.com/rishiteja21/ByTune/releases/tag/v1.4.0")),
+            tag_from_location(Some("https://github.com/ItsDark008/ByTune/releases/tag/v1.4.0")),
             Some("v1.4.0".to_string())
         );
         assert_eq!(
-            tag_from_location(Some("https://github.com/rishiteja21/ByTune/releases/tag/v1.4.0?ref=x")),
+            tag_from_location(Some("https://github.com/ItsDark008/ByTune/releases/tag/v1.4.0?ref=x")),
             Some("v1.4.0".to_string())
         );
-        assert_eq!(tag_from_location(Some("https://github.com/rishiteja21/ByTune/releases")), None);
+        assert_eq!(tag_from_location(Some("https://github.com/ItsDark008/ByTune/releases")), None);
         assert_eq!(tag_from_location(None), None);
     }
 

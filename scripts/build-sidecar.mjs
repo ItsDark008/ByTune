@@ -155,6 +155,10 @@ const targetExe = path.join(binariesDir, `bytune-sidecar-${triple}${ext}`);
 
 fs.copyFileSync(process.execPath, targetExe);
 
+if (process.platform !== "win32") {
+  fs.chmodSync(targetExe, 0o755);
+}
+
 if (process.platform === "darwin") {
   try {
     execFileSync("codesign", ["--remove-signature", targetExe], { stdio: "inherit" });
@@ -185,6 +189,10 @@ if (process.platform === "win32") {
   execFileSync(process.execPath, [postjectCli, ...postjectArgs], { cwd: root, stdio: "inherit" });
 } else {
   execFileSync(postjectBin, postjectArgs, { cwd: root, stdio: "inherit" });
+}
+
+if (process.platform !== "win32") {
+  fs.chmodSync(targetExe, 0o755);
 }
 
 if (process.platform === "darwin") {

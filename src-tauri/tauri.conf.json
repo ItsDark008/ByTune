@@ -26,6 +26,9 @@
       "icons/icon.ico",
       "icons/icon.icns"
     ],
+    "externalBin": [
+      "binaries/bytune-sidecar"
+    ],
     "resources": {
       "../build/ByTuneMedia.exe": "ByTuneMedia.exe"
     },
