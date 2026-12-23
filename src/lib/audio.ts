@@ -54,6 +54,7 @@ import { shortTitle } from "./format";
 import { createMediaKeyTap } from "./media-key-tap";
 import { useSleepTimer } from "./sleepTimer";
 import { inRoom, stopHere, useRoom } from "../stores/room";
+import { roomPosition } from "./roomSync";
 import {
   deviceChoices,
   outputChangeAction,
@@ -1516,10 +1517,29 @@ async function loadUrl(track: Track, autoplay: boolean, forceRotate: boolean): P
     loadedId = track.id;
     const trim = silenceEdges(track.id);
     if (pendingSeek > 0) {
-      try {
-        a.currentTime = pendingSeek;
-      } catch {
-        /* ignore */
+      const targetSec = pendingSeek;
+      const applyPendingSeek = (): void => {
+        if (loadedId !== track.id) return;
+        let seekTo = targetSec;
+        // In a Room, re-project the live room position at the moment metadata is ready
+        // so late joiners and track switches land in sync immediately instead of waiting for drift tick.
+        if (inRoom()) {
+          const rv = useRoom.getState().view;
+          if (rv.state?.track?.id === track.id) {
+            seekTo = roomPosition(rv.state, Date.now() + rv.offsetMs).ms / 1000;
+          }
+        }
+        try {
+          a.currentTime = seekTo;
+        } catch {
+          /* ignore */
+        }
+      };
+      // Attempt immediate seek (works when metadata is ready or in fake test decks), and also
+      // re-apply on loadedmetadata if the element is still HAVE_NOTHING (readyState < 1).
+      applyPendingSeek();
+      if (a.readyState < 1) {
+        a.addEventListener("loadedmetadata", applyPendingSeek, { once: true });
       }
       pendingSeek = 0;
     } else if (trim && trim.head > 0.05) {

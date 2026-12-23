@@ -84,7 +84,20 @@ function apply(view: RoomView): void {
     const p = usePlayer.getState();
     const current = p.queue[p.index];
     if (!s.track) {
-      if (p.playing) p.setPlaying(false);
+      // Joining or sitting in an empty room must clear the listener's stashed personal queue
+      // so pressing Play doesn't broadcast the old personal queue into the room.
+      if (p.queue.length > 0 || p.playing) {
+        usePlayer.setState({
+          queue: [],
+          index: -1,
+          position: 0,
+          playing: false,
+          autoplayCount: 0,
+          awaitingAutoplay: false,
+          playingFrom: null,
+          unshuffled: null,
+        });
+      }
       return;
     }
     if (current?.id !== s.track.id) {
@@ -155,8 +168,9 @@ function prepareRoomTrack(
 /** `says`: what the listener is told when it goes (songs of theirs that stay out of the room). */
 let intent: { lead: boolean; note: string; says: string[]; ended: boolean } | null = null;
 let sending: Promise<void> = Promise.resolve();
-/** A change is on its way to the room: nothing may put the player back meanwhile. */
-let inFlight = false;
+/** Number of queued/in-flight room updates: while > 0, incoming echoes must not revert local state. */
+let pendingSends = 0;
+let endJitterTimer = 0;
 /** Renderer-side anti-spam limiter & dedup ring for incoming ephemeral events. */
 const ephemeralInLimiter = createSlidingWindowLimiter();
 const seenEphemeralIds = new Set<string>();
@@ -189,7 +203,14 @@ function propose(lead: boolean, note: string, says: string[] = [], ended = false
         ended: intent.ended && ended,
       }
     : { lead, note, says, ended };
-  if (first) queueMicrotask(() => (sending = sending.then(send)));
+  if (first) {
+    pendingSends++;
+    queueMicrotask(() => {
+      sending = sending.then(send).finally(() => {
+        pendingSends = Math.max(0, pendingSends - 1);
+      });
+    });
+  }
 }
 
 async function send(): Promise<void> {
@@ -225,6 +246,15 @@ async function send(): Promise<void> {
       toast(hostOnlyBlocked ? "Only the host controls the music in this room" : "Only the host or DJs can change tracks in this room");
       apply(room);
       return;
+    }
+    // Jumping deep into the shared queue (dropping intermediate tracks) requires QUEUE_EDIT.
+    if (trackChanged && queueChanged) {
+      const isSimpleNext = s.queue.length > 0 && rawTrack?.id === s.queue[0]?.id && ids(rawQueue) === ids(s.queue.slice(1));
+      if (!isSimpleNext && !canQueueEdit(s, room.me)) {
+        toast(hostOnlyBlocked ? "Only the host controls the music in this room" : "Only the host or DJs can edit the queue in this room");
+        apply(room);
+        return;
+      }
     }
     if (!trackChanged && (playingChanged || want.lead) && !canPlayback(s, room.me)) {
       toast(hostOnlyBlocked ? "Only the host controls the music in this room" : "Only the host or DJs can control playback in this room");
@@ -266,17 +296,15 @@ async function send(): Promise<void> {
   };
   // A start or a seek waits here for the room's moment, so it starts with everyone else.
   if (change.lead) quietly(() => usePlayer.getState().setPlaying(false));
-  inFlight = true;
   try {
     const view = await requireBridge().roomUpdate(change);
     useRoom.setState({ view });
     useRoom.getState().noteTrackPlayed(view.state?.track ?? null);
-    inFlight = false;
-    apply(view);
+    // Only apply immediately if no subsequent user action is already queued behind this one.
+    if (!intent && pendingSends <= 1) apply(view);
   } catch (err) {
-    inFlight = false;
     toast(ipcMessage(err, "The room didn't take that"), "error");
-    apply(useRoom.getState().view);
+    if (!intent && pendingSends <= 1) apply(useRoom.getState().view);
   }
 }
 
@@ -297,7 +325,26 @@ function watchPlayer(): () => void {
     // no common start, and nobody did it.
     const ended = !!before && prev.duration > 0 && prev.position >= prev.duration - 2;
     if (cur?.id !== before?.id) {
-      propose(!ended, ended ? "" : `played ${cur?.title ?? "a song"}`, [], ended);
+      if (ended) {
+        const rv = useRoom.getState().view;
+        const isHost = !!rv.state && rv.state.hostId === rv.me;
+        const seqAtEnd = rv.state?.seq;
+        window.clearTimeout(endJitterTimer);
+        if (isHost) {
+          propose(false, "", [], true);
+        } else {
+          // Non-hosts yield briefly so the host advances first without an RPC stampede.
+          const delay = 350 + Math.floor(Math.random() * 550);
+          endJitterTimer = window.setTimeout(() => {
+            endJitterTimer = 0;
+            if (useRoom.getState().view.state?.seq === seqAtEnd) {
+              propose(false, "", [], true);
+            }
+          }, delay);
+        }
+      } else {
+        propose(true, `played ${cur?.title ?? "a song"}`, [], false);
+      }
     } else if (p.seekNonce !== prev.seekNonce) {
       propose(true, "");
     } else if (p.playing !== prev.playing) {
@@ -332,10 +379,11 @@ function watchDrift(): () => void {
     const view = useRoom.getState().view;
     const s = view.state;
     const p = usePlayer.getState();
-    if (!s?.track || applying || intent || inFlight) return;
+    if (!s?.track || applying || intent || pendingSends > 0) return;
     const at = roomPosition(s, Date.now() + view.offsetMs);
+    const effectiveDurMs = (s.track.duration > 0 ? s.track.duration : p.duration) * 1000;
     // It played on no computer (or everyone stepped out): on to the next song, as a song ending does.
-    if (s.playing && s.track.duration > 0 && at.ms >= s.track.duration * 1000 + END_GRACE_MS) return moveOn(view);
+    if (s.playing && effectiveDurMs > 0 && at.ms >= effectiveDurMs + END_GRACE_MS) return moveOn(view);
     if (p.queue[p.index]?.id !== s.track.id) return apply(view);
     if (s.playing && at.startsInMs === 0 && p.playing && offBy(p.position * 1000, at.ms)) quietly(() => p.seek(at.ms / 1000));
   }, 5000);
@@ -350,18 +398,21 @@ function moveOn(view: RoomView): void {
   const change: RoomChange = next
     ? { baseSeq: s.seq, track: next, positionMs: 0, playing: true, queue: rest, lead: false, note: "" }
     : { baseSeq: s.seq, track: s.track, positionMs: 0, playing: false, queue: [], lead: false, note: "" };
-  inFlight = true;
-  sending = sending.then(async () => {
-    try {
-      const answer = await requireBridge().roomUpdate(change);
-      useRoom.setState({ view: answer });
-      inFlight = false;
-      apply(answer);
-    } catch {
-      inFlight = false;
-      apply(useRoom.getState().view);
-    }
-  });
+  pendingSends++;
+  sending = sending
+    .then(async () => {
+      if (useRoom.getState().view.state?.seq !== s.seq) return;
+      try {
+        const answer = await requireBridge().roomUpdate(change);
+        useRoom.setState({ view: answer });
+        if (!intent && pendingSends <= 1) apply(answer);
+      } catch {
+        if (!intent && pendingSends <= 1) apply(useRoom.getState().view);
+      }
+    })
+    .finally(() => {
+      pendingSends = Math.max(0, pendingSends - 1);
+    });
 }
 
 /* ---------------- entering and leaving ---------------- */
@@ -403,12 +454,15 @@ async function bringBack(): Promise<void> {
   );
 }
 
-async function enter(open: () => Promise<RoomView>, starting: boolean): Promise<void> {
-  if (useRoom.getState().busy) return;
+async function enter(open: () => Promise<RoomView>, starting: boolean): Promise<{ ok: boolean; error?: string }> {
+  if (useRoom.getState().busy) return { ok: false, error: "Room action already in progress" };
   useRoom.setState({ busy: true });
   sittingOut = null;
+  const wasInRoom = inRoom();
   try {
-    await setAside();
+    // Only stash the personal queue when entering from outside a Room; switching Room A -> Room B
+    // must preserve the original personal queue stash intact.
+    if (!wasInRoom) await setAside();
     const view = await open();
     resetEphemeralSession();
     useRoom.setState({ view });
@@ -426,18 +480,22 @@ async function enter(open: () => Promise<RoomView>, starting: boolean): Promise<
       apply(view);
     }
     useUI.setState({ rightPanel: "room" });
+    return { ok: true };
   } catch (err) {
-    toast(ipcMessage(err, "Couldn't open the room"), "error");
+    const msg = ipcMessage(err, "Couldn't open the room");
+    toast(msg, "error");
     // Nothing of the player changed: the copy set aside just goes.
-    if (!inRoom()) await requireBridge().roomUnstash().catch(() => undefined);
+    if (!wasInRoom && !inRoom()) await requireBridge().roomUnstash().catch(() => undefined);
+    return { ok: false, error: msg };
   } finally {
     useRoom.setState({ busy: false });
   }
 }
 
-export const startRoom = (opts?: RoomCreateOptions): Promise<void> =>
+export const startRoom = (opts?: RoomCreateOptions): Promise<{ ok: boolean; error?: string }> =>
   enter(() => (opts ? requireBridge().roomCreate(opts) : requireBridge().roomCreate()), true);
-export const joinRoom = (code: string): Promise<void> => enter(() => requireBridge().roomJoin(code), false);
+export const joinRoom = (code: string): Promise<{ ok: boolean; error?: string }> =>
+  enter(() => requireBridge().roomJoin(code), false);
 
 export async function leaveRoom(): Promise<void> {
   useRoom.setState({ busy: true });
@@ -532,7 +590,7 @@ export async function setRoomAvatarPrivacy(show: boolean): Promise<boolean> {
 }
 
 function receivedEphemeral(evt: RoomEphemeralEvent): void {
-  const { state, me } = useRoom.getState().view;
+  const { state, me, offsetMs } = useRoom.getState().view;
   if (!state) return;
   if (!rememberEphemeralId(evt.id)) return;
   // Belt-and-suspenders anti-spam on remote senders (sidecar also rate-limits).
@@ -540,12 +598,14 @@ function receivedEphemeral(evt: RoomEphemeralEvent): void {
     const lim = RENDERER_IN_LIMITS[evt.kind];
     if (!ephemeralInLimiter.take(`${evt.kind}:${evt.senderId}`, lim.max, lim.windowMs)) return;
   }
-  if (evt.kind === "chat") {
-    useRoom.getState().pushChat(evt);
-  } else if (evt.kind === "control_request") {
+  // Align ephemeral timestamp to server clock so relative ages match RoomView/RoomPanel.
+  const syncedEvt: RoomEphemeralEvent = { ...evt, sentAt: Date.now() + offsetMs };
+  if (syncedEvt.kind === "chat") {
+    useRoom.getState().pushChat(syncedEvt);
+  } else if (syncedEvt.kind === "control_request") {
     // Only the host needs to display pending "Pass the aux" requests.
-    if (me !== state.hostId || evt.senderId === state.hostId) return;
-    useRoom.getState().pushControlRequest(evt);
+    if (me !== state.hostId || syncedEvt.senderId === state.hostId) return;
+    useRoom.getState().pushControlRequest(syncedEvt);
   }
 }
 
@@ -561,9 +621,11 @@ function received(view: RoomView): void {
     const store = useRoom.getState();
     store.noteTrackPlayed(view.state.track);
     store.pruneControlRequests(view.state, Date.now());
-    if (!intent && !inFlight) apply(view);
+    if (!intent && pendingSends === 0) apply(view);
   } else if (was) {
     cancelStart();
+    window.clearTimeout(endJitterTimer);
+    endJitterTimer = 0;
     sittingOut = null;
     resetEphemeralSession();
     if (view.problem) toast(view.problem);

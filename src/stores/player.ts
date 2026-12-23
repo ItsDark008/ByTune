@@ -515,7 +515,9 @@ export const usePlayer = create<PlayerState>()(
       },
 
       prev() {
-        if (get().position > 3) {
+        // In a Listening Room, never wrap to the end of the shared queue (which would
+        // slice the room queue empty); always restart the current track from 0:00.
+        if (inRoom() || get().position > 3) {
           set({ position: 0, seekNonce: get().seekNonce + 1 });
           return;
         }
@@ -563,6 +565,7 @@ export const usePlayer = create<PlayerState>()(
       },
 
       toggleShuffle() {
+        if (inRoom()) return;
         const s = get();
         const tail = autoplayTail(s);
         if (!s.shuffle) {
@@ -578,6 +581,7 @@ export const usePlayer = create<PlayerState>()(
       },
 
       cycleRepeat() {
+        if (inRoom()) return;
         const order: RepeatMode[] = ["off", "all", "one"];
         set({ repeat: order[(order.indexOf(get().repeat) + 1) % order.length] });
       },

@@ -18,6 +18,7 @@ import * as auth from "./supabase";
 import { clockOffset, MAX_ROOM_QUEUE, roomState, roomTrack, type ClockSample } from "../../src/lib/roomSync";
 import type {
   RoomChange,
+  RoomConnectionState,
   RoomCreateOptions,
   RoomEphemeralEvent,
   RoomEphemeralInput,
@@ -32,10 +33,12 @@ const STASH = "room-stash";
 const PING_MS = 30_000;
 /** The server takes up to 128 KB of queue (0004); this leaves room for how Postgres writes JSON out. */
 const QUEUE_BYTES = 120_000;
+/** Single track JSON byte cap enforced by room_song_ok in 0008. */
+const SONG_BYTES = 4_096;
 /** What a server still on 0002 takes. */
 const OLD_MAX_QUEUE = 25;
-/** Unheard from for this long, a member has been let go (0004: after 3 minutes without a check-in). */
-const AWAY_MS = 2 * 60_000;
+/** Unheard from for this long, a member has been let go (matches server 3-minute drop in 0004/0009). */
+const AWAY_MS = 3 * 60_000;
 const CTRL_RE = /[\u0000-\u001f\u007f]/;
 const CLOCK_RPC_TIMEOUT_MS = 1_500;
 const CLOCK_BUDGET_MS = 2_500;
@@ -71,8 +74,13 @@ const IN_LIMITS = {
 
 let state: RoomState | null = null;
 let problem: string | undefined;
+let connectionState: RoomConnectionState = "offline";
 let channel: RealtimeChannel | null = null;
 let socialChannel: RealtimeChannel | null = null;
+let socialFailed = false;
+let listenGen = 0;
+let resyncInFlight: Promise<RoomView> | null = null;
+let recoverPromise: Promise<void> | null = null;
 let samples: ClockSample[] = [];
 let offsetMs = 0;
 let pingTimer: ReturnType<typeof setInterval> | null = null;
@@ -148,7 +156,13 @@ async function signedIn(): Promise<RoomsAccount> {
 }
 
 export function roomView(): RoomView {
-  return { state, me: account?.userId ?? null, offsetMs, ...(problem ? { problem } : {}) };
+  return {
+    state,
+    me: account?.userId ?? null,
+    offsetMs,
+    connectionState,
+    ...(problem ? { problem } : {}),
+  };
 }
 
 const message = (err: unknown): string => (err instanceof Error ? err.message : String(err));
@@ -239,19 +253,27 @@ function handleIncomingSocial(kind: RoomEphemeralEvent["kind"], raw: unknown): v
 }
 
 async function listen(roomId: string): Promise<void> {
+  const gen = ++listenGen;
   const c = (await signedIn()).client;
   await stopListening();
+  if (gen !== listenGen || state?.id !== roomId) return;
   // Private channels authorize with the signed-in user's token (the realtime.messages policy).
   await withTimeout(c.realtime.setAuth(), REALTIME_AUTH_TIMEOUT_MS, "realtime.setAuth");
-  if (state?.id !== roomId) return;
+  if (gen !== listenGen || state?.id !== roomId) return;
+
   // Authoritative server-only state topic: members have SELECT-only policy, never INSERT.
   const ch = c.channel(`room:${roomId}`, { config: { private: true } });
-  ch.on("broadcast", { event: "state" }, (msg) => take(msg.payload));
+  ch.on("broadcast", { event: "state" }, (msg) => {
+    if (channel !== ch) return;
+    take(msg.payload);
+  });
   channel = ch;
   ch.subscribe((status) => {
     if (channel !== ch) return; // an old channel closing
     if (status === "SUBSCRIBED") {
       retryMs = 1000;
+      connectionState = "connected";
+      publish(roomView());
       void ping(); // catch up on anything sent while connecting
     } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
       reconnect();
@@ -261,14 +283,33 @@ async function listen(roomId: string): Promise<void> {
   // Dedicated social topic for client ephemeral broadcasts (isolated from authoritative state).
   // broadcast.self = false prevents echoing sender's own messages back.
   const sch = c.channel(`room-social:${roomId}`, { config: { private: true, broadcast: { self: false } } });
-  sch.on("broadcast", { event: "chat" }, (msg) => handleIncomingSocial("chat", msg.payload));
-  sch.on("broadcast", { event: "control_request" }, (msg) => handleIncomingSocial("control_request", msg.payload));
+  sch.on("broadcast", { event: "chat" }, (msg) => {
+    if (socialChannel !== sch) return;
+    handleIncomingSocial("chat", msg.payload);
+  });
+  sch.on("broadcast", { event: "control_request" }, (msg) => {
+    if (socialChannel !== sch) return;
+    handleIncomingSocial("control_request", msg.payload);
+  });
   socialChannel = sch;
-  sch.subscribe();
+  socialFailed = false;
+  sch.subscribe((status) => {
+    if (socialChannel !== sch) return;
+    if (status === "SUBSCRIBED") {
+      socialFailed = false;
+    } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
+      socialFailed = true;
+      reconnect();
+    }
+  });
 }
 
 function reconnect(): void {
   if (!state || retryTimer) return;
+  if (connectionState !== "reconnecting") {
+    connectionState = "reconnecting";
+    publish(roomView());
+  }
   retryTimer = setTimeout(() => {
     retryTimer = null;
     if (state) void listen(state.id).catch(() => reconnect());
@@ -281,6 +322,7 @@ async function stopListening(): Promise<void> {
   const sch = socialChannel;
   channel = null;
   socialChannel = null;
+  socialFailed = false;
   const client = account?.client ?? auth.getClient();
   if (ch && client) await withTimeout(client.removeChannel(ch), CHANNEL_CLEANUP_TIMEOUT_MS, "removeChannel").catch(() => undefined);
   if (sch && client) await withTimeout(client.removeChannel(sch), CHANNEL_CLEANUP_TIMEOUT_MS, "removeChannel").catch(() => undefined);
@@ -292,20 +334,28 @@ async function ping(): Promise<void> {
   try {
     take(await rpc("room_ping", { p_room: state.id }), { sentAt, receivedAt: Date.now() });
   } catch (err) {
-    if (/not in this room/i.test(message(err))) end(outOfRoom("The room has ended, or you were removed."));
+    if (/not in this room/i.test(message(err))) {
+      end(outOfRoom("The room has ended, or you were removed."));
+    } else if (state && connectionState !== "reconnecting") {
+      connectionState = "reconnecting";
+      publish(roomView());
+    }
   }
 }
 
 /** Stops everything of this room here; `why` is shown when the room ended without the listener leaving. */
 function end(why?: string): void {
+  listenGen++;
   if (pingTimer) clearInterval(pingTimer);
   if (retryTimer) clearTimeout(retryTimer);
   pingTimer = null;
   retryTimer = null;
+  retryMs = 1000;
   void stopListening();
   outWindows.clear();
   inWindows.clear();
   state = null;
+  connectionState = "offline";
   problem = why;
   publish(roomView());
 }
@@ -313,9 +363,11 @@ function end(why?: string): void {
 async function enter(raw: unknown): Promise<RoomView> {
   end();
   problem = undefined;
+  retryMs = 1000;
   const next = roomState(raw);
   if (!next) throw new Error("The server's answer didn't read as a room.");
   state = next;
+  connectionState = "connecting";
   lastHeard = Date.now();
   await persist.writeData(STASH, { ...((persist.readData(STASH) as object | null) ?? {}), roomId: next.id }).catch(() => undefined);
   await measureClock().catch(() => undefined);
@@ -358,13 +410,15 @@ export async function leaveRoom(): Promise<RoomView> {
   return roomView();
 }
 
-/** The queue as the server takes it: room songs, as many as fit its limits (100 songs, 128 KB). */
+/** The queue as the server takes it: room songs, each <= 4096 B and total <= 120 KB (100 songs). */
 function fitQueue(queue: Track[]): Track[] {
   const fit: Track[] = [];
   let bytes = 2;
   for (const song of queue.map(roomTrack)) {
     if (!song) continue;
-    bytes += Buffer.byteLength(JSON.stringify(song)) + 1;
+    const songBytes = Buffer.byteLength(JSON.stringify(song));
+    if (songBytes > SONG_BYTES) continue;
+    bytes += songBytes + 1;
     if (fit.length >= MAX_ROOM_QUEUE || bytes > QUEUE_BYTES) break;
     fit.push(song);
   }
@@ -446,7 +500,7 @@ export async function voteSkip(): Promise<RoomView> {
 
 export async function broadcastEphemeral(input: RoomEphemeralInput): Promise<RoomEphemeralEvent> {
   if (!state || !account?.userId) throw new Error("You're not in a room.");
-  if (!socialChannel) throw new Error("Room live channel isn't connected yet.");
+  if (!socialChannel || socialFailed) throw new Error("Room live channel isn't connected yet.");
   const lim = OUT_LIMITS[input.kind];
   if (!takeWindow(outWindows, input.kind, lim.max, lim.windowMs)) {
     throw new Error(lim.error);
@@ -490,12 +544,29 @@ export async function removeMember(userId: string): Promise<RoomView> {
   return roomView();
 }
 
-/** Back from sleep or user-requested 1-click resync: re-measure server clock and refresh room state. */
+/** Back from sleep or user-requested 1-click resync: serialized clock re-measure, ping, and channel re-auth. */
 export async function resync(): Promise<RoomView> {
   if (!state) return roomView();
-  await measureClock().catch(() => undefined);
-  await ping();
-  return roomView();
+  if (resyncInFlight) return resyncInFlight;
+  const roomId = state.id;
+  resyncInFlight = (async () => {
+    await measureClock().catch(() => undefined);
+    await ping();
+    if (state?.id === roomId) {
+      const needsResubscribe =
+        !channel || !socialChannel || socialFailed || connectionState === "reconnecting" || connectionState === "offline";
+      if (needsResubscribe) {
+        await listen(roomId).catch(() => reconnect());
+      } else {
+        const c = (await signedIn().catch(() => null))?.client;
+        if (c) await withTimeout(c.realtime.setAuth(), REALTIME_AUTH_TIMEOUT_MS, "realtime.setAuth").catch(() => undefined);
+      }
+    }
+    return roomView();
+  })().finally(() => {
+    resyncInFlight = null;
+  });
+  return resyncInFlight;
 }
 
 /* ---------------- the listener's own queue, set aside ---------------- */
@@ -504,8 +575,16 @@ export async function stash(snapshot: unknown): Promise<void> {
   await persist.writeData(STASH, { snapshot, ...(state ? { roomId: state.id } : {}) });
 }
 
-/** The queue set aside, once (null when there's none). */
+/** Gate unstash() until the boot recovery task has completed (bounded so offline boots never hang). */
+export function registerBootRecovery(p: Promise<void>): void {
+  recoverPromise = p.finally(() => {
+    if (recoverPromise === p) recoverPromise = null;
+  });
+}
+
+/** The queue set aside, once (null when there's none). Waits for boot crash recovery first. */
 export async function unstash(): Promise<unknown> {
+  if (recoverPromise) await withTimeout(recoverPromise, 4_000, "room.recover").catch(() => undefined);
   const kept = persist.readData(STASH) as { snapshot?: unknown } | null;
   await persist.writeData(STASH, null).catch(() => undefined);
   return kept?.snapshot ?? null;
@@ -513,9 +592,15 @@ export async function unstash(): Promise<unknown> {
 
 /** At start: a room ByTune quit or crashed in is left (best effort); the page restores the queue. */
 export async function recover(): Promise<void> {
-  const kept = persist.readData(STASH) as { roomId?: unknown } | null;
-  if (typeof kept?.roomId !== "string" || state) return;
-  // Leaving needs the room's account: a Drive account's sign-in to the Rooms server was kept with the room.
-  if (auth.sessionInfo().mode === "account") await rpc("room_leave", { p_room: kept.roomId }).catch(() => undefined);
-  await persist.writeData(STASH, { snapshot: (kept as { snapshot?: unknown }).snapshot ?? null }).catch(() => undefined);
+  const run = async (): Promise<void> => {
+    const kept = persist.readData(STASH) as { roomId?: unknown } | null;
+    if (typeof kept?.roomId !== "string" || state) return;
+    // Leaving needs the room's account: a Drive account's sign-in to the Rooms server was kept with the room.
+    if (auth.sessionInfo().mode === "account") await rpc("room_leave", { p_room: kept.roomId }).catch(() => undefined);
+    await persist.writeData(STASH, { snapshot: (kept as { snapshot?: unknown }).snapshot ?? null }).catch(() => undefined);
+  };
+  recoverPromise = run().finally(() => {
+    recoverPromise = null;
+  });
+  return recoverPromise;
 }

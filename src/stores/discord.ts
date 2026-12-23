@@ -30,11 +30,39 @@ interface DiscordStoreState {
   setPendingJoin(pending: DiscordPendingJoin | null): void;
 }
 
+const PENDING_JOIN_KEY = "bytune:discord-pending-join";
+const PENDING_JOIN_TTL_MS = 5 * 60_000;
+
+function readPersistedPendingJoin(): DiscordPendingJoin | null {
+  try {
+    const raw = sessionStorage.getItem(PENDING_JOIN_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<DiscordPendingJoin> | null;
+    if (!parsed || typeof parsed.code !== "string" || typeof parsed.receivedAt !== "number") return null;
+    if (Date.now() - parsed.receivedAt > PENDING_JOIN_TTL_MS) {
+      sessionStorage.removeItem(PENDING_JOIN_KEY);
+      return null;
+    }
+    return { code: parsed.code, receivedAt: parsed.receivedAt };
+  } catch {
+    return null;
+  }
+}
+
+function writePersistedPendingJoin(pending: DiscordPendingJoin | null): void {
+  try {
+    if (pending) sessionStorage.setItem(PENDING_JOIN_KEY, JSON.stringify(pending));
+    else sessionStorage.removeItem(PENDING_JOIN_KEY);
+  } catch {
+    /* ignore storage unavailable */
+  }
+}
+
 export const useDiscord = create<DiscordStoreState>((set) => ({
   status: { status: "disconnected", hasClientId: false },
   previewActivity: null,
   joinRequests: [],
-  pendingJoin: null,
+  pendingJoin: readPersistedPendingJoin(),
 
   setStatus: (status) => set({ status }),
   setPreviewActivity: (previewActivity) => set({ previewActivity }),
@@ -53,5 +81,8 @@ export const useDiscord = create<DiscordStoreState>((set) => ({
       return next.length === s.joinRequests.length ? s : { joinRequests: next };
     }),
   clearJoinRequests: () => set({ joinRequests: [] }),
-  setPendingJoin: (pendingJoin) => set({ pendingJoin }),
+  setPendingJoin: (pendingJoin) => {
+    writePersistedPendingJoin(pendingJoin);
+    set({ pendingJoin });
+  },
 }));

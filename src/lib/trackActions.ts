@@ -24,6 +24,7 @@ import { requireBridge } from "./bridge";
 import { useLibrary, type Playlist } from "../stores/library";
 import { addSongsToPlaylists, newPlaylistWith, toggleLikeSong } from "./devicePlaylists";
 import { usePlayer } from "../stores/player";
+import { getMyRoomCapabilities, useRoom } from "../stores/room";
 import { useUI, type MenuItem } from "../stores/ui";
 import type { BrowseItem, Track } from "../types";
 
@@ -34,26 +35,32 @@ export function trackMenuItems(track: Track): MenuItem[] {
   const dl = lib.downloads[track.id];
   const done = dl?.status === "done";
 
+  const roomView = useRoom.getState().view;
+  const roomCaps = getMyRoomCapabilities(roomView.state, roomView.me);
+
   const items: MenuItem[] = [
     {
       label: "Play now",
       icon: Play,
+      disabled: roomCaps.inRoom && !roomCaps.canSkip,
       action: () => usePlayer.getState().playTrack(track),
     },
     {
       label: "Play next",
       icon: ListStart,
+      disabled: roomCaps.inRoom && !roomCaps.canQueueEdit,
       action: () => {
         usePlayer.getState().addToQueue(track, true);
-        useUI.getState().toast("Playing next");
+        if (!roomCaps.inRoom) useUI.getState().toast("Playing next");
       },
     },
     {
       label: "Add to queue",
       icon: ListPlus,
+      disabled: roomCaps.inRoom && !roomCaps.canQueueAdd,
       action: () => {
         const added = usePlayer.getState().addToQueue(track);
-        useUI.getState().toast(added ? "Added to queue" : "Already in your queue");
+        if (!roomCaps.inRoom) useUI.getState().toast(added ? "Added to queue" : "Already in your queue");
       },
     },
     {

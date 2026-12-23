@@ -97,8 +97,19 @@ export function listenForDiscordRpc(): () => void {
     const hasReqs = useDiscord.getState().joinRequests.length > 0;
     if (hasReqs && sweepTimer === null) {
       sweepTimer = window.setInterval(() => {
+        const before = useDiscord.getState().joinRequests;
         useDiscord.getState().pruneJoinRequests(Date.now());
-        if (useDiscord.getState().joinRequests.length === 0 && sweepTimer !== null) {
+        const after = useDiscord.getState().joinRequests;
+        // Explicitly notify Discord when join requests expire so the friend's UI doesn't hang.
+        if (after.length < before.length) {
+          const kept = new Set(after.map((r) => r.userId));
+          for (const expired of before) {
+            if (!kept.has(expired.userId)) {
+              void bridge.discordRpcReplyJoinRequest(expired.userId, false).catch(() => undefined);
+            }
+          }
+        }
+        if (after.length === 0 && sweepTimer !== null) {
           window.clearInterval(sweepTimer);
           sweepTimer = null;
         }
@@ -128,7 +139,9 @@ export function listenForDiscordRpc(): () => void {
       const at = roomPosition(room, Date.now() + roomView.offsetMs);
       positionSec = at.ms / 1000;
       durationSec = room.track.duration || player.duration || 0;
-      playing = room.playing && at.startsInMs === 0;
+      // Keep playing = room.playing during the 600ms synchronized lead-in so Discord doesn't
+      // flash a false "Paused" status for 5 seconds due to the rate-limit floor.
+      playing = room.playing;
     }
 
     return buildDiscordActivity({
@@ -230,13 +243,25 @@ export function listenForDiscordRpc(): () => void {
     if (changed) pushActivity(false);
   });
 
-  const offRoom = useRoom.subscribe((r) => {
-    const nextId = r.view.state?.id ?? null;
+  const offRoom = useRoom.subscribe((r, prev) => {
+    const nextState = r.view.state;
+    const prevState = prev.view.state;
+    const nextId = nextState?.id ?? null;
     if (lastRoomId && nextId !== lastRoomId) {
       clearAndRejectJoinRequests();
     }
     lastRoomId = nextId;
-    pushActivity(false);
+    // Ignore unrelated store updates (chat messages, controlRequests, busy flips).
+    const roomRelevantChanged =
+      nextState?.id !== prevState?.id ||
+      nextState?.seq !== prevState?.seq ||
+      nextState?.track?.id !== prevState?.track?.id ||
+      nextState?.playing !== prevState?.playing ||
+      nextState?.locked !== prevState?.locked ||
+      nextState?.members.length !== prevState?.members.length ||
+      nextState?.title !== prevState?.title ||
+      r.view.me !== prev.view.me;
+    if (roomRelevantChanged) pushActivity(false);
   });
 
   const offUI = useUI.subscribe((u, prev) => {
@@ -267,12 +292,19 @@ export function listenForDiscordRpc(): () => void {
     syncSweepTimer();
   });
 
-  // Initial hydration + config sync
+  // Initial hydration + config sync + drain any buffered ACTIVITY_JOIN from boot
   const boot = (): void => {
     pushConfig();
     void bridge
       .discordRpcGetStatus()
       .then((st) => useDiscord.getState().setStatus(st))
+      .catch(() => undefined);
+    void bridge
+      .discordRpcTakePendingJoin?.()
+      .then((code) => {
+        const clean = roomCodeIn(code ?? "");
+        if (clean) useDiscord.getState().setPendingJoin({ code: clean, receivedAt: Date.now() });
+      })
       .catch(() => undefined);
     pushActivity(true);
   };

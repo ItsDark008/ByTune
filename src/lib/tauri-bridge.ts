@@ -299,6 +299,8 @@ export function createTauriApi(runtime?: InjectedRuntime): ByTuneApi {
     discordRpcReconnect: (): Promise<void> => invoke("discord_rpc_reconnect"),
     discordRpcReplyJoinRequest: (userId: string, accept: boolean): Promise<void> =>
       invoke("discord_rpc_reply_join_request", { userId, accept }),
+    discordRpcTakePendingJoin: (): Promise<string | null> =>
+      invoke("discord_rpc_take_pending_join"),
     onDiscordRpcStatus: (cb: (status: DiscordRpcStatus) => void) => subscribe("discord-rpc://status", cb),
     onDiscordRpcJoin: (cb: (payload: { code: string }) => void) => subscribe("discord-rpc://join", cb),
     onDiscordRpcJoinRequest: (cb: (req: Omit<DiscordJoinRequest, "receivedAt">) => void) =>

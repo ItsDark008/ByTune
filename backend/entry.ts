@@ -319,6 +319,9 @@ async function initSidecar(cfg: Partial<HostConfig>): Promise<{ ready: true }> {
   sync.bindClient(auth.getClient);
   sync.bindDriveCloud(currentDrive);
   rooms.bindRoomsAccount(roomsAccountNow);
+  roomsAuth.onRoomsAuthSignedOut(() => {
+    rooms.forgetAccount();
+  });
   sync.bindRestoredNotifier((stores, seq) => {
     emitEvent("sync:restored", { stores, seq });
   });
@@ -352,15 +355,17 @@ async function initSidecar(cfg: Partial<HostConfig>): Promise<{ ready: true }> {
     if (typeof d === "string") approvedDirs.add(path.resolve(d));
   }
 
-  void auth.initAuth().then(() => {
+  const bootAuth = auth.initAuth().then(() => {
     if (auth.sessionInfo().mode === "account") void sync.syncNow().catch(() => undefined);
     void auth.syncDisplayName().then((changed) => {
       if (changed) emitEvent("auth:changed", auth.sessionInfo());
     });
-    void rooms.recover().catch(() => undefined);
+    const rec = rooms.recover().catch(() => undefined);
     void catchUpWithServer().catch((err) => console.warn("[bytune-sidecar] legacy catchup:", err instanceof Error ? err.message : err));
     setTimeout(() => void locallib.upgradeArtCache().catch(() => undefined), 8000).unref();
+    return rec;
   });
+  rooms.registerBootRecovery(bootAuth);
 
   return { ready: true };
 }

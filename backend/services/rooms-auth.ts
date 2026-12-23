@@ -12,6 +12,7 @@ import * as google from "./google-auth";
 import { normalizeSupabaseUrl, SUPABASE_ANON_KEY, SUPABASE_URL } from "../../src/lib/config";
 
 const STORE = "rooms-auth";
+const EARLY_MS = 60_000;
 
 let client: SupabaseClient | null = null;
 let session: Session | null = null;
@@ -19,6 +20,13 @@ let session: Session | null = null;
 let owner: string | null = null;
 let restored = false;
 let signingIn: Promise<{ client: SupabaseClient; userId: string }> | null = null;
+let signingInOwner: string | null = null;
+let onSignedOut: () => void = () => undefined;
+
+/** Register a hook notified whenever GoTrue drops the Rooms session (e.g. expired refresh token). */
+export function onRoomsAuthSignedOut(cb: () => void): void {
+  onSignedOut = cb;
+}
 
 function supabase(): SupabaseClient {
   if (client) return client;
@@ -31,7 +39,11 @@ function supabase(): SupabaseClient {
     if (event === "INITIAL_SESSION" && !next) return;
     if (!next && event !== "SIGNED_OUT") return;
     session = next;
-    if (next) void save();
+    if (next) {
+      void save();
+    } else if (event === "SIGNED_OUT") {
+      onSignedOut();
+    }
   });
   return client;
 }
@@ -41,22 +53,33 @@ async function save(): Promise<void> {
 }
 
 const live = (s: Session | null): boolean =>
-  !!s?.user?.id && !!s.access_token && !(typeof s.expires_at === "number" && s.expires_at * 1000 <= Date.now());
+  !!s?.user?.id && !!s.access_token && !(typeof s.expires_at === "number" && s.expires_at * 1000 <= Date.now() + EARLY_MS);
 
-/** Picks the saved session back up (once). */
+/** Picks the saved session back up; retries on subsequent calls if a prior offline boot failed. */
 async function restore(): Promise<void> {
   if (restored) return;
-  restored = true;
   const raw = openSecret((persist.readData(STORE) as { sealed?: string } | null)?.sealed);
-  if (!raw) return;
+  if (!raw) {
+    restored = true;
+    return;
+  }
   try {
     const kept = JSON.parse(raw) as { owner?: string; session?: Session };
-    if (!kept.owner || !kept.session?.refresh_token) return;
+    if (!kept.owner || !kept.session?.refresh_token) {
+      restored = true;
+      return;
+    }
     owner = kept.owner;
-    const { data, error } = await supabase().auth.setSession({ access_token: kept.session.access_token, refresh_token: kept.session.refresh_token });
-    if (!error) session = data.session;
+    const { data, error } = await supabase().auth.setSession({
+      access_token: kept.session.access_token,
+      refresh_token: kept.session.refresh_token,
+    });
+    if (!error && data.session) {
+      session = data.session;
+      restored = true;
+    }
   } catch {
-    /* unreadable: sign in afresh */
+    /* transient offline/network error: allow retry on next roomsAccount() call */
   }
 }
 
@@ -67,8 +90,9 @@ async function restore(): Promise<void> {
 export async function roomsAccount(googleId: string): Promise<{ client: SupabaseClient; userId: string }> {
   await restore();
   if (owner === googleId && live(session)) return { client: supabase(), userId: (session as Session).user.id };
-  if (signingIn) return signingIn;
-  signingIn = (async () => {
+  if (signingIn && signingInOwner === googleId) return signingIn;
+  signingInOwner = googleId;
+  const p = (async () => {
     const token = await google.currentIdToken();
     const { data, error } = await supabase().auth.signInWithIdToken({ provider: "google", token });
     if (error || !data.session) {
@@ -77,12 +101,17 @@ export async function roomsAccount(googleId: string): Promise<{ client: Supabase
     }
     owner = googleId;
     session = data.session;
+    restored = true;
     await save();
     return { client: supabase(), userId: data.session.user.id };
   })().finally(() => {
-    signingIn = null;
+    if (signingIn === p) {
+      signingIn = null;
+      signingInOwner = null;
+    }
   });
-  return signingIn;
+  signingIn = p;
+  return p;
 }
 
 /** The signed-in Rooms account, if there is one for this Google account (no new sign-in). */

@@ -317,16 +317,35 @@ pub fn resolve_client_id(raw: Option<&str>) -> Option<String> {
 /* Windows Named Pipe IPC transport                                   */
 /* ------------------------------------------------------------------ */
 
+const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(5);
+const PARTIAL_FRAME_TIMEOUT: Duration = Duration::from_secs(2);
+const SHUTDOWN_WAIT_MAX: Duration = Duration::from_millis(500);
+
+fn pipe_scan_order(start: usize) -> [usize; 10] {
+    let mut order = [0usize; 10];
+    let base = start % 10;
+    for (offset, slot) in order.iter_mut().enumerate() {
+        *slot = (base + offset) % 10;
+    }
+    order
+}
+
 struct IpcConn {
     file: std::fs::File,
+    pipe_index: usize,
+    partial_since: Option<Instant>,
 }
 
 impl IpcConn {
-    fn connect() -> Option<Self> {
-        for i in 0..10 {
+    fn connect_from(start_index: usize) -> Option<Self> {
+        for i in pipe_scan_order(start_index) {
             let path = format!(r"\\.\pipe\discord-ipc-{i}");
             if let Ok(file) = std::fs::OpenOptions::new().read(true).write(true).open(&path) {
-                return Some(Self { file });
+                return Some(Self {
+                    file,
+                    pipe_index: i,
+                    partial_since: None,
+                });
             }
         }
         None
@@ -341,19 +360,22 @@ impl IpcConn {
         Ok(())
     }
 
-    /// Reads one frame if data is available; returns `Ok(None)` if no frame is waiting yet.
+    /// Reads one complete frame without blocking: peeks the 8-byte header first and only reads
+    /// when all `8 + len` bytes are already buffered in the pipe (fails if a partial frame stalls > 2s).
     fn try_read_frame(&mut self) -> Result<Option<(u32, Value)>, String> {
         use std::os::windows::io::AsRawHandle;
         use windows::Win32::Foundation::HANDLE;
         use windows::Win32::System::Pipes::PeekNamedPipe;
 
+        let mut hdr = [0u8; 8];
+        let mut read_hdr: u32 = 0;
         let mut avail: u32 = 0;
         let ok = unsafe {
             PeekNamedPipe(
                 HANDLE(self.file.as_raw_handle()),
-                None,
-                0,
-                None,
+                Some(hdr.as_mut_ptr() as *mut core::ffi::c_void),
+                8,
+                Some(&mut read_hdr),
                 Some(&mut avail),
                 None,
             )
@@ -361,19 +383,32 @@ impl IpcConn {
         if ok.is_err() {
             return Err("pipe disconnected".to_string());
         }
-        if avail < 8 {
+        if avail < 8 || read_hdr < 8 {
+            if avail > 0 {
+                let since = self.partial_since.get_or_insert_with(Instant::now);
+                if since.elapsed() >= PARTIAL_FRAME_TIMEOUT {
+                    return Err("pipe header stalled".to_string());
+                }
+            } else {
+                self.partial_since = None;
+            }
             return Ok(None);
         }
-        let mut hdr = [0u8; 8];
-        self.file
-            .read_exact(&mut hdr)
-            .map_err(|e| format!("pipe header read failed: {e}"))?;
         let (opcode, len) = decode_frame_header(hdr)?;
-        let mut body = vec![0u8; len];
+        let total = 8usize.saturating_add(len);
+        if (avail as usize) < total {
+            let since = self.partial_since.get_or_insert_with(Instant::now);
+            if since.elapsed() >= PARTIAL_FRAME_TIMEOUT {
+                return Err("pipe body stalled".to_string());
+            }
+            return Ok(None);
+        }
+        self.partial_since = None;
+        let mut full = vec![0u8; total];
         self.file
-            .read_exact(&mut body)
-            .map_err(|e| format!("pipe body read failed: {e}"))?;
-        let val = serde_json::from_slice::<Value>(&body).unwrap_or(Value::Null);
+            .read_exact(&mut full)
+            .map_err(|e| format!("pipe frame read failed: {e}"))?;
+        let val = serde_json::from_slice::<Value>(&full[8..]).unwrap_or(Value::Null);
         Ok(Some((opcode, val)))
     }
 }
@@ -393,7 +428,9 @@ enum WorkerCmd {
 pub struct DiscordRpcManager {
     tx: Mutex<Option<Sender<WorkerCmd>>>,
     worker: Mutex<Option<std::thread::JoinHandle<()>>>,
+    worker_done: Arc<std::sync::atomic::AtomicBool>,
     status: Arc<Mutex<DiscordRpcStatus>>,
+    pending_join: Arc<Mutex<Option<String>>>,
 }
 
 impl DiscordRpcManager {
@@ -409,18 +446,31 @@ impl DiscordRpcManager {
             has_client_id: initial_has_id,
         };
         let status = Arc::new(Mutex::new(initial_status));
+        let pending_join = Arc::new(Mutex::new(None));
+        let worker_done = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let (tx, rx) = mpsc::channel::<WorkerCmd>();
         let status_bg = Arc::clone(&status);
+        let pending_bg = Arc::clone(&pending_join);
+        let done_bg = Arc::clone(&worker_done);
         let handle = std::thread::Builder::new()
             .name("bytune-discord-rpc".to_string())
-            .spawn(move || worker_loop(app, rx, status_bg))
+            .spawn(move || {
+                worker_loop(app, rx, status_bg, pending_bg);
+                done_bg.store(true, std::sync::atomic::Ordering::Release);
+            })
             .ok();
 
         Arc::new(Self {
             tx: Mutex::new(Some(tx)),
             worker: Mutex::new(handle),
+            worker_done,
             status,
+            pending_join,
         })
+    }
+
+    pub fn take_pending_join(&self) -> Option<String> {
+        self.pending_join.lock().ok().and_then(|mut g| g.take())
     }
 
     pub fn status(&self) -> DiscordRpcStatus {
@@ -463,15 +513,21 @@ impl DiscordRpcManager {
         Ok(())
     }
 
-    /// Clears activity, closes pipe, and joins worker thread (best-effort, fast).
+    /// Clears activity, closes pipe, and waits briefly for worker exit without ever hanging app shutdown.
     pub fn shutdown(&self) {
         self.send(WorkerCmd::Shutdown);
         if let Ok(mut tx) = self.tx.lock() {
             *tx = None;
         }
+        let deadline = Instant::now() + SHUTDOWN_WAIT_MAX;
+        while !self.worker_done.load(std::sync::atomic::Ordering::Acquire) && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(15));
+        }
         if let Ok(mut handle) = self.worker.lock() {
             if let Some(h) = handle.take() {
-                let _ = h.join();
+                if self.worker_done.load(std::sync::atomic::Ordering::Acquire) {
+                    let _ = h.join();
+                }
             }
         }
     }
@@ -494,11 +550,18 @@ fn set_status(app: &AppHandle, shared: &Arc<Mutex<DiscordRpcStatus>>, next: Disc
     }
 }
 
-fn worker_loop(app: AppHandle, rx: Receiver<WorkerCmd>, shared_status: Arc<Mutex<DiscordRpcStatus>>) {
+fn worker_loop(
+    app: AppHandle,
+    rx: Receiver<WorkerCmd>,
+    shared_status: Arc<Mutex<DiscordRpcStatus>>,
+    pending_join: Arc<Mutex<Option<String>>>,
+) {
     let mut enabled = false;
     let client_id: Option<String> = resolve_client_id(COMPILE_TIME_CLIENT_ID);
     let mut conn: Option<IpcConn> = None;
     let mut ready = false;
+    let mut handshake_started_at: Option<Instant> = None;
+    let mut next_pipe_index: usize = 0;
     let mut connected_user: Option<String> = None;
     let mut nonce_seq: u64 = 1;
 
@@ -517,8 +580,10 @@ fn worker_loop(app: AppHandle, rx: Receiver<WorkerCmd>, shared_status: Arc<Mutex
 
     let disconnect = |conn: &mut Option<IpcConn>,
                       ready: &mut bool,
+                      handshake_started_at: &mut Option<Instant>,
                       user: &mut Option<String>,
                       last_sent: &mut Option<Option<Value>>,
+                      last_send_at: &mut Option<Instant>,
                       send_clear: bool| {
         if let Some(mut c) = conn.take() {
             if send_clear && *ready {
@@ -532,8 +597,10 @@ fn worker_loop(app: AppHandle, rx: Receiver<WorkerCmd>, shared_status: Arc<Mutex
             let _ = c.write_frame(OP_CLOSE, &json!({}));
         }
         *ready = false;
+        *handshake_started_at = None;
         *user = None;
         *last_sent = None;
+        *last_send_at = None;
     };
 
     loop {
@@ -556,7 +623,7 @@ fn worker_loop(app: AppHandle, rx: Receiver<WorkerCmd>, shared_status: Arc<Mutex
         for cmd in cmds {
             match cmd {
                 WorkerCmd::Shutdown => {
-                    disconnect(&mut conn, &mut ready, &mut connected_user, &mut last_sent_activity, true);
+                    disconnect(&mut conn, &mut ready, &mut handshake_started_at, &mut connected_user, &mut last_sent_activity, &mut last_send_at, true);
                     return;
                 }
                 WorkerCmd::UpdateConfig { enabled: next_en } => {
@@ -564,7 +631,7 @@ fn worker_loop(app: AppHandle, rx: Receiver<WorkerCmd>, shared_status: Arc<Mutex
                     enabled = next_en;
 
                     if !enabled || client_id.is_none() {
-                        disconnect(&mut conn, &mut ready, &mut connected_user, &mut last_sent_activity, true);
+                        disconnect(&mut conn, &mut ready, &mut handshake_started_at, &mut connected_user, &mut last_sent_activity, &mut last_send_at, true);
                         let st = if !enabled { "disabled" } else { "not_configured" };
                         set_status(
                             &app,
@@ -576,7 +643,8 @@ fn worker_loop(app: AppHandle, rx: Receiver<WorkerCmd>, shared_status: Arc<Mutex
                             },
                         );
                     } else if !was_enabled {
-                        disconnect(&mut conn, &mut ready, &mut connected_user, &mut last_sent_activity, false);
+                        disconnect(&mut conn, &mut ready, &mut handshake_started_at, &mut connected_user, &mut last_sent_activity, &mut last_send_at, false);
+                        next_pipe_index = 0;
                         backoff = BACKOFF_INITIAL;
                         next_connect_at = Instant::now();
                         dirty = true;
@@ -584,7 +652,8 @@ fn worker_loop(app: AppHandle, rx: Receiver<WorkerCmd>, shared_status: Arc<Mutex
                 }
                 WorkerCmd::Reconnect => {
                     if enabled && client_id.is_some() {
-                        disconnect(&mut conn, &mut ready, &mut connected_user, &mut last_sent_activity, false);
+                        disconnect(&mut conn, &mut ready, &mut handshake_started_at, &mut connected_user, &mut last_sent_activity, &mut last_send_at, false);
+                        next_pipe_index = 0;
                         backoff = BACKOFF_INITIAL;
                         next_connect_at = Instant::now();
                         dirty = true;
@@ -610,7 +679,18 @@ fn worker_loop(app: AppHandle, rx: Receiver<WorkerCmd>, shared_status: Arc<Mutex
                                 "nonce": next_nonce(&mut nonce_seq)
                             });
                             if c.write_frame(OP_FRAME, &frame).is_err() {
-                                disconnect(&mut conn, &mut ready, &mut connected_user, &mut last_sent_activity, false);
+                                disconnect(&mut conn, &mut ready, &mut handshake_started_at, &mut connected_user, &mut last_sent_activity, &mut last_send_at, false);
+                                next_connect_at = Instant::now() + backoff;
+                                backoff = (backoff * 2).min(BACKOFF_MAX);
+                                set_status(
+                                    &app,
+                                    &shared_status,
+                                    DiscordRpcStatus {
+                                        status: "disconnected".to_string(),
+                                        username: None,
+                                        has_client_id: true,
+                                    },
+                                );
                             }
                         }
                     }
@@ -633,13 +713,16 @@ fn worker_loop(app: AppHandle, rx: Receiver<WorkerCmd>, shared_status: Arc<Mutex
                     has_client_id: true,
                 },
             );
-            if let Some(mut c) = IpcConn::connect() {
+            if let Some(mut c) = IpcConn::connect_from(next_pipe_index) {
                 let cid = client_id.as_deref().unwrap_or_default();
+                let pipe_idx = c.pipe_index;
                 if c.write_frame(OP_HANDSHAKE, &json!({ "v": 1, "client_id": cid })).is_ok() {
                     conn = Some(c);
                     ready = false;
+                    handshake_started_at = Some(Instant::now());
                     backoff = BACKOFF_INITIAL;
                 } else {
+                    next_pipe_index = (pipe_idx + 1) % 10;
                     next_connect_at = Instant::now() + backoff;
                     backoff = (backoff * 2).min(BACKOFF_MAX);
                     set_status(
@@ -653,6 +736,7 @@ fn worker_loop(app: AppHandle, rx: Receiver<WorkerCmd>, shared_status: Arc<Mutex
                     );
                 }
             } else {
+                next_pipe_index = 0;
                 next_connect_at = Instant::now() + backoff;
                 backoff = (backoff * 2).min(BACKOFF_MAX);
                 set_status(
@@ -664,6 +748,29 @@ fn worker_loop(app: AppHandle, rx: Receiver<WorkerCmd>, shared_status: Arc<Mutex
                         has_client_id: true,
                     },
                 );
+            }
+        }
+
+        // 2b. Handshake timeout: if a pipe never answers READY within 5s, advance to the next pipe.
+        if conn.is_some() && !ready {
+            if let Some(started) = handshake_started_at {
+                if started.elapsed() >= HANDSHAKE_TIMEOUT {
+                    if let Some(ref c) = conn {
+                        next_pipe_index = (c.pipe_index + 1) % 10;
+                    }
+                    disconnect(&mut conn, &mut ready, &mut handshake_started_at, &mut connected_user, &mut last_sent_activity, &mut last_send_at, false);
+                    next_connect_at = Instant::now() + Duration::from_millis(250);
+                    set_status(
+                        &app,
+                        &shared_status,
+                        DiscordRpcStatus {
+                            status: "disconnected".to_string(),
+                            username: None,
+                            has_client_id: true,
+                        },
+                    );
+                    continue;
+                }
             }
         }
 
@@ -688,6 +795,7 @@ fn worker_loop(app: AppHandle, rx: Receiver<WorkerCmd>, shared_status: Arc<Mutex
                         let evt_str = payload.get("evt").and_then(|v| v.as_str()).unwrap_or("");
                         if cmd_str == "DISPATCH" && evt_str == "READY" {
                             ready = true;
+                            handshake_started_at = None;
                             dirty = true;
                             let user = payload.get("data").and_then(|d| d.get("user"));
                             let uname = user
@@ -727,6 +835,9 @@ fn worker_loop(app: AppHandle, rx: Receiver<WorkerCmd>, shared_status: Arc<Mutex
                                 .and_then(|v| v.as_str())
                             {
                                 if let Some(code) = parse_room_join_secret(secret) {
+                                    if let Ok(mut slot) = pending_join.lock() {
+                                        *slot = Some(code.clone());
+                                    }
                                     crate::window::show_main_window(&app);
                                     let _ = app.emit_to("main", "discord-rpc://join", DiscordJoinEvent { code });
                                 }
@@ -781,7 +892,7 @@ fn worker_loop(app: AppHandle, rx: Receiver<WorkerCmd>, shared_status: Arc<Mutex
         }
 
         if drop_conn {
-            disconnect(&mut conn, &mut ready, &mut connected_user, &mut last_sent_activity, false);
+            disconnect(&mut conn, &mut ready, &mut handshake_started_at, &mut connected_user, &mut last_sent_activity, &mut last_send_at, false);
             next_connect_at = Instant::now() + backoff;
             backoff = (backoff * 2).min(BACKOFF_MAX);
             set_status(
@@ -820,7 +931,7 @@ fn worker_loop(app: AppHandle, rx: Receiver<WorkerCmd>, shared_status: Arc<Mutex
                         last_send_at = Some(Instant::now());
                         dirty = false;
                     } else {
-                        disconnect(&mut conn, &mut ready, &mut connected_user, &mut last_sent_activity, false);
+                        disconnect(&mut conn, &mut ready, &mut handshake_started_at, &mut connected_user, &mut last_sent_activity, &mut last_send_at, false);
                         next_connect_at = Instant::now() + backoff;
                         backoff = (backoff * 2).min(BACKOFF_MAX);
                         set_status(
@@ -903,6 +1014,15 @@ pub fn discord_rpc_reply_join_request(
 ) -> Result<(), String> {
     crate::require_main_window(&window)?;
     state.discord.reply_join_request(user_id, accept)
+}
+
+#[tauri::command]
+pub fn discord_rpc_take_pending_join(
+    window: Window,
+    state: State<'_, AppState>,
+) -> Result<Option<String>, String> {
+    crate::require_main_window(&window)?;
+    Ok(state.discord.take_pending_join())
 }
 
 /* ------------------------------------------------------------------ */
@@ -1011,5 +1131,13 @@ mod tests {
         assert_eq!(solo_out["assets"]["large_image"], "https://i.ytimg.com/vi/abc/hqdefault.jpg");
         assert_eq!(solo_out["buttons"].as_array().unwrap().len(), 1);
         assert_eq!(solo_out["buttons"][0]["label"], "Get ByTune");
+    }
+
+    #[test]
+    fn pipe_scan_order_rotates_cleanly_across_all_ten_ipc_slots() {
+        assert_eq!(pipe_scan_order(0), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+        assert_eq!(pipe_scan_order(3), [3, 4, 5, 6, 7, 8, 9, 0, 1, 2]);
+        assert_eq!(pipe_scan_order(10), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+        assert_eq!(pipe_scan_order(12), [2, 3, 4, 5, 6, 7, 8, 9, 0, 1]);
     }
 }

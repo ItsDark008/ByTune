@@ -256,6 +256,7 @@ pub fn run() {
             discord_rpc::discord_rpc_get_status,
             discord_rpc::discord_rpc_reconnect,
             discord_rpc::discord_rpc_reply_join_request,
+            discord_rpc::discord_rpc_take_pending_join,
         ])
         .setup(|app| {
             let handle = app.handle().clone();

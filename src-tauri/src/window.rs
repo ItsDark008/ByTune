@@ -902,6 +902,8 @@ pub fn install_power_monitor(app: &AppHandle) {
     };
 
     static POWER_APP: OnceLock<AppHandle> = OnceLock::new();
+    static LAST_WAKE_MS: AtomicU64 = AtomicU64::new(0);
+    const WAKE_RESYNC_COOLDOWN_MS: u64 = 1_500;
     let _ = POWER_APP.set(app.clone());
 
     unsafe extern "system" fn wnd_proc(
@@ -916,12 +918,20 @@ pub fn install_power_monitor(app: &AppHandle) {
                 if code == PBT_APMSUSPEND {
                     let _ = app.emit_to("main", "menu:command", "pause-away");
                 } else if code == PBT_APMRESUMEAUTOMATIC || code == PBT_APMRESUMESUSPEND {
-                    let app_clone = app.clone();
-                    tauri::async_runtime::spawn(async move {
-                        let st = app_clone.state::<AppState>();
-                        let _ = st.sidecar.call("room:resync", vec![]).await;
-                        let _ = st.sidecar.call("sync:checkSoon", vec![]).await;
-                    });
+                    // Windows frequently emits both resume events milliseconds apart; debounce so
+                    // room:resync never runs twice concurrently.
+                    let now_ms = std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map(|d| d.as_millis() as u64)
+                        .unwrap_or(0);
+                    if try_pass_cooldown(&LAST_WAKE_MS, now_ms, WAKE_RESYNC_COOLDOWN_MS) {
+                        let app_clone = app.clone();
+                        tauri::async_runtime::spawn(async move {
+                            let st = app_clone.state::<AppState>();
+                            let _ = st.sidecar.call("room:resync", vec![]).await;
+                            let _ = st.sidecar.call("sync:checkSoon", vec![]).await;
+                        });
+                    }
                 }
             }
         }
@@ -1090,5 +1100,15 @@ mod tests {
             Some(false)
         );
         assert_eq!(windows_natural("unrelated"), None);
+    }
+
+    #[test]
+    fn wake_resync_debounce_drops_back_to_back_resume_broadcasts() {
+        let last = AtomicU64::new(0);
+        // First resume event passes; second event 10ms later (PBT_APMRESUMESUSPEND) is debounced.
+        assert!(try_pass_cooldown(&last, 10_000, 1_500));
+        assert!(!try_pass_cooldown(&last, 10_010, 1_500));
+        assert!(!try_pass_cooldown(&last, 11_499, 1_500));
+        assert!(try_pass_cooldown(&last, 11_500, 1_500));
     }
 }

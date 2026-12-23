@@ -331,12 +331,16 @@ export type RoomEphemeralInput =
   | { kind: "control_request" };
 
 /** What the page knows of its room: the state, who it is, and this computer's clock offset to the server's. */
+export type RoomConnectionState = "connected" | "connecting" | "reconnecting" | "offline";
+
 export interface RoomView {
   state: RoomState | null;
   /** the signed-in user's id */
   me: string | null;
   /** server clock − this computer's clock, ms */
   offsetMs: number;
+  /** Realtime channel & ping health while in a room */
+  connectionState?: RoomConnectionState;
   /** why the last room action failed, or why the room ended ("You were removed from the room") */
   problem?: string;
 }

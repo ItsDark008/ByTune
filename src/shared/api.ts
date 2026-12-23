@@ -279,6 +279,7 @@ export interface ByTuneApi {
   discordRpcGetStatus: () => Promise<DiscordRpcStatus>;
   discordRpcReconnect: () => Promise<void>;
   discordRpcReplyJoinRequest: (userId: string, accept: boolean) => Promise<void>;
+  discordRpcTakePendingJoin?: () => Promise<string | null>;
   onDiscordRpcStatus: (cb: (status: DiscordRpcStatus) => void) => () => void;
   onDiscordRpcJoin: (cb: (payload: { code: string }) => void) => () => void;
   onDiscordRpcJoinRequest: (cb: (req: Omit<DiscordJoinRequest, "receivedAt">) => void) => () => void;
