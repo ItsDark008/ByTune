@@ -1,6 +1,6 @@
 [package]
 name = "bytune"
-version = "1.4.3"
+version = "1.4.4"
 description = "ByTune — Tauri v2 desktop music player for Windows & Linux"
 authors = ["ByTune"]
 homepage = "https://github.com/ItsDark008/ByTune"
