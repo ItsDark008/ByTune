@@ -1018,18 +1018,20 @@ function Pattern({
                 const tip = d.ahead ? undefined : dayTip(d);
                 const cell = (
                   <span
-                    className={`rp-cal-day ${level(d)} ${d.date === best?.date ? "is-best" : ""}`}
+                    className={`rp-cal-day w-full ${level(d)} ${d.date === best?.date ? "is-best" : ""}`}
                     style={{ "--i": i } as CSSProperties}
                   >
                     {Number(d.date.slice(8))}
                   </span>
                 );
                 return tip ? (
-                  <Tooltip key={d.date} label={tip}>
+                  <Tooltip key={d.date} label={tip} className="flex w-full">
                     {cell}
                   </Tooltip>
                 ) : (
-                  <span key={d.date}>{cell}</span>
+                  <span key={d.date} className="flex w-full">
+                    {cell}
+                  </span>
                 );
               })}
             </div>
