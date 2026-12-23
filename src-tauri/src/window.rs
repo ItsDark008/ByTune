@@ -3,8 +3,9 @@
 //! Windows system tray & taskbar thumbbar, and trackpad scroll direction.
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
+use std::time::Duration;
 
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -174,6 +175,7 @@ pub struct WindowManager {
     activities: Mutex<HashMap<String, WindowActivity>>,
     last_maximized: AtomicBool,
     last_fullscreen: AtomicBool,
+    save_seq: AtomicU64,
 }
 
 impl Default for WindowManager {
@@ -184,6 +186,7 @@ impl Default for WindowManager {
             activities: Mutex::new(HashMap::new()),
             last_maximized: AtomicBool::new(false),
             last_fullscreen: AtomicBool::new(false),
+            save_seq: AtomicU64::new(0),
         }
     }
 }
@@ -346,8 +349,9 @@ pub fn create_main_window(app: &AppHandle) -> tauri::Result<()> {
                 #[cfg(target_os = "macos")]
                 position_macos_traffic_lights(&win, 20.0, 28.0);
 
-                // Save window state on move/resize (non-minimized, non-fullscreen).
-                save_window_state_async(&handle_evt);
+                // Debounced save on move/resize so rapid drag/resize events never flood
+                // the sidecar with synchronous disk writes.
+                save_window_state_debounced(&handle_evt);
             }
             WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) => {
                 let strs: Vec<String> = paths
@@ -358,7 +362,7 @@ pub fn create_main_window(app: &AppHandle) -> tauri::Result<()> {
                 crate::files::queue_open_files(&handle_evt, strs);
             }
             WindowEvent::CloseRequested { api, .. } => {
-                save_window_state_async(&handle_evt);
+                save_window_state_now(&handle_evt);
                 let quitting = st.window.quitting.load(Ordering::SeqCst);
                 let full_screen = win.is_fullscreen().unwrap_or(false);
                 let tray_shown = st.window.tray_created.load(Ordering::SeqCst);
@@ -405,6 +409,27 @@ pub fn create_main_window(app: &AppHandle) -> tauri::Result<()> {
 
 async fn restore_saved_window_bounds(app: &AppHandle) {
     let st = app.state::<AppState>();
+    #[cfg(target_os = "linux")]
+    let saved_val = match tokio::time::timeout(
+        Duration::from_millis(1500),
+        st.sidecar.call(
+            "persist:readInternal",
+            vec![Value::String("window-state".to_string())],
+        ),
+    )
+    .await
+    {
+        Ok(Ok(val)) => Some(val),
+        Ok(Err(err)) => {
+            crate::linux_log::log_line("window", &format!("window-state read failed: {err}"));
+            None
+        }
+        Err(_) => {
+            crate::linux_log::log_line("window", "window-state read timed out; showing window with defaults");
+            None
+        }
+    };
+    #[cfg(not(target_os = "linux"))]
     let saved_val = st
         .sidecar
         .call("persist:readInternal", vec![Value::String("window-state".to_string())])
@@ -416,6 +441,10 @@ async fn restore_saved_window_bounds(app: &AppHandle) {
         return;
     };
 
+    #[cfg(target_os = "linux")]
+    let on_wayland = crate::pip::is_wayland_session();
+
+    let mut want_maximize = false;
     if let Some(ws) = saved {
         let areas = app
             .available_monitors()
@@ -433,53 +462,101 @@ async fn restore_saved_window_bounds(app: &AppHandle) {
             })
             .collect::<Vec<_>>();
         if let Some(rect) = place_on_screen(ws.rect, &areas) {
-            let _ = win.set_position(tauri::Position::Logical(LogicalPosition::new(
-                rect.x as f64,
-                rect.y as f64,
-            )));
+            #[cfg(target_os = "linux")]
+            if !on_wayland {
+                let _ = win.set_position(tauri::Position::Logical(LogicalPosition::new(
+                    rect.x as f64,
+                    rect.y as f64,
+                )));
+            }
+            #[cfg(not(target_os = "linux"))]
+            {
+                let _ = win.set_position(tauri::Position::Logical(LogicalPosition::new(
+                    rect.x as f64,
+                    rect.y as f64,
+                )));
+            }
             let _ = win.set_size(tauri::Size::Logical(LogicalSize::new(
                 rect.width as f64,
                 rect.height as f64,
             )));
         }
-        if ws.maximized {
-            let _ = win.maximize();
-        }
+        want_maximize = ws.maximized;
     } else if !cfg!(target_os = "macos") {
         // First launch on Windows/Linux opens maximized (matches Electron main.ts).
-        let _ = win.maximize();
+        want_maximize = true;
     }
 
-    let _ = win.show();
-    let _ = win.set_focus();
+    #[cfg(target_os = "linux")]
+    {
+        // On GTK3/Wayland, mapping the window before maximizing prevents compositors
+        // from ignoring maximize requests issued while the window is hidden.
+        let _ = win.show();
+        if want_maximize {
+            let _ = win.maximize();
+        }
+        let _ = win.set_focus();
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        if want_maximize {
+            let _ = win.maximize();
+        }
+        let _ = win.show();
+        let _ = win.set_focus();
+    }
     st.window.emit_activity(app, "main", &win, 1);
     apply_windows_thumbar(app, st.menu.get().playing);
 }
 
-fn save_window_state_async(app: &AppHandle) {
-    let Some(win) = app.get_webview_window("main") else {
-        return;
-    };
+fn capture_window_state(app: &AppHandle) -> Option<Value> {
+    let win = app.get_webview_window("main")?;
     if win.is_minimized().unwrap_or(false) || win.is_fullscreen().unwrap_or(false) {
-        return;
+        return None;
     }
     let scale = win.scale_factor().unwrap_or(1.0);
-    let Ok(pos) = win.outer_position() else {
-        return;
-    };
-    let Ok(size) = win.inner_size() else {
-        return;
-    };
+    let pos = win.outer_position().ok()?;
+    let size = win.inner_size().ok()?;
     let lp = pos.to_logical::<f64>(scale);
     let ls = size.to_logical::<f64>(scale);
     let maximized = win.is_maximized().unwrap_or(false);
-    let payload = json!({
+    Some(json!({
         "x": lp.x.round() as i32,
         "y": lp.y.round() as i32,
         "width": ls.width.round() as i32,
         "height": ls.height.round() as i32,
         "maximized": maximized,
+    }))
+}
+
+fn save_window_state_debounced(app: &AppHandle) {
+    let st = app.state::<AppState>();
+    let seq = st.window.save_seq.fetch_add(1, Ordering::SeqCst) + 1;
+    let handle = app.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        if handle.state::<AppState>().window.save_seq.load(Ordering::SeqCst) != seq {
+            return;
+        }
+        if let Some(payload) = capture_window_state(&handle) {
+            let _ = handle
+                .state::<AppState>()
+                .sidecar
+                .call(
+                    "persist:writeInternalSync",
+                    vec![Value::String("window-state".to_string()), payload],
+                )
+                .await;
+        }
     });
+}
+
+fn save_window_state_now(app: &AppHandle) {
+    let st = app.state::<AppState>();
+    st.window.save_seq.fetch_add(1, Ordering::SeqCst);
+    let Some(payload) = capture_window_state(app) else {
+        return;
+    };
     let handle = app.clone();
     tauri::async_runtime::spawn(async move {
         let _ = handle

@@ -66,7 +66,7 @@ import {
 import { fmtTime, shortTitle } from "../lib/format";
 import { FitText } from "../components/FitText";
 import { upgradeArtwork } from "../lib/artwork";
-import { isWindows } from "../lib/platform";
+import { isLinux, isWindows } from "../lib/platform";
 import type { PipCommand, PipSnapshot } from "./types";
 
 const dragRegion = { WebkitAppRegion: "drag" } as React.CSSProperties;
@@ -295,7 +295,15 @@ export function PipApp() {
 
   useEffect(() => {
     const off = window.bytune?.onPipCursorInside((inside) => setCursorInside(inside));
-    return off;
+    if (!isLinux) return off;
+    // On Linux (especially Wayland, where global cursor_position() is unavailable),
+    // WebKitGTK delivers normal DOM pointer/mouse leave events so hover auto-hide works natively.
+    const onLeave = (): void => setCursorInside(false);
+    document.addEventListener("mouseleave", onLeave);
+    return () => {
+      off?.();
+      document.removeEventListener("mouseleave", onLeave);
+    };
   }, []);
 
   // A new track resets any in-progress visual drag.
@@ -570,6 +578,7 @@ export function PipApp() {
       onFocus={onCardFocus}
       onBlur={onCardBlur}
       onPointerEnter={() => setCursorInside(true)}
+      onPointerLeave={isLinux ? () => setCursorInside(false) : undefined}
       onContextMenu={(e) => e.preventDefault()}
       className="pip-root animate-pip-in fixed inset-0 flex select-none flex-col overflow-hidden bg-black text-white"
     >
@@ -578,7 +587,7 @@ export function PipApp() {
           {/* ------------------------- the bar (short windows) ------------------------- */}
           {/* Native drag surface: the whole bar, the cover included (a click on
               it moves the window, as in the square layout). Controls carve no-drag. */}
-          <div aria-hidden className="absolute inset-0" style={dragRegion} />
+          <div aria-hidden data-tauri-drag="" className="absolute inset-0" style={dragRegion} />
           {/* The cover's glow: the cover itself blurred behind the bar, BAR_SHADE
               darkening the text side. The dominant colour shows while it loads. */}
           <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden" style={{ backgroundColor: ambient }}>
@@ -594,7 +603,7 @@ export function PipApp() {
             <div className="absolute inset-0" style={{ background: BAR_SHADE }} />
           </div>
 
-          <div className="relative flex min-h-0 flex-1 items-center gap-2.5 px-2 pb-[3px]">
+          <div data-tauri-drag="" className="relative flex min-h-0 flex-1 items-center gap-2.5 px-2 pb-[3px]">
             <div className="h-20 w-20 shrink-0 overflow-hidden rounded-lg bg-[#181818] shadow-[0_2px_10px_rgba(0,0,0,0.5)]">
               {thumb ? (
                 <img key={trackId ?? "none"} src={thumb} alt="" draggable={false} className="animate-art-in h-full w-full object-cover" />
@@ -605,7 +614,7 @@ export function PipApp() {
               )}
             </div>
 
-            <div className="min-w-0 flex-1" style={noDragRegion}>
+            <div data-tauri-no-drag="" className="min-w-0 flex-1" style={noDragRegion}>
               <button
                 key={trackId ?? "t"}
                 type="button"
@@ -663,6 +672,7 @@ export function PipApp() {
               keyboard seeks with Left/Right, as in the square layout. */}
           <div
             aria-hidden
+            data-tauri-no-drag=""
             style={noDragRegion}
             onPointerDown={onStripPointerDown}
             title={duration > 0 ? `${fmtTime(shownSeek)} / ${fmtTime(duration)}` : undefined}
@@ -676,6 +686,7 @@ export function PipApp() {
           {/* Back to the full miniplayer, minimize and close, top right: faint
               until the cursor is over the window. */}
           <div
+            data-tauri-no-drag=""
             className={`absolute right-1.5 top-1.5 z-30 flex items-center gap-1 transition-opacity duration-150 ${expanded ? "opacity-100" : "opacity-40"}`}
             style={noDragRegion}
           >
@@ -719,8 +730,8 @@ export function PipApp() {
               over the drag surface; visibility runs off the native cursor
               watch + focus (see `expanded`). overflow-hidden clips the bar's
               hidden state above the window and the cover's tucked bottom. */}
-          <div ref={zoneRef} className="relative min-h-0 flex-1 overflow-hidden">
-            <div aria-hidden className="absolute inset-0" style={dragRegion} />
+          <div ref={zoneRef} data-tauri-drag="" className="relative min-h-0 flex-1 overflow-hidden">
+            <div aria-hidden data-tauri-drag="" className="absolute inset-0" style={dragRegion} />
 
             {/* the cover — fills the card edge-to-edge and slides beneath the
                 dropped bar, TOP_BAR_H − TOP_INSET (transform only: the image keeps its exact
@@ -790,6 +801,7 @@ export function PipApp() {
                         gap while crossing button → slider. The no-drag carve-out
                         keeps the slider clickable over the drag surface. */}
                     <div
+                      data-tauri-no-drag=""
                       className={`absolute bottom-full left-0 pb-2 transition-all duration-150 ease-[cubic-bezier(0.2,0.8,0.3,1)] ${
                         volOpen && expanded ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-1 opacity-0"
                       }`}
@@ -864,6 +876,7 @@ export function PipApp() {
                 black at the bottom (artwork must not bleed through) fading to
                 transparent via black/70 */}
             <div
+              data-tauri-no-drag=""
               className={`absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-black via-black/70 to-transparent px-3 pb-2 pt-5 ${reveal()}`}
               style={noDragRegion}
               aria-hidden={!expanded}

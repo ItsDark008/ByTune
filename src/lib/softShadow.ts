@@ -3,7 +3,7 @@
  * each drawn shadow as a PNG (a blob: URL), one per shape, size and pixel ratio, so a page of identical
  * cards shows one picture many times (components/SoftShadow) instead of a canvas apiece.
  */
-import { renderGlow, type Rgb, type Shadow } from "./ditherGlow";
+import { ditherGlowSupported, renderGlow, type Rgb, type Shadow } from "./ditherGlow";
 
 /** A shadow picture: where it sits around the element's box, in CSS px. */
 export interface ShadowPicture {
@@ -55,7 +55,7 @@ export function shadowPicture(
   dpr: number,
   color?: Rgb
 ): Promise<ShadowPicture | null> {
-  if (!(width > 0 && height > 0) || typeof OffscreenCanvas === "undefined") return Promise.resolve(null);
+  if (!(width > 0 && height > 0) || !ditherGlowSupported()) return Promise.resolve(null);
   const key = JSON.stringify([Math.round(width * 4) / 4, Math.round(height * 4) / 4, radius, shadows, dpr, color]);
   let hit = made.get(key);
   if (hit) {

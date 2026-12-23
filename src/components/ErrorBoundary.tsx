@@ -17,6 +17,7 @@ export class ErrorBoundary extends Component<Props, State> {
 
   componentDidCatch(error: Error, info: ErrorInfo): void {
     console.error("[bytune] renderer crashed:", error, info.componentStack);
+    window.bytune?.logClientError?.("ErrorBoundary", `${error.name}: ${error.message}`);
   }
 
   render(): ReactNode {

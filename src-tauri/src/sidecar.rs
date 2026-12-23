@@ -252,6 +252,9 @@ impl SidecarManager {
             }
 
             // Sidecar exited: fail all in-flight RPCs and clear handle.
+            if !manager.quitting.load(Ordering::SeqCst) {
+                crate::linux_log::log_line("sidecar", "sidecar process exited unexpectedly");
+            }
             {
                 let mut guard = manager.process.lock().await;
                 *guard = None;
@@ -618,13 +621,26 @@ async fn build_init_payload(app: &AppHandle) -> Value {
         .map(|s| s.to_ascii_uppercase())
         .unwrap_or_default();
 
-    // Run OS keyring access off the Tokio worker thread (avoids blocking and avoids
-    // nested-runtime panics on Linux async-secret-service).
+    // Run OS keyring access on a dedicated OS thread without blocking a Tokio worker.
+    // On Linux, bound Secret Service D-Bus access so a locked/stalled KWallet or keyring
+    // daemon never hangs startup or keeps the main window invisible indefinitely.
     let ud_clone = user_data.clone();
-    let master_key_hex = std::thread::spawn(move || load_or_create_master_key(&ud_clone))
-        .join()
-        .ok()
-        .flatten();
+    let (key_tx, key_rx) = oneshot::channel::<Option<String>>();
+    std::thread::spawn(move || {
+        let _ = key_tx.send(load_or_create_master_key(&ud_clone));
+    });
+    #[cfg(target_os = "linux")]
+    let master_key_hex = match tokio::time::timeout(Duration::from_secs(4), key_rx).await {
+        Ok(Ok(key)) => key,
+        Ok(Err(_)) => None,
+        Err(_) => {
+            eprintln!("[bytune] OS keyring timed out after 4s; continuing without blocking startup");
+            crate::linux_log::log_line("keyring", "OS keyring timed out after 4s");
+            read_fallback_master_key(&user_data)
+        }
+    };
+    #[cfg(not(target_os = "linux"))]
+    let master_key_hex = key_rx.await.ok().flatten();
 
     json!({
         "paths": {

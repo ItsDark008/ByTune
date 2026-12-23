@@ -507,11 +507,35 @@ void main() {
   }
 }`;
 
+/**
+ * Whether the WebGL2 OffscreenCanvas dithering pipeline should be used.
+ *
+ * Disabled on Linux (WebKitGTK): the shader's added-light modes (`u_mode == 2` / `4`)
+ * rely on Chromium's GPU compositor allowing super-luminous premultiplied alpha
+ * (`rgb > alpha`), and repeated WebGL2 `OffscreenCanvas` resizes + `transferToImageBitmap()`
+ * trigger context loss, corruption, and WebKitWebProcess crashes under WebKitGTK.
+ * On Linux every `DitherGlow`, `GlassBackdrop`, and `SoftShadow` uses its native CSS path instead.
+ */
+export function ditherGlowSupported(
+  platformOverride?: string,
+  hasOffscreen: boolean = typeof OffscreenCanvas !== "undefined",
+): boolean {
+  const plat =
+    platformOverride ??
+    (typeof window !== "undefined"
+      ? (window as { bytune?: { platform?: string }; __BYTUNE_RUNTIME__?: { platform?: string } }).bytune?.platform ??
+        (window as { __BYTUNE_RUNTIME__?: { platform?: string } }).__BYTUNE_RUNTIME__?.platform
+      : undefined);
+  if (plat === "linux") return false;
+  return hasOffscreen;
+}
+
 interface Gpu {
   canvas: OffscreenCanvas;
   gl: WebGL2RenderingContext;
   program: WebGLProgram;
   texture: WebGLTexture;
+  maxTextureSize: number;
   u: Record<string, WebGLUniformLocation | null>;
 }
 let gpu: Gpu | null | undefined;
@@ -528,13 +552,24 @@ function compile(gl: WebGL2RenderingContext, type: number, source: string): WebG
 
 /** The one context every glow draws with; null where WebGL2 (or an OffscreenCanvas) isn't there. */
 function getGpu(): Gpu | null {
-  if (gpu !== undefined) return gpu;
+  if (!ditherGlowSupported()) return null;
+  if (gpu !== undefined) {
+    if (gpu && gpu.gl.isContextLost()) {
+      gpu = null;
+      return null;
+    }
+    return gpu;
+  }
   gpu = null;
   try {
     if (typeof OffscreenCanvas === "undefined") return null;
     const canvas = new OffscreenCanvas(1, 1);
+    canvas.addEventListener?.("webglcontextlost", (e) => {
+      e.preventDefault();
+      gpu = null;
+    });
     const gl = canvas.getContext("webgl2", { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false, preserveDrawingBuffer: false });
-    if (!gl) return null;
+    if (!gl || gl.isContextLost()) return null;
     // A software GPU composites in software too, which holds a colour to its alpha: added light would vanish.
     const info = gl.getExtension("WEBGL_debug_renderer_info");
     if (info && /swiftshader|llvmpipe|software/i.test(String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)))) return null;
@@ -562,7 +597,8 @@ function getGpu(): Gpu | null {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     const names = ["u_grid", "u_gridSize", "u_origin", "u_scale", "u_outH", "u_mode", "u_box", "u_radius", "u_dither"];
     const u = Object.fromEntries(names.map((n) => [n, gl.getUniformLocation(program, n)]));
-    gpu = { canvas, gl, program, texture, u };
+    const maxTex = Number(gl.getParameter(gl.MAX_TEXTURE_SIZE)) || 4096;
+    gpu = { canvas, gl, program, texture, maxTextureSize: Math.min(8192, maxTex), u };
   } catch (err) {
     console.warn("[bytune] glow: no WebGL2:", err instanceof Error ? err.message : err);
     gpu = null;
@@ -750,29 +786,43 @@ export async function renderGlow(spec: GlowSpec, frame: GlowFrame): Promise<Glow
   const dy0 = Math.floor(y0 * dpr);
   const outW = Math.ceil(x1 * dpr) - dx0;
   const outH = Math.ceil(y1 * dpr) - dy0;
-  if (outW <= 0 || outH <= 0 || outW > 8192 || outH > 8192) return null;
-
-  const { gl, canvas, texture, u } = g;
-  canvas.width = outW;
-  canvas.height = outH;
-  gl.viewport(0, 0, outW, outH);
-  gl.bindTexture(gl.TEXTURE_2D, texture);
-  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, built.w, built.h, 0, gl.RGBA, gl.FLOAT, built.data);
-  gl.uniform1i(u.u_grid, 0);
-  gl.uniform2f(u.u_gridSize, built.w, built.h);
-  // Box CSS px → grid texels: the box's corner is texel (ox, oy).
-  gl.uniform2f(u.u_origin, built.ox + dx0 / dpr / built.tx, built.oy + dy0 / dpr / built.ty);
-  gl.uniform1f(u.u_outH, outH);
-  gl.uniform1i(u.u_mode, spec.shadows?.length ? (spec.shadowColor ? 4 : 3) : spec.base ? 1 : spec.add ? 2 : 0);
-  if (spec.shadows?.length) {
-    // The element's box in the canvas's device pixels (the canvas starts at dx0, dy0 of the box).
-    gl.uniform4f(u.u_box, (width / 2) * dpr - dx0, (height / 2) * dpr - dy0, (width / 2) * dpr, (height / 2) * dpr);
-    gl.uniform1f(u.u_radius, cornerOf(spec.shadowRadius, width, height) * dpr);
-    gl.uniform1f(u.u_dither, SHADOW_DITHER);
+  const { gl, canvas, texture, maxTextureSize, u } = g;
+  if (gl.isContextLost()) {
+    gpu = null;
+    return null;
   }
-  // One device pixel is 1/dpr CSS px: the shader steps the grid by that, per axis.
-  gl.uniform2f(u.u_scale, 1 / dpr / built.tx, 1 / dpr / built.ty);
-  gl.drawArrays(gl.TRIANGLES, 0, 3);
-  return { bitmap: canvas.transferToImageBitmap(), x: dx0 / dpr, y: dy0 / dpr, width: outW / dpr, height: outH / dpr };
+  if (outW <= 0 || outH <= 0 || outW > maxTextureSize || outH > maxTextureSize) return null;
+  if (built.w > maxTextureSize || built.h > maxTextureSize) return null;
+
+  try {
+    canvas.width = outW;
+    canvas.height = outH;
+    gl.viewport(0, 0, outW, outH);
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, built.w, built.h, 0, gl.RGBA, gl.FLOAT, built.data);
+    gl.uniform1i(u.u_grid, 0);
+    gl.uniform2f(u.u_gridSize, built.w, built.h);
+    // Box CSS px → grid texels: the box's corner is texel (ox, oy).
+    gl.uniform2f(u.u_origin, built.ox + dx0 / dpr / built.tx, built.oy + dy0 / dpr / built.ty);
+    gl.uniform1f(u.u_outH, outH);
+    gl.uniform1i(u.u_mode, spec.shadows?.length ? (spec.shadowColor ? 4 : 3) : spec.base ? 1 : spec.add ? 2 : 0);
+    if (spec.shadows?.length) {
+      // The element's box in the canvas's device pixels (the canvas starts at dx0, dy0 of the box).
+      gl.uniform4f(u.u_box, (width / 2) * dpr - dx0, (height / 2) * dpr - dy0, (width / 2) * dpr, (height / 2) * dpr);
+      gl.uniform1f(u.u_radius, cornerOf(spec.shadowRadius, width, height) * dpr);
+      gl.uniform1f(u.u_dither, SHADOW_DITHER);
+    }
+    // One device pixel is 1/dpr CSS px: the shader steps the grid by that, per axis.
+    gl.uniform2f(u.u_scale, 1 / dpr / built.tx, 1 / dpr / built.ty);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (gl.isContextLost()) {
+      gpu = null;
+      return null;
+    }
+    return { bitmap: canvas.transferToImageBitmap(), x: dx0 / dpr, y: dy0 / dpr, width: outW / dpr, height: outH / dpr };
+  } catch {
+    gpu = null;
+    return null;
+  }
 }

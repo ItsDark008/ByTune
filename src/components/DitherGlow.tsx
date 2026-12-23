@@ -8,7 +8,7 @@
  * back to the CSS it replaced.
  */
 import { useEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
-import { renderGlow, type Box, type GlowPaint, type GlowSpec, type Rgb } from "../lib/ditherGlow";
+import { ditherGlowSupported, renderGlow, type Box, type GlowPaint, type GlowSpec, type Rgb } from "../lib/ditherGlow";
 
 const REDRAW_MS = 120;
 
@@ -21,12 +21,36 @@ function cssPaint(p: GlowPaint): string {
   return `radial-gradient(${size} at ${(p.cx ?? 0.5) * 100}% ${(p.cy ?? 0.5) * 100}%, ${stops})`;
 }
 
-/** The CSS a glow replaced: what shows where it can't be drawn. */
-function fallbackStyle(spec: GlowSpec): CSSProperties {
-  // A shadow's CSS stays on its element (it's only dropped once this is drawn).
-  if (spec.shadows?.length) return {};
+/** Builds a CSS mask-image gradient matching `spec.fade` and/or `spec.fadeBottom`. */
+export function buildFadeMask(spec: Pick<GlowSpec, "fade" | "fadeBottom">): string | undefined {
+  if (spec.fade?.length) {
+    const stops = spec.fade.map(([y, a]) => `rgb(0 0 0 / ${a}) ${(y * 100).toFixed(2)}%`).join(", ");
+    return `linear-gradient(180deg, ${stops})`;
+  }
+  if (spec.fadeBottom && spec.fadeBottom > 0) {
+    return `linear-gradient(180deg, #000 0%, #000 calc(100% - ${spec.fadeBottom}px), transparent 100%)`;
+  }
+  return undefined;
+}
+
+export interface FallbackLayers {
+  /** Applied to the outer element (base + under gradients, or single-layer style). */
+  outer: CSSProperties;
+  /** Blurred image layer when `spec.src` is combined with base/under/over/fade. */
+  srcLayer?: CSSProperties;
+  /** Optional over-gradient scrim layer drawn above `srcLayer`. */
+  overLayer?: CSSProperties;
+}
+
+/** The CSS a glow replaced: what shows where WebGL2 dithering isn't used. */
+export function buildFallbackLayers(spec: GlowSpec): FallbackLayers {
+  // A shadow's CSS stays on its element (it's only dropped once DitherGlow is drawn).
+  if (spec.shadows?.length) return { outer: {} };
+  const mask = buildFadeMask(spec);
+  const maskStyle: CSSProperties = mask ? { maskImage: mask, WebkitMaskImage: mask } : {};
+
   if (spec.src) {
-    return {
+    const srcCss: CSSProperties = {
       backgroundImage: `url(${JSON.stringify(spec.src)})`,
       backgroundPosition: "center",
       backgroundRepeat: "no-repeat",
@@ -35,7 +59,40 @@ function fallbackStyle(spec: GlowSpec): CSSProperties {
       filter: `blur(${spec.blur}px) saturate(${spec.saturate ?? 1}) brightness(${spec.brightness ?? 1})`,
       opacity: spec.opacity,
     };
+    const hasUnder = !!spec.under?.length;
+    const hasOver = !!spec.over?.length;
+    if (!hasUnder && !hasOver) {
+      // CSS applies `filter` before `mask-image`, so placing both directly on the outer
+      // element smoothly fades the blurred cover without extra wrapper nodes.
+      return { outer: { ...srcCss, ...maskStyle } };
+    }
+    const underLayers = [...(spec.under ?? [])].reverse().map(cssPaint);
+    const overLayers = [...(spec.over ?? [])].reverse().map(cssPaint);
+    return {
+      outer: {
+        backgroundImage: underLayers.join(", ") || undefined,
+        backgroundColor: spec.base ? cssColor(spec.base, 1) : undefined,
+      },
+      srcLayer: {
+        position: "absolute",
+        inset: 0,
+        pointerEvents: "none",
+        ...srcCss,
+        ...maskStyle,
+      },
+      ...(overLayers.length
+        ? {
+            overLayer: {
+              position: "absolute",
+              inset: 0,
+              pointerEvents: "none",
+              backgroundImage: overLayers.join(", "),
+            },
+          }
+        : {}),
+    };
   }
+
   // CSS lists background layers top first.
   const layers = [...(spec.over ?? [])].reverse().map(cssPaint);
   if (spec.light) {
@@ -44,8 +101,11 @@ function fallbackStyle(spec: GlowSpec): CSSProperties {
   }
   layers.push(...[...(spec.under ?? [])].reverse().map(cssPaint));
   return {
-    backgroundImage: layers.join(", ") || undefined,
-    backgroundColor: spec.base ? cssColor(spec.base, 1) : undefined,
+    outer: {
+      backgroundImage: layers.join(", ") || undefined,
+      backgroundColor: spec.base ? cssColor(spec.base, 1) : undefined,
+      ...maskStyle,
+    },
   };
 }
 
@@ -72,13 +132,13 @@ export function DitherGlow({
 }) {
   const host = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState(() => !ditherGlowSupported());
   const [place, setPlace] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
   const key = JSON.stringify(spec);
 
   useEffect(() => {
-    // Somewhere without a GPU canvas to draw on (a test's DOM, say): the CSS it replaced.
-    if (typeof OffscreenCanvas === "undefined" || typeof ResizeObserver === "undefined") {
+    // Somewhere without a supported GPU canvas (Linux WebKitGTK, software GPU, test DOM): the CSS it replaced.
+    if (!ditherGlowSupported() || typeof ResizeObserver === "undefined") {
       setFailed(true);
       return;
     }
@@ -147,6 +207,12 @@ export function DitherGlow({
           out.bitmap.close();
           return;
         }
+        const cx = c.getContext("bitmaprenderer");
+        if (!cx) {
+          out.bitmap.close();
+          setFailed(true);
+          return;
+        }
         // Onto whole device pixels where the box itself sits between two (no scaling transform on it).
         const rect = el.getBoundingClientRect();
         const unscaled = Math.abs(rect.width - width) < 0.5;
@@ -154,9 +220,11 @@ export function DitherGlow({
         const shiftY = unscaled ? (Math.round(rect.top * dpr) - rect.top * dpr) / dpr : 0;
         c.width = out.bitmap.width;
         c.height = out.bitmap.height;
-        c.getContext("bitmaprenderer")?.transferFromImageBitmap(out.bitmap);
+        cx.transferFromImageBitmap(out.bitmap);
         setPlace({ x: out.x + shiftX, y: out.y + shiftY, width: out.width, height: out.height });
         drawn = sig;
+      } catch {
+        if (live) setFailed(true);
       } finally {
         busy = false;
         if (again && live) {
@@ -194,7 +262,18 @@ export function DitherGlow({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, active, clip, clipMargin]);
 
-  if (failed) return <div aria-hidden className={className} style={{ ...style, ...fallbackStyle(spec) }} />;
+  if (failed) {
+    const fb = buildFallbackLayers(spec);
+    if (!fb.srcLayer && !fb.overLayer) {
+      return <div aria-hidden className={className} style={{ ...style, ...fb.outer }} />;
+    }
+    return (
+      <div aria-hidden className={className} style={{ ...style, ...fb.outer }}>
+        {fb.srcLayer && <div aria-hidden style={fb.srcLayer} />}
+        {fb.overLayer && <div aria-hidden style={fb.overLayer} />}
+      </div>
+    );
+  }
   return (
     <div ref={host} aria-hidden className={className} style={style} data-drawn={place ? "" : undefined}>
       <canvas

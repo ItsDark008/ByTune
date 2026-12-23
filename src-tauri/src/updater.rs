@@ -93,6 +93,20 @@ pub fn download_page(platform: &str) -> String {
     }
 }
 
+/// Whether in-app self-update installation is supported on this platform/package.
+/// On Linux, `tauri-plugin-updater` only self-updates AppImages (`APPIMAGE` env set);
+/// `.deb`, `.rpm`, and AUR/pacman installs fall back to opening the GitHub release page.
+pub fn can_self_install(platform: &str, plugin_enabled: bool, is_debug: bool, has_appimage: bool) -> bool {
+    if !plugin_enabled || is_debug {
+        return false;
+    }
+    match platform {
+        "win32" => true,
+        "linux" => has_appimage,
+        _ => false,
+    }
+}
+
 pub struct UpdaterManager {
     plugin_enabled: bool,
     state: Mutex<UpdateState>,
@@ -108,8 +122,10 @@ impl UpdaterManager {
         };
         let current = test_ver.unwrap_or(app_version);
         let platform = crate::node_platform_name(std::env::consts::OS);
-        let installs =
-            plugin_enabled && !cfg!(debug_assertions) && (platform == "win32" || platform == "linux");
+        let has_appimage = std::env::var_os("APPIMAGE")
+            .map(|v| !v.is_empty())
+            .unwrap_or(false);
+        let installs = can_self_install(platform, plugin_enabled, cfg!(debug_assertions), has_appimage);
         Arc::new(Self {
             plugin_enabled,
             state: Mutex::new(UpdateState {
@@ -448,7 +464,17 @@ pub async fn updates_restart(
 
 #[cfg(test)]
 mod tests {
-    use super::{download_page, newer_version, tag_from_location, DOWNLOAD_PAGE, RELEASES_URL};
+    use super::{can_self_install, download_page, newer_version, tag_from_location, DOWNLOAD_PAGE, RELEASES_URL};
+
+    #[test]
+    fn self_install_requires_appimage_on_linux() {
+        assert!(can_self_install("win32", true, false, false));
+        assert!(can_self_install("linux", true, false, true));
+        assert!(!can_self_install("linux", true, false, false));
+        assert!(!can_self_install("linux", false, false, true));
+        assert!(!can_self_install("linux", true, true, true));
+        assert!(!can_self_install("darwin", true, false, false));
+    }
 
     #[test]
     fn compares_semver_tags_accurately() {

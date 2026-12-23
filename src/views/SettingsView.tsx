@@ -977,9 +977,14 @@ function SoundPane() {
  * explicit intent; failure degrades to generic "Speaker N" names.
  */
 function OutputDevice() {
+  // WebKitGTK (Linux) does not implement HTMLMediaElement.prototype.setSinkId;
+  // hide the output picker there so it never prompts for mic permission to show a no-op menu.
+  const sinkSupported =
+    typeof HTMLMediaElement === "undefined" || typeof HTMLMediaElement.prototype.setSinkId === "function";
   const sinkId = useSettings((st) => st.audioSinkId);
   const [devices, setDevices] = useState<OutputDeviceChoice[] | null>(null);
   useEffect(() => {
+    if (!sinkSupported) return;
     let alive = true;
     const refresh = (): void => {
       void listOutputDevices().then((list) => {
@@ -994,7 +999,8 @@ function OutputDevice() {
       alive = false;
       md?.removeEventListener?.("devicechange", refresh);
     };
-  }, []);
+  }, [sinkSupported]);
+  if (!sinkSupported) return null;
   const current = devices?.find((d) => d.deviceId === sinkId);
   // Where sound is going right now: the pinned device, or, when following the system default,
   // whichever physical endpoint the OS currently routes "default" to. Resolving this is what makes

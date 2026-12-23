@@ -8,7 +8,7 @@
 //!   NEVER `document.cookie`.
 //! - Clears all browsing data and closes the auth window immediately after capture.
 
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -183,13 +183,19 @@ async fn run_auth_flow(app: &AppHandle, state: &AppState, provider: Provider) ->
     let start_url = Url::parse(provider.start_url()).map_err(|e| e.to_string())?;
     let (w, h) = provider.size();
     let seq = AUTH_SESSION_SEQ.fetch_add(1, Ordering::SeqCst);
-    let temp_profile_dir = std::env::temp_dir().join(format!(
-        "bytune-{}-{}-{}",
-        label,
-        std::process::id(),
-        seq
-    ));
-    let _ = std::fs::create_dir_all(&temp_profile_dir);
+    #[cfg(target_os = "windows")]
+    let temp_profile_dir = {
+        let dir = std::env::temp_dir().join(format!(
+            "bytune-{}-{}-{}",
+            label,
+            std::process::id(),
+            seq
+        ));
+        let _ = std::fs::create_dir_all(&dir);
+        dir
+    };
+    #[cfg(not(target_os = "windows"))]
+    let _ = seq;
 
     let mut builder = WebviewWindowBuilder::new(app, label, WebviewUrl::External(start_url))
         .title(provider.title())
@@ -198,25 +204,29 @@ async fn run_auth_flow(app: &AppHandle, state: &AppState, provider: Provider) ->
         .user_agent(desktop_chrome_ua())
         .on_navigation(move |url| provider.allow_url(url.as_str()));
 
-    // On Windows/Linux use a dedicated ephemeral profile directory so WebView2/WebKitGTK
-    // never shares cookies with the main app and never hits WebView2's incognito-environment
-    // conflict; on macOS WKWebView uses ephemeral incognito store natively.
-    #[cfg(target_os = "macos")]
+    // On macOS (WKWebView) and Linux (WebKitGTK), use native ephemeral incognito
+    // storage so auth cookies stay in memory and are never written to /tmp.
+    // On Windows, WebView2 uses a dedicated ephemeral profile directory so it never
+    // shares cookies with the main app or hits WebView2's incognito-environment conflict.
+    #[cfg(not(target_os = "windows"))]
     {
         builder = builder.incognito(true);
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "windows")]
     {
         builder = builder.data_directory(temp_profile_dir.clone());
     }
 
     let win = builder.build().map_err(|e| format!("failed to open auth window: {e}"))?;
 
+    let closing = Arc::new(AtomicBool::new(false));
     let (close_tx, mut close_rx) = oneshot::channel::<()>();
     let close_tx = Arc::new(Mutex::new(Some(close_tx)));
     let close_tx_evt = Arc::clone(&close_tx);
+    let closing_evt = Arc::clone(&closing);
     win.on_window_event(move |event| {
         if matches!(event, WindowEvent::Destroyed | WindowEvent::CloseRequested { .. }) {
+            closing_evt.store(true, Ordering::SeqCst);
             if let Ok(mut guard) = close_tx_evt.try_lock() {
                 if let Some(tx) = guard.take() {
                     let _ = tx.send(());
@@ -226,8 +236,16 @@ async fn run_auth_flow(app: &AppHandle, state: &AppState, provider: Provider) ->
     });
 
     // Poll native Rust WebView cookies (HttpOnly-safe) until the target cookie appears or the window closes.
+    // On Linux WebKitGTK, wry's cookie getters spin a nested `gtk::main_iteration()` loop,
+    // so check `closing` immediately before every call and poll at a gentler cadence.
+    let poll_interval = if cfg!(target_os = "linux") {
+        Duration::from_millis(700)
+    } else {
+        Duration::from_millis(350)
+    };
+    let mut tick: u32 = 0;
     let captured: Option<String> = loop {
-        if close_rx.try_recv().is_ok() {
+        if closing.load(Ordering::SeqCst) || close_rx.try_recv().is_ok() {
             break None;
         }
         let Some(live_win) = app.get_webview_window(label) else {
@@ -236,6 +254,9 @@ async fn run_auth_flow(app: &AppHandle, state: &AppState, provider: Provider) ->
 
         let mut found: Option<String> = None;
         for probe in provider.cookie_probe_urls() {
+            if closing.load(Ordering::SeqCst) {
+                break;
+            }
             if let Ok(probe_url) = Url::parse(probe) {
                 if let Ok(cookies) = live_win.cookies_for_url(probe_url) {
                     for c in cookies {
@@ -255,7 +276,10 @@ async fn run_auth_flow(app: &AppHandle, state: &AppState, provider: Provider) ->
             }
         }
         // Fallback: enumerate all cookies in the isolated incognito store if `cookies_for_url` missed subdomain scope.
-        if found.is_none() {
+        // On Linux run this heavier full-jar scan only every 3rd poll to minimize nested GTK main-loop ticks.
+        let run_full_scan = !cfg!(target_os = "linux") || (tick % 3 == 2);
+        tick = tick.wrapping_add(1);
+        if found.is_none() && run_full_scan && !closing.load(Ordering::SeqCst) {
             if let Ok(all_cookies) = live_win.cookies() {
                 for c in all_cookies {
                     let domain = c.domain().unwrap_or("");
@@ -276,20 +300,23 @@ async fn run_auth_flow(app: &AppHandle, state: &AppState, provider: Provider) ->
 
         tokio::select! {
             _ = &mut close_rx => break None,
-            _ = tokio::time::sleep(Duration::from_millis(350)) => {}
+            _ = tokio::time::sleep(poll_interval) => {}
         }
     };
 
-    // Always wipe browsing data, close the isolated auth window, and remove the ephemeral profile directory.
+    // Always wipe browsing data and close the isolated auth window (plus remove Windows temp profile dir).
     if let Some(live_win) = app.get_webview_window(label) {
         let _ = live_win.clear_all_browsing_data();
         let _ = live_win.destroy();
     }
-    let dir_to_clean = temp_profile_dir.clone();
-    tokio::spawn(async move {
-        tokio::time::sleep(Duration::from_millis(800)).await;
-        let _ = std::fs::remove_dir_all(&dir_to_clean);
-    });
+    #[cfg(target_os = "windows")]
+    {
+        let dir_to_clean = temp_profile_dir.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(800)).await;
+            let _ = std::fs::remove_dir_all(&dir_to_clean);
+        });
+    }
 
     if let Some(secret_val) = captured {
         state

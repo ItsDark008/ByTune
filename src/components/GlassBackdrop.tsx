@@ -11,12 +11,15 @@ import { useSyncExternalStore } from "react";
 import { DitherGlow } from "./DitherGlow";
 import { ambientNow, watchAmbient } from "../lib/ambient";
 import { useSettings } from "../stores/settings";
-import { rgbOf, type GlowPaint, type GlowSpec, type Rgb } from "../lib/ditherGlow";
+import { ditherGlowSupported, rgbOf, type GlowPaint, type GlowSpec, type Rgb } from "../lib/ditherGlow";
 
 /** .glass-pill (the side panels) or .chrome-glass (the top bar). */
 export type GlassRecipe = "pill" | "chrome";
 
-export const useGlassDrawn = (): boolean => useSettings((s) => s.liquidGlass && !s.reduceDynamicBlur);
+export const useGlassDrawn = (): boolean => {
+  const enabled = useSettings((s) => s.liquidGlass && !s.reduceDynamicBlur);
+  return enabled && ditherGlowSupported();
+};
 
 /** CSS saturate(s) on one colour. */
 export function saturated([r, g, b]: Rgb, s: number): Rgb {

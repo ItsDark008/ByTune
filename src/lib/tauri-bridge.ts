@@ -219,6 +219,10 @@ export function createTauriApi(runtime?: InjectedRuntime): ByTuneApi {
         .then(() => true),
     onMaximizeChange: (cb: (maximized: boolean) => void) => subscribe("window:maximized", cb),
     onFullScreenChange: (cb: (fullscreen: boolean) => void) => subscribe("window:fullscreen", cb),
+    logClientError: (source: string, message: string) => {
+      if (platform !== "linux") return;
+      fireAndForget(invoke("linux_log_error", { source: source.slice(0, 64), message: message.slice(0, 512) }));
+    },
 
     // Miniplayer (PiP)
     pipToggle: () => invoke("pip_toggle"),
@@ -377,15 +381,124 @@ export function createTauriApi(runtime?: InjectedRuntime): ByTuneApi {
   return api;
 }
 
-const NO_DRAG_SELECTOR = ".app-no-drag, button, a, input, textarea, select, [role='button'], [contenteditable='true']";
+const DRAG_SELECTOR = ".app-drag, [data-tauri-drag]";
+const NO_DRAG_SELECTOR =
+  ".app-no-drag, [data-tauri-no-drag], button, a, input, textarea, select, [role='button'], [contenteditable='true']";
 
-function isInDragRegion(target: EventTarget | null): boolean {
+export function isInDragRegion(target: EventTarget | null): boolean {
   if (!(target instanceof Element)) return false;
-  const dragAncestor = target.closest(".app-drag");
+  const dragAncestor = target.closest(DRAG_SELECTOR);
   if (!dragAncestor) return false;
   const noDrag = target.closest(NO_DRAG_SELECTOR);
   // Only opt out if the no-drag element lives inside (or equals) the drag region.
   return !noDrag || !dragAncestor.contains(noDrag);
+}
+
+type ResizeEdge = "North" | "South" | "East" | "West" | "NorthEast" | "NorthWest" | "SouthEast" | "SouthWest";
+
+const RESIZE_CURSORS: Record<ResizeEdge, string> = {
+  North: "n-resize",
+  South: "s-resize",
+  East: "e-resize",
+  West: "w-resize",
+  NorthEast: "ne-resize",
+  NorthWest: "nw-resize",
+  SouthEast: "se-resize",
+  SouthWest: "sw-resize",
+};
+
+/** Pure hit-test for frameless Linux window resize borders. */
+export function resizeEdgeAt(x: number, y: number, width: number, height: number, edge = 6): ResizeEdge | null {
+  if (!(width > 0 && height > 0)) return null;
+  const left = x <= edge;
+  const right = x >= width - edge;
+  const top = y <= edge;
+  const bottom = y >= height - edge;
+  if (top && left) return "NorthWest";
+  if (top && right) return "NorthEast";
+  if (bottom && left) return "SouthWest";
+  if (bottom && right) return "SouthEast";
+  if (top) return "North";
+  if (bottom) return "South";
+  if (left) return "West";
+  if (right) return "East";
+  return null;
+}
+
+/**
+ * On Linux Wayland, GTK undecorated windows (`decorations(false)`) do not provide
+ * compositor resize handles. This lightweight Linux-only edge adapter delegates
+ * border drags to Tauri's `startResizeDragging()` without touching Windows/macOS.
+ */
+function installLinuxResizeAdapter(platform: string): void {
+  if (platform !== "linux" || typeof document === "undefined") return;
+  const isPip = new URLSearchParams(window.location.search).get("window") === "pip";
+  let maximized = false;
+  let fullscreen = false;
+  const win = getCurrentWindow();
+  void win.isMaximized().then((m) => (maximized = m)).catch(() => undefined);
+  void win.isFullscreen().then((f) => (fullscreen = f)).catch(() => undefined);
+  subscribe<boolean>("window:maximized", (m) => (maximized = m));
+  subscribe<boolean>("window:fullscreen", (f) => (fullscreen = f));
+
+  const edgeFor = (e: MouseEvent): ResizeEdge | null => {
+    if (maximized || fullscreen) return null;
+    // Compact PiP bar (320x110) has fixed dimensions (min == max).
+    if (isPip && window.innerHeight < 175) return null;
+    return resizeEdgeAt(e.clientX, e.clientY, window.innerWidth, window.innerHeight, 6);
+  };
+
+  let activeCursor = "";
+  document.addEventListener(
+    "mousemove",
+    (e) => {
+      if (e.buttons !== 0) return;
+      const edge = edgeFor(e);
+      const next = edge ? RESIZE_CURSORS[edge] : "";
+      if (next !== activeCursor) {
+        activeCursor = next;
+        document.documentElement.style.cursor = next;
+      }
+    },
+    { passive: true }
+  );
+
+  document.addEventListener(
+    "mousedown",
+    (e) => {
+      if (e.button !== 0 || e.detail !== 1) return;
+      const edge = edgeFor(e);
+      if (!edge) return;
+      e.preventDefault();
+      e.stopPropagation();
+      fireAndForget(win.startResizeDragging(edge));
+    },
+    true
+  );
+}
+
+/**
+ * Forwards uncaught JS errors and unhandled rejections to the Linux diagnostic log
+ * (capped per session so a noisy loop never floods disk). No-op on Windows/macOS.
+ */
+function installLinuxErrorLogger(api: ByTuneApi): void {
+  if (api.platform !== "linux" || typeof window === "undefined" || !api.logClientError) return;
+  let logged = 0;
+  const MAX_SESSION_LOGS = 40;
+  const send = (source: string, message: string): void => {
+    if (logged >= MAX_SESSION_LOGS) return;
+    logged += 1;
+    api.logClientError?.(source, message);
+  };
+  window.addEventListener("error", (e) => {
+    const msg = e.error instanceof Error ? `${e.error.name}: ${e.error.message}` : e.message || "Script error";
+    send("window.error", msg);
+  });
+  window.addEventListener("unhandledrejection", (e) => {
+    const r = e.reason;
+    const msg = r instanceof Error ? `${r.name}: ${r.message}` : String(r ?? "Unhandled rejection");
+    send("unhandledrejection", msg);
+  });
 }
 
 /**
@@ -473,7 +586,9 @@ export function installTauriBridge(): void {
   const api = createTauriApi(window.__BYTUNE_RUNTIME__);
   window.bytune = api;
   installLocalArtWindowsHook(api.platform);
+  installLinuxResizeAdapter(api.platform);
   installDragRegionAdapter();
+  installLinuxErrorLogger(api);
 
   // Refresh version metadata asynchronously if initialization_script wasn't present.
   if (!window.__BYTUNE_RUNTIME__?.versions?.app) {

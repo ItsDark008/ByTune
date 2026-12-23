@@ -2,6 +2,7 @@ pub mod auth_window;
 pub mod deeplink;
 pub mod discord_rpc;
 pub mod files;
+pub mod linux_log;
 pub mod media;
 pub mod menu;
 pub mod pip;
@@ -261,8 +262,11 @@ pub fn run() {
             discord_rpc::discord_rpc_get_status,
             discord_rpc::discord_rpc_reconnect,
             discord_rpc::discord_rpc_reply_join_request,
+            // Lightweight Linux diagnostic logging (no-op on Windows/macOS)
+            linux_log::linux_log_error,
         ])
         .setup(|app| {
+            linux_log::init(&app.package_info().version.to_string());
             let handle = app.handle().clone();
             let updater_plugin_ready = match app.config().plugins.0.get("updater") {
                 Some(v) if !v.is_null() => match handle.plugin(tauri_plugin_updater::Builder::new().build()) {
@@ -325,13 +329,18 @@ pub fn run() {
                 let st = bg_handle.state::<AppState>();
                 if let Err(err) = st.sidecar.ensure_started().await {
                     eprintln!("[bytune] sidecar startup deferred/failed: {err}");
+                    linux_log::log_line("sidecar", &format!("startup failed: {err}"));
                 }
                 if let Err(err) = st.ensure_proxy().await {
                     eprintln!("[bytune] stream proxy startup failed: {err}");
+                    linux_log::log_line("proxy", &format!("startup failed: {err}"));
                 }
             });
 
-            window::create_main_window(&handle)?;
+            if let Err(err) = window::create_main_window(&handle) {
+                linux_log::log_line("window", &format!("create_main_window failed: {err}"));
+                return Err(err.into());
+            }
             Ok(())
         })
         .build(tauri::generate_context!())
