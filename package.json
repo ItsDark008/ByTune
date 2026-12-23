@@ -2,7 +2,7 @@
   "name": "bytune-desktop",
   "productName": "ByTune",
   "private": true,
-  "version": "1.4.4",
+  "version": "1.4.5",
   "author": "ByTune",
   "description": "ByTune — Tauri v2 desktop music player for Windows & Linux",
   "homepage": "https://github.com/ItsDark008/ByTune#readme",

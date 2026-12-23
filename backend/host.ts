@@ -53,7 +53,7 @@ function defaultPaths(): HostPaths {
 let config: HostConfig = {
   paths: defaultPaths(),
   isPackaged: false,
-  version: "1.4.4",
+  version: "1.4.5",
   locale: Intl.DateTimeFormat().resolvedOptions().locale || "en-US",
   countryCode: "",
 };
