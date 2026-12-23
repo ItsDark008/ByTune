@@ -1,98 +1,184 @@
-# ByTune (Tauri v2 Fork)
+<div align="center">
 
-![ByTune desktop music player — home feed with Jump back in, library sidebar, now-playing panel and player bar](docs/screenshots/home.jpg)
+<img src="src-tauri/icons/icon.png" alt="ByTune icon" width="88" height="88" />
 
-> **Unofficial Tauri v2 fork** of [rishiteja21/ByTune](https://github.com/rishiteja21/ByTune), completely migrated from Electron to **Tauri v2 + Rust + a Node 24 SEA sidecar** with lower memory usage and smaller installers, while preserving the full UI, features, and GPL-3.0 license of the upstream project.
+# ByTune
 
-**ByTune is a free, open-source desktop music player for Windows and Linux: the YouTube Music catalog and your own local audio files in one app, with no ads, no subscription, and word-synced lyrics.** Import public Spotify or Apple Music playlists, listen together with friends in Rooms, and enjoy a native desktop experience with a mini player, fullscreen view, media keys, and Replay listening stats.
+**Free, open-source desktop music player for Windows — powered by Tauri v2 & Rust.**  
+YouTube Music and your local library in one lightweight app, with word-synced lyrics, Rooms, Discord Rich Presence, and zero ads.
 
-**[Download](https://github.com/ItsDark008/ByTune/releases/latest)** · **[Releases](https://github.com/ItsDark008/ByTune/releases)** · **[Privacy Policy](PRIVACY.md)** · **[Architecture](docs/ARCHITECTURE.md)** · **[Upstream Project](https://github.com/rishiteja21/ByTune)** · **[License](#license)**
+<p>
+  <a href="https://github.com/ItsDark008/ByTune/releases/latest">
+    <img src="https://img.shields.io/github/v/release/ItsDark008/ByTune?style=for-the-badge&label=release&color=e11d48&labelColor=18181b" alt="Latest release" />
+  </a>
+  <a href="https://github.com/ItsDark008/ByTune/actions/workflows/release.yml">
+    <img src="https://img.shields.io/github/actions/workflow/status/ItsDark008/ByTune/release.yml?branch=main&style=for-the-badge&label=build&labelColor=18181b" alt="Build status" />
+  </a>
+  <a href="https://github.com/ItsDark008/ByTune/releases">
+    <img src="https://img.shields.io/github/downloads/ItsDark008/ByTune/total?style=for-the-badge&label=downloads&color=e11d48&labelColor=18181b" alt="Downloads" />
+  </a>
+  <a href="#installation">
+    <img src="https://img.shields.io/badge/Windows_10%2F11_x64-0078D6?style=for-the-badge&logo=windows11&logoColor=white" alt="Windows 10/11 x64" />
+  </a>
+  <a href="LICENSE">
+    <img src="https://img.shields.io/github/license/ItsDark008/ByTune?style=for-the-badge&color=27272a&labelColor=18181b" alt="GPL-3.0 License" />
+  </a>
+</p>
 
-[![Latest release](https://img.shields.io/github/v/release/ItsDark008/ByTune?label=release&color=a8324a)](https://github.com/ItsDark008/ByTune/releases/latest)
-[![Build status](https://img.shields.io/github/actions/workflow/status/ItsDark008/ByTune/release.yml?branch=main&label=build)](https://github.com/ItsDark008/ByTune/actions/workflows/release.yml)
-[![Downloads](https://img.shields.io/github/downloads/ItsDark008/ByTune/total?label=downloads&color=a8324a)](https://github.com/ItsDark008/ByTune/releases)
-[![License](https://img.shields.io/github/license/ItsDark008/ByTune?color=a8324a)](LICENSE)
-[![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20%C2%B7%20Linux-1f6f5c)](#installation)
+<p>
+  <a href="https://github.com/ItsDark008/ByTune/releases/latest"><strong>Download Latest</strong></a> ·
+  <a href="#features">Features</a> ·
+  <a href="#screenshots">Screenshots</a> ·
+  <a href="#installation">Installation</a> ·
+  <a href="#architecture">Architecture</a> ·
+  <a href="#development">Development</a> ·
+  <a href="PRIVACY.md">Privacy</a>
+</p>
+
+<br />
+
+<img src="docs/screenshots/home.jpg" alt="ByTune desktop music player — home feed, library sidebar, now-playing panel, and player bar" width="100%" />
+
+</div>
+
+> [!NOTE]
+> **Unofficial Tauri v2 fork** of [rishiteja21/ByTune](https://github.com/rishiteja21/ByTune), migrated from Electron to **Tauri v2 + Rust + WebView2 + a Node 24 SEA sidecar** for lower RAM usage and smaller installers while preserving the full UI, features, and GPL-3.0 license.  
+> Official builds currently target **Windows 10/11 (x64)** only.
 
 ---
 
-## Platform availability
+## Features
 
-Official prebuilt releases from this fork currently target **Windows (x64)** and **Linux (x64)**. Automated macOS CI builds are not provided at this time.
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>Native Tauri v2 + Rust Core</h3>
+      Replaces Electron with Windows WebView2, a local Rust <code>127.0.0.1</code> HTTP Range stream proxy, native file dialogs, <code>bytune://</code> deep links, and a Node 24 Single Executable Application (SEA) sidecar.
+    </td>
+    <td width="50%" valign="top">
+      <h3>YouTube Music &amp; Local Library</h3>
+      Personalized Home feed, Explore (moods, genres, podcasts), full catalog search, offline downloads, and local folder scanning (MP3, M4A/AAC, FLAC, WAV, OGG, Opus) with embedded artwork &amp; tags.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>Word-Synced Lyrics</h3>
+      Real-time word and line highlighting with auto-scroll, click-to-seek, per-track timing nudge, and 13 lyric sources including LRCLIB and Musixmatch.
+    </td>
+    <td width="50%" valign="top">
+      <h3>Rooms (Listen Together)</h3>
+      Synchronized group playback via 6-character code, QR code, or invite link — with shared queue, granular Host/DJ/Listener permissions, Pass-the-aux requests, vote-to-skip, and ephemeral room chat.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>Discord Rich Presence</h3>
+      Native Rust named-pipe Discord IPC showing live track, artist, artwork, timestamps, and interactive Room join invites directly from Discord.
+    </td>
+    <td width="50%" valign="top">
+      <h3>Playlist Import</h3>
+      Import playlists from Spotify or Apple Music via public link, text/CSV list, or isolated ephemeral WebView sign-in — matched automatically to YouTube Music.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>Audio Engine &amp; Replay</h3>
+      10-band equalizer, loudness leveling, crossfade with beat-aware Automix, skip silence, pitch-preserving speed control, sleep timer, output device picker, and weekly/monthly/yearly Replay stats &amp; share cards.
+    </td>
+    <td width="50%" valign="top">
+      <h3>Deep Windows Integration</h3>
+      Native media keys &amp; SMTC flyout with full-res cover art (<code>ByTuneMedia.exe</code>), taskbar thumbnail controls, close-to-tray, always-on-top Mini Player (PiP), Windows Credential Manager secrets, and signed in-app auto-updates.
+    </td>
+  </tr>
+</table>
 
-## Highlights
+---
 
-- **Tauri v2 + Rust core** — replaces Electron with the OS native WebView (WebView2 on Windows, WebKitGTK on Linux), a Rust loopback stream proxy with HTTP Range support, native dialogs, deep links (`bytune://`), and a lightweight Node 24 Single Executable Application (SEA) sidecar for InnerTube/YouTube Music.
-- **YouTube Music on the desktop** — personalized home feed, Explore (moods, genres, podcasts), and full search across songs, videos, albums, artists, and playlists, with no account required.
-- **Word-synced lyrics** — current word and line highlighted in time with playback, auto-scrolling, click-to-seek, 13 lyric sources (including LRCLIB and Musixmatch), and per-song timing nudge.
-- **Rooms (Listen Together)** — listen in sync with up to 10 people using a 6-character code or invite link, with shared queue and host-only control toggle.
-- **Spotify & Apple Music playlist import** — paste a public playlist link or song list (`Artist - Title`, CSV) and ByTune matches each track on YouTube Music.
-- **Local music library & offline downloads** — import folders (MP3, M4A/AAC, FLAC, WAV, OGG, Opus) with embedded tags/artwork and non-music filtering; save streaming tracks offline.
-- **Fullscreen Now Playing & Mini Player (PiP)** — artwork-tinted fullscreen view, live visualizer, and an always-on-top resizable mini player that folds into a compact bar.
-- **Audio & Replay** — 10-band equalizer, volume leveling, crossfade with beat-aware Automix, skip silence, pitch-preserving playback speed, sleep timer, output device picker, and weekly/monthly/yearly Replay stats.
-- **OS integrations** — Windows media keys & SMTC flyout (`ByTuneMedia.exe`), Windows taskbar thumbnail controls, close-to-tray, OS keyring-backed secret storage, and Linux MPRIS media controls.
+## Screenshots
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/screenshots/fullscreen.jpg" alt="Fullscreen Now Playing view" />
+      <br /><sub><strong>Fullscreen Now Playing</strong> — artwork-tinted backdrop &amp; visualizer</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/screenshots/lyrics.jpg" alt="Word-synced lyrics view" />
+      <br /><sub><strong>Word-Synced Lyrics</strong> — live highlight &amp; click-to-seek</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/screenshots/miniplayer.jpg" alt="Always-on-top Mini Player" />
+      <br /><sub><strong>Mini Player (PiP)</strong> — resizable square &amp; compact bar</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/screenshots/replay.jpg" alt="Replay listening stats" />
+      <br /><sub><strong>Replay</strong> — listening streaks, top tracks &amp; shareable cards</sub>
+    </td>
+  </tr>
+</table>
+
+---
 
 ## Installation
 
-### Download prebuilt installers
+Download the latest Windows installer from **[GitHub Releases](https://github.com/ItsDark008/ByTune/releases/latest)**:
 
-Download the latest release from [ItsDark008/ByTune Releases](https://github.com/ItsDark008/ByTune/releases/latest):
+| Installer | Notes |
+| --- | --- |
+| **`ByTune_<version>_x64-setup.exe`** *(Recommended)* | Per-user NSIS installer — no administrator rights required; supports signed in-app auto-updates. |
+| **`ByTune_<version>_x64_en-US.msi`** | Standard Windows MSI package. |
 
-| Platform | Packages |
-|---|---|
-| **Windows 10/11 (x64)** | `ByTune_<version>_x64-setup.exe` (NSIS installer) · `ByTune_<version>_x64_en-US.msi` |
-| **Linux (x64)** | `ByTune_<version>_amd64.AppImage` · `ByTune_<version>_amd64.deb` · `ByTune-<version>-1.x86_64.rpm` |
+> [!TIP]
+> **Windows SmartScreen:** Because installers are not code-signed with an EV certificate yet, Windows SmartScreen may show a one-time warning on first launch — click **More info → Run anyway**.
 
-- **Windows:** the NSIS installer installs per-user by default without administrator rights. Because installers are not code-signed yet, Windows SmartScreen may prompt once on first run (**More info → Run anyway**).
-- **Linux:**
-  - Debian / Ubuntu / Mint / Pop!_OS: `sudo apt install ./ByTune_<version>_amd64.deb`
-  - Fedora / RHEL / openSUSE: `sudo dnf install ./ByTune-<version>-1.x86_64.rpm`
-  - Any distribution: `chmod +x ByTune_<version>_amd64.AppImage && ./ByTune_<version>_amd64.AppImage`
+### Account Modes
 
-### Modes & optional accounts
+- **Guest Mode (Default):** Works immediately with no account. Your library, playlists, settings, and Replay history stay 100% local on your PC.
+- **Google Sign-in & Drive Sync (Optional):** Syncs your library and settings to the private `drive.appdata` folder in your own Google Drive via OAuth PKCE. See [PRIVACY.md](PRIVACY.md).
+- **Rooms (Optional):** Requires signing in and a configured Supabase backend.
 
-- **Guest mode (default):** works immediately with no sign-in. Your library, playlists, settings, and Replay history stay locally on your computer.
-- **Google Sign-in & Drive Sync (optional):** signs in with Google OAuth (PKCE) and syncs your library and settings through the hidden `drive.appdata` folder in your own Google Drive. See [PRIVACY.md](PRIVACY.md) for details.
-- **Rooms (optional):** requires Google Sign-in and a configured Supabase backend.
+---
 
 ## Architecture
 
-```
+```text
 Renderer UI (React 18 · TypeScript · Tailwind CSS · Zustand · Vite)
-        │  Transparent window.bytune adapter (src/lib/tauri-bridge.ts)
+        │  window.bytune adapter (src/lib/tauri-bridge.ts)
         │  Tauri v2 IPC (invoke / listen)
 Rust Core (src-tauri/src/)
   ├─ stream_proxy   local 127.0.0.1 HTTP Range proxy for YouTube & local audio
-  ├─ sidecar        Node 24 SEA lifecycle, NDJSON-RPC bridge & Windows Job Object
-  ├─ window / pip   custom titlebar, tray, taskbar thumbbar, PiP & activity tracking
-  ├─ auth_window    isolated ephemeral WebView for Spotify/Apple Music auth
+  ├─ sidecar        Node 24 SEA lifecycle, NDJSON-RPC bridge & Win32 Job Object
+  ├─ window / pip   custom titlebar, Acrylic intro, tray, taskbar thumbbar & PiP
+  ├─ auth_window    isolated ephemeral WebView2 for Spotify / Apple Music sign-in
   ├─ media          Windows SMTC helper (ByTuneMedia.exe) & media key routing
-  ├─ files          localart:// protocol, native file/folder dialogs & opener
+  ├─ discord_rpc    native Windows named-pipe Discord Rich Presence & Room invites
+  ├─ files          localart:// protocol, native dialogs & OS file opener
   ├─ deeplink       bytune:// OAuth & Room invite deep links
-  └─ updater        GitHub Releases update check (ItsDark008/ByTune)
+  └─ updater        signed GitHub Releases auto-updater (ItsDark008/ByTune)
         │  NDJSON-RPC over stdio
 Node 24 SEA Sidecar (backend/entry.ts + backend/services/)
-  ├─ music-service  youtubei.js (InnerTube), BotGuard PO tokens (po-token.ts), lyrics
-  ├─ google-auth    Google OAuth PKCE + Drive appDataFolder sync (drive.ts)
-  ├─ supabase       Supabase client & Rooms auth/realtime (rooms.ts, rooms-auth.ts)
-  ├─ downloads      offline audio downloader & tagger
-  └─ local-library  local folder scanner & persist JSON store
+  ├─ music-service  youtubei.js (InnerTube), BotGuard PO tokens, 13 lyric sources
+  ├─ google-auth    Google OAuth PKCE + Drive appDataFolder sync
+  ├─ supabase       Supabase client & Rooms v2 Realtime sync
+  ├─ downloads      offline audio downloader & metadata tagger
+  └─ local-library  local folder scanner & atomic JSON persistence
 ```
 
-Shared pure modules and types live in `src/shared/`, while all Node backend services live in `backend/services/`.
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for deeper technical details.
+
+---
 
 ## Development
 
 ### Prerequisites
 
-- **Node.js 24+** (required for SEA builds and sidecar runtime)
+- **Windows 10/11 (x64)** with WebView2 Runtime (preinstalled on Windows 11 / updated Windows 10)
+- **Node.js 24+** (required for sidecar runtime and Node SEA builds)
 - **Rust stable** (`rustup`, `cargo`)
-- **Linux build dependencies** (Ubuntu/Debian):
-  ```bash
-  sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libasound2-dev libssl-dev libxdo-dev build-essential
-  ```
 
-### Run locally
+### Quick Start
 
 ```bash
 git clone https://github.com/ItsDark008/ByTune.git
@@ -101,50 +187,58 @@ npm install
 npm run dev
 ```
 
-`npm run dev` bundles the sidecar (`dist-sidecar/sidecar.cjs`) and launches Vite + Tauri v2 in development mode. Without a `.env` file, the app runs in **guest-only** mode.
+`npm run dev` bundles the dev sidecar (`dist-sidecar/sidecar.cjs`) and launches Vite + Tauri v2. Without a `.env` file, the app runs in **guest-only** mode.
 
-### Optional `.env` configuration (Google Drive Sync & Rooms)
+<details>
+<summary><strong>Optional <code>.env</code> configuration (Google Drive Sync, Rooms &amp; Discord RPC)</strong></summary>
 
-Create a `.env` file in the repository root (never commit it) or configure the same variables as GitHub Repository Secrets for release builds:
+Create a `.env` file in the repository root (never commit it) or configure the same values as GitHub Repository Secrets for CI releases:
 
 ```env
 BYTUNE_GOOGLE_CLIENT_ID=your-desktop-oauth-client-id.apps.googleusercontent.com
 BYTUNE_GOOGLE_CLIENT_SECRET=your-desktop-oauth-client-secret
 BYTUNE_SUPABASE_URL=https://your-project-ref.supabase.co
 BYTUNE_SUPABASE_KEY=sb_publishable_your_key_here
+BYTUNE_DISCORD_CLIENT_ID=your-18-digit-discord-app-id
 ```
 
-> **Important:** `BYTUNE_SUPABASE_URL` must be the base Supabase project URL (`https://<project-ref>.supabase.co`) **without** `/rest/v1` at the end.
+> **Important:** `BYTUNE_SUPABASE_URL` must be the base project URL (`https://<project-ref>.supabase.co`) **without** `/rest/v1`.
 
-#### Setting up Supabase for Rooms
-
-1. In the Supabase SQL Editor, run [`supabase/schema.sql`](supabase/schema.sql) followed by the migrations in [`supabase/migrations/`](supabase/migrations/) in order (`0001` through `0007`).
-2. If your Supabase project was created with **"Grant API access to new tables automatically"** disabled, also run:
+#### Supabase setup for Rooms
+1. In the Supabase SQL Editor, run [`supabase/schema.sql`](supabase/schema.sql) followed by the migrations in [`supabase/migrations/`](supabase/migrations/) in order (`0001` through `0008-rooms-v2.sql`).
+2. If **"Grant API access to new tables automatically"** is disabled on your project, also run:
    ```sql
    GRANT USAGE ON SCHEMA public TO anon, authenticated;
    GRANT SELECT, INSERT, UPDATE ON public.profiles, public.user_data TO authenticated;
    ```
-3. In **Authentication → Providers → Google**, enable Google, enter the same Desktop OAuth Client ID and Client Secret, and enable **Skip nonce checks**.
+3. In **Authentication → Providers → Google**, enable Google with the same Desktop OAuth Client ID/Secret and enable **Skip nonce checks**.
 
-### Tests & checks
+</details>
+
+<details>
+<summary><strong>Tests, typecheck &amp; local build commands</strong></summary>
 
 ```bash
-npm run typecheck                                # TypeScript type checking
-npm test                                         # Unit tests (Node test runner)
+npm run typecheck                                # TypeScript type check
+npm test                                         # Node unit test suite
 cargo check --manifest-path src-tauri/Cargo.toml # Rust compile check
 cargo test --manifest-path src-tauri/Cargo.toml  # Rust unit tests
 npm run build                                    # Production Vite + dev sidecar bundle
-npm run dist:local                               # Full local Tauri v2 + Node 24 SEA build
+npm run dist:local                               # Full local Windows Tauri v2 + Node 24 SEA build
 ```
+
+</details>
+
+---
 
 ## Privacy
 
-ByTune has no telemetry or analytics. Your listening data stays on your device, or in your own Google Drive `appDataFolder` if you choose to sign in with Google. Read the full [Privacy Policy](PRIVACY.md).
+ByTune collects **no telemetry or analytics**. Your library and listening history stay on your machine, or in your own Google Drive `appDataFolder` if you opt in to Google Sign-in. Read the full [Privacy Policy](PRIVACY.md).
 
 ## Credits & License
 
 - **Upstream project:** [rishiteja21/ByTune](https://github.com/rishiteja21/ByTune) — Copyright © 2026 Rishiteja Thabeti and contributors.
 - **Tauri v2 fork:** maintained at [ItsDark008/ByTune](https://github.com/ItsDark008/ByTune).
-- **License:** Licensed under the **GNU General Public License v3.0** (see [LICENSE](LICENSE)). Third-party notices are listed in [NOTICE](NOTICE).
+- **License:** **GNU General Public License v3.0** — see [LICENSE](LICENSE) and [NOTICE](NOTICE).
 
-ByTune is not affiliated with or endorsed by YouTube, Google, Spotify, or Apple.
+<sub>ByTune is not affiliated with or endorsed by YouTube, Google, Spotify, Apple, or Discord.</sub>
