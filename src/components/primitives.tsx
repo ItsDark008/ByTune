@@ -187,7 +187,7 @@ export function Artwork({
 
 /* ============================================================ buttons */
 
-type BtnVariant = "accent" | "white" | "glass" | "ghost" | "danger";
+type BtnVariant = "accent" | "white" | "glass" | "subtle" | "ghost" | "danger";
 
 const BTN_BASE =
   "inline-flex items-center justify-center gap-2 font-medium transition-all duration-150 select-none disabled:opacity-40 disabled:pointer-events-none active:scale-[0.98] cursor-pointer";
@@ -196,6 +196,8 @@ const BTN_VARIANTS: Record<BtnVariant, string> = {
   accent: "bg-accent text-on-primary shadow-elev hover:brightness-110 rounded-full",
   white: "bg-primary text-on-primary hover:brightness-110 rounded-full",
   glass: "glass text-ink hover:bg-ink-hi/[0.06] rounded-full",
+  /* Non-blurred translucent button safe inside .surface-sheet and .glass-pill (zero nested blur). */
+  subtle: "bg-ink-hi/[0.07] border border-[var(--border-subtle)] text-ink-hi hover:bg-ink-hi/[0.12] rounded-full",
   ghost: "text-ink-dim hover:text-ink-hi hover:bg-ink-hi/[0.05] rounded-full",
   danger: "border border-red-500/30 text-red-400 hover:bg-red-500/10 rounded-xl",
 };
@@ -418,10 +420,10 @@ export function ErrorState({
 
 /* ============================================================ skeletons */
 
-export function CardSkeleton({ width = "w-44" }: { width?: string }) {
+export function CardSkeleton({ width = "w-[184px]" }: { width?: string }) {
   return (
-    <div className={`${width} shrink-0 rounded-xl bg-ink-hi/[0.03] p-3`}>
-      <div className="skeleton w-full aspect-square rounded-lg" />
+    <div className={`${width} shrink-0 rounded-xl bg-ink-hi/[0.03] p-2`}>
+      <div className="skeleton w-full aspect-square rounded-xl" />
       <div className="skeleton h-3.5 rounded-md mt-3 w-[85%]" />
       <div className="skeleton h-3 rounded-md mt-2 w-[55%]" />
     </div>
@@ -443,8 +445,8 @@ export function ShelfSkeleton() {
 
 export function RowSkeleton() {
   return (
-    <div className="flex items-center gap-3 h-[52px] px-3">
-      <div className="skeleton w-10 h-10 rounded-lg" />
+    <div className="flex items-center gap-3 h-[60px] px-3">
+      <div className="skeleton w-[52px] h-[52px] rounded-lg shrink-0" />
       <div className="flex-1">
         <div className="skeleton h-3.5 rounded-md w-[38%]" />
         <div className="skeleton h-3 rounded-md w-[22%] mt-2" />
@@ -699,3 +701,12 @@ export { usePageArtworkPalette as useArtworkPaletteV2 };
 export function useArtworkPalette(url: string | undefined | null) {
   return usePageArtworkPalette(url ?? null);
 }
+
+/* ============================================================ shared ui primitives */
+
+export { Modal, type ModalProps } from "./ui/Modal";
+export { Popover, type PopoverProps } from "./ui/Popover";
+export { SegmentedControl, type SegmentedControlProps, type SegmentedOption } from "./ui/SegmentedControl";
+export { Input, Textarea, SearchField, type InputProps, type TextareaProps, type SearchFieldProps } from "./ui/Input";
+export { Badge, StatusPill, type BadgeProps, type StatusDotTone } from "./ui/Badge";
+export { PageHeader, type PageHeaderProps } from "./ui/PageHeader";

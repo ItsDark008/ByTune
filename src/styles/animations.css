@@ -1,0 +1,153 @@
+/* ============================================================
+   ByTune Motion & Lifecycle Suspension
+   GPU-friendly transform + opacity keyframes and window-activity
+   decorative pause rules.
+   ============================================================ */
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes spin-slow {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.spin-slow {
+  animation: spin-slow 14s linear infinite;
+}
+
+/* Window lifecycle and covered Home: explicit decorative/status-motion allowlist. */
+:is(html[data-visual-active="false"], [data-visual-covered="true"]) :is(
+  [data-visual-animation="decorative"],
+  .animate-drift, .animate-drift2,
+  .cover-wall-row, .st-id-wall-row,
+  .eq-bar, .spin-slow, .tt-record, .rp-disc,
+  .fs-art-breathe,
+  .fire-body, .fire-burst, .fire-spark,
+  .skeleton, .animate-spin, .animate-pulse
+),
+:is(html[data-visual-active="false"], [data-visual-covered="true"]) .tl-playing::before,
+:is(html[data-visual-active="false"], [data-visual-covered="true"]) .st-id-sync.is-busy::before {
+  animation-play-state: paused !important;
+}
+
+/* Functional fullscreen bars follow playback while visible, including on blur. */
+html[data-visual-visible="false"] .fs-viz-bar {
+  animation-play-state: paused !important;
+}
+
+/* Window maximize / restore settle. */
+@keyframes win-settle {
+  from {
+    opacity: 0.94;
+    transform: scale(0.988);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.win-settle {
+  animation: win-settle 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+html.reduce-motion .win-settle {
+  animation: none;
+}
+
+/* "Reduce animation" appearance setting */
+html.reduce-motion *,
+html.reduce-motion *::before,
+html.reduce-motion *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+  scroll-behavior: auto !important;
+}
+
+/* ---------- reusable micro-interaction utilities ---------- */
+.card-lift {
+  transition-property: transform, box-shadow, background-color, border-color, color, fill, stroke, opacity;
+  transition-duration: var(--motion-small);
+  transition-timing-function: var(--ease-enter);
+}
+
+.card-lift:hover {
+  transform: translateY(-2px);
+}
+
+.icon-swap {
+  display: inline-grid;
+  place-items: center;
+}
+
+.icon-swap > * {
+  animation: icon-pop var(--motion-micro) var(--ease-enter);
+}
+
+@keyframes icon-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.55);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.flow-dash {
+  transition: stroke-dashoffset 300ms var(--ease-enter);
+}
+
+/* ---------- keyframes ---------- */
+@keyframes art-in {
+  from {
+    opacity: 0;
+    transform: scale(1.045);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.animate-art-in {
+  animation: art-in var(--motion-medium) var(--ease-enter);
+}
+
+@keyframes meta-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.animate-meta-in {
+  animation: meta-in var(--motion-small) var(--ease-enter);
+}
+
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-rise-in {
+  animation: rise-in var(--motion-small) var(--ease-enter);
+}

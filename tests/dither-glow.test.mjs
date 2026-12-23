@@ -33,8 +33,8 @@ const grey = (v) => [v, v, v];
 const ramp = (p) => ({ ...p, stops: [{ at: 0, color: [0, 0, 0], alpha: 1 }, { at: 1, color: [255, 255, 255], alpha: 1 }] });
 const tAt = (p, x, y, ref) => paintAt(ramp(p), x, y, ref)[0];
 
-test("the panel colour here is index.css's --surface", () => {
-  const css = readFileSync(new URL("../src/index.css", import.meta.url), "utf8");
+test("the panel colour here is tokens.css's --surface", () => {
+  const css = readFileSync(new URL("../src/styles/tokens.css", import.meta.url), "utf8");
   const m = /--surface:\s*(\d+)\s+(\d+)\s+(\d+);/.exec(css);
   assert.deepEqual(SURFACE, m.slice(1).map(Number));
   assert.deepEqual(rgbOf(" 30 215 96 "), [30, 215, 96]);

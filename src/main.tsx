@@ -7,7 +7,11 @@ import { ErrorBoundary } from "./components/ErrorBoundary";
 import { endIntro } from "./intro";
 import { initializeVisualActivity } from "./lib/visualActivity";
 import "./lib/platform";
+import "./styles/tokens.css";
 import "./index.css";
+import "./styles/surfaces.css";
+import "./styles/scrollbars.css";
+import "./styles/animations.css";
 
 const disposeVisualActivity = initializeVisualActivity();
 import.meta.hot?.dispose(disposeVisualActivity);

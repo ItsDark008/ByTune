@@ -1,0 +1,123 @@
+/* ============================================================
+   ByTune Scrollbars (Chromium / WebView2)
+   Themed exclusively via ::-webkit-scrollbar — NEVER set standard
+   scrollbar-width/scrollbar-color on themed elements: Chromium
+   disables webkit scrollbar styling and falls back to native OS bars.
+   ============================================================ */
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-button,
+::-webkit-resizer {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+  border: 3px solid transparent;
+  background-clip: content-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(255, 255, 255, 0.18);
+}
+
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* Horizontal shelves: slimmer bar that reveals on shelf hover */
+.shelf-scroll::-webkit-scrollbar {
+  height: 8px;
+}
+
+.shelf-scroll::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.05);
+  background-clip: content-box;
+  transition: background-color 0.2s ease;
+}
+
+.shelf-scroll:hover::-webkit-scrollbar-thumb,
+.shelf-scroll:focus-within::-webkit-scrollbar-thumb {
+  background-color: rgba(255, 255, 255, 0.16);
+}
+
+.shelf-scroll {
+  scroll-behavior: smooth;
+}
+
+/* Lyrics scroller (SyncedLyrics): slim pill floating in from the edge */
+.scroll-host {
+  background: transparent;
+  scrollbar-gutter: stable;
+}
+
+.scroll-host::-webkit-scrollbar {
+  width: 14px;
+}
+
+.scroll-host::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.12);
+  border: 5px solid transparent;
+  border-radius: 999px;
+  background-clip: content-box;
+}
+
+.scroll-host::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(255, 255, 255, 0.22);
+}
+
+.scroll-host::-webkit-scrollbar-track,
+.scroll-host::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* Hide scrollbar while keeping scrollability (pills rows, #view-scroll) */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+}
+
+/* Overlay scrollbar (components/PanelScrollbar) for #view-scroll */
+.panel-scrollbar {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 14px;
+  z-index: 20;
+  pointer-events: none;
+}
+
+.panel-scrollbar-thumb {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  pointer-events: auto;
+}
+
+.panel-scrollbar-thumb::before {
+  content: "";
+  position: absolute;
+  inset: 5px;
+  border-radius: 999px;
+  background-color: rgba(255, 255, 255, 0.12);
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.2);
+  transition: background-color 150ms ease;
+}
+
+.panel-scrollbar-thumb:hover::before,
+.panel-scrollbar-thumb[data-dragging]::before {
+  background-color: rgba(255, 255, 255, 0.22);
+}

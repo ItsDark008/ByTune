@@ -32,12 +32,21 @@ export default {
     extend: {
       colors: {
         accent: "rgb(var(--accent) / <alpha-value>)",
+        canvas: "rgb(var(--canvas) / <alpha-value>)",
         base: "rgb(var(--base) / <alpha-value>)",
+        mantle: "rgb(var(--mantle) / <alpha-value>)",
         surface: "rgb(var(--surface) / <alpha-value>)",
         panel: "rgb(var(--panel) / <alpha-value>)",
         elevated: "rgb(var(--elevated) / <alpha-value>)",
         primary: "rgb(var(--primary) / <alpha-value>)",
         "on-primary": "rgb(var(--on-primary) / <alpha-value>)",
+        status: {
+          live: "var(--status-live)",
+          warn: "var(--status-warn)",
+          danger: "var(--status-danger)",
+          info: "var(--status-info)",
+          discord: "var(--status-discord)",
+        },
         ink: {
           hi: "rgb(var(--ink-hi) / <alpha-value>)",
           // Body ink is white @ 92% in dark mode — baked so bare `text-ink`
@@ -48,6 +57,19 @@ export default {
           faint: "rgb(var(--ink-faint) / 0.55)",
           ghost: "rgb(var(--ink-ghost) / 0.34)",
         },
+      },
+      zIndex: {
+        chrome: "var(--z-chrome)",
+        player: "var(--z-player)",
+        dropdown: "var(--z-dropdown)",
+        popover: "var(--z-popover)",
+        banner: "var(--z-banner)",
+        fullscreen: "var(--z-fullscreen)",
+        context: "var(--z-context)",
+        drop: "var(--z-drop)",
+        modal: "var(--z-modal)",
+        toast: "var(--z-toast)",
+        tooltip: "var(--z-tooltip)",
       },
       fontFamily: {
         sans: ['"Segoe UI Variable Text"', '"Segoe UI"', "system-ui", "-apple-system", '"Helvetica Neue"', "Arial", "sans-serif"],

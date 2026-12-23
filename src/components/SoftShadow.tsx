@@ -17,8 +17,11 @@ import { holdPicture, shadowPicture, type ShadowPicture } from "../lib/softShado
 import { DitherGlow } from "./DitherGlow";
 import type { Rgb, Shadow } from "../lib/ditherGlow";
 
-/** A floating sheet's shadow (index.css .glass-strong): dialogs and the move card. */
+/** A floating sheet's shadow (surfaces.css .surface-sheet / .glass-strong): dialogs and modals. */
 export const SHEET_SHADOW = [{ x: 0, y: 24, blur: 64, spread: -16, alpha: 0.75 }];
+
+/** A menu / popover sheet's shadow (index.css .menu), drawn without rings. */
+export const POPOVER_SHADOW = [{ x: 0, y: 22, blur: 50, spread: -14, alpha: 0.78 }];
 
 interface Props {
   shadows: ReadonlyArray<Shadow>;

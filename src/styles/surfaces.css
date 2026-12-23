@@ -1,0 +1,171 @@
+/* ============================================================
+   ByTune Surfaces & Balanced Native Glass (Windows / WebView2)
+   - Shell panels (TopBar, Sidebar, RightRail): WebGL2 GlassBackdrop
+     when available (.glass-drawn), CSS backdrop-filter fallback.
+   - Floating sheets (modals, popovers, dialogs): opaque OKLab sheen
+     (.surface-sheet / .glass-strong) + SoftShadow — ZERO wasted
+     backdrop-filter passes and ZERO nested blur.
+   ============================================================ */
+
+/* ---------- ambient atmosphere ---------- */
+.ambient-root {
+  background:
+    radial-gradient(1200px 760px at 12% -14%, rgb(var(--ambient-0) / 0.10), transparent 62%),
+    radial-gradient(1000px 680px at 94% -10%, rgb(var(--ambient-1) / 0.08), transparent 58%),
+    radial-gradient(1500px 860px at 50% 122%, rgb(var(--ambient-0) / 0.045), transparent 62%),
+    var(--surface-base);
+}
+
+/* ---------- glass surfaces ---------- */
+.glass {
+  background:
+    linear-gradient(rgba(255, 255, 255, 0.023), rgba(255, 255, 255, 0.023)),
+    rgba(18, 18, 18, 0.40);
+  border: 0.5px solid var(--border-default);
+  backdrop-filter: blur(20px) saturate(150%);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
+  box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.5), 0 4px 24px rgba(0, 0, 0, 0.10);
+}
+
+/* Floating sheets (modals, dialogs, popovers, banners): opaque OKLab sheen
+   over the surface tone, hairline edge, inset top highlight, and SoftShadow
+   drop. No backdrop-filter (the surface is opaque, so a 28px blur pass would
+   spend GPU/VRAM for 0% visible effect and nest with any backdrop below). */
+.surface-sheet,
+.glass-strong {
+  background: var(--bg-sheet);
+  border: 0.5px solid var(--border-default);
+  box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.30), 0 24px 64px -16px rgba(0, 0, 0, 0.75);
+}
+
+/* Drop the CSS outer shadow once SoftShadow renders its banding-free PNG. */
+.surface-sheet:has(> .soft-shadow.is-ready),
+.glass-strong:has(> .soft-shadow.is-ready),
+.mv-shell:has(> .soft-shadow.is-ready) > .glass-strong,
+.mv-shell:has(> .soft-shadow.is-ready) > .surface-sheet {
+  box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.30);
+}
+
+.mv-shell {
+  position: relative;
+  isolation: isolate;
+  border-radius: var(--radius-modal);
+}
+
+/* Pill glass — sidebar & right rail fallback when WebGL2 GlassBackdrop is off. */
+.glass-pill {
+  background:
+    linear-gradient(165deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0.015) 55%),
+    rgba(18, 18, 18, 0.40);
+  border: 0.5px solid var(--border-default);
+  backdrop-filter: blur(20px) saturate(150%);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
+  box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.5), 0 4px 18px rgba(0, 0, 0, 0.18);
+}
+
+/* Top bar chrome — pure dark glass fallback. */
+.chrome-glass {
+  background: rgba(0, 0, 0, 0.72);
+  backdrop-filter: blur(24px) saturate(140%);
+  -webkit-backdrop-filter: blur(24px) saturate(140%);
+}
+
+/* Side panels' and top bar's WebGL2-drawn glass (components/GlassBackdrop). */
+.glass-pill.glass-drawn,
+.chrome-glass.glass-drawn {
+  position: relative;
+  isolation: isolate;
+  background: #0b0b0c;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.glass-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+
+.glass-pill.glass-drawn::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.5);
+  pointer-events: none;
+}
+
+/* Compact tooltip (portal in document.body, compositor-only). */
+@keyframes by-tooltip-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 3px, 0) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.by-tooltip {
+  background:
+    linear-gradient(165deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.02) 60%),
+    rgba(16, 16, 20, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.18), 0 8px 24px rgba(0, 0, 0, 0.52);
+  animation: by-tooltip-in var(--motion-micro) cubic-bezier(0.22, 0.61, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+
+html[data-visual-visible="false"] .by-tooltip,
+html[data-visual-active="false"] .by-tooltip {
+  animation: none !important;
+}
+
+html.reduce-motion .by-tooltip {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .by-tooltip {
+    animation: none;
+  }
+}
+
+/* ---------- GPU/VRAM suspension when hidden/minimized to tray ---------- */
+html[data-visual-visible="false"] :is(.glass, .glass-pill, .chrome-glass, .crop-shade, [class*="backdrop-blur"]) {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* ---------- "Reduce dynamic blur" appearance setting ---------- */
+html.reduce-blur :is(.glass, .glass-pill, .chrome-glass, .toast-beacon, .crop-shade, [class*="backdrop-blur"]) {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+html.reduce-blur .glass,
+html.reduce-blur .glass-pill,
+html.reduce-blur .toast-beacon {
+  background: var(--raw-surface);
+}
+
+html.reduce-blur .chrome-glass {
+  background: rgba(0, 0, 0, 0.92);
+}
+
+/* ---------- "Liquid glass off" appearance setting ---------- */
+html.noglass :is(.glass, .glass-pill) {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  background: rgb(var(--panel));
+  border-color: rgb(var(--hairline) / var(--hairline-alpha));
+  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.18);
+}
+
+html.noglass .chrome-glass {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  background: rgb(var(--base) / 0.96);
+}

@@ -1,0 +1,127 @@
+/* ============================================================
+   ByTune Design Tokens — Windows / WebView2
+   Monochrome-first shell with OKLab-derived surfaces, semantic
+   micro-status dots, unified radius/spacing/z-index scales,
+   and theme-ready root variables (`data-theme="dark"`).
+   ============================================================ */
+
+@layer tokens {
+  :root,
+  [data-theme="dark"] {
+    color-scheme: dark;
+
+    /* ---------- 1. Root palette (theme-ready anchors) ---------- */
+    --raw-canvas: #000000;
+    --raw-mantle: #0a0a0c;
+    --raw-surface: #0d0d0f;
+    --raw-panel: #1c1c1e;
+    --raw-elevated: #2c2c2e;
+    --raw-ink: #ffffff;
+    --raw-ink-dim: #8e8e93;
+    --raw-accent: #ffffff;
+    --raw-on-accent: #000000;
+
+    /* ---------- 2. RGB triplets (Tailwind <alpha-value> compatible) ---------- */
+    --canvas: 0 0 0;
+    --base: 0 0 0;
+    --mantle: 10 10 12;
+    --surface: 13 13 15;
+    --panel: 28 28 30;
+    --elevated: 44 44 46;
+    --primary: 255 255 255;
+    --on-primary: 0 0 0;
+    --accent: 255 255 255;
+    --ink-hi: 255 255 255;
+    --ink: 255 255 255;
+    --ink-dim: 142 142 147;
+    --ink-faint: 255 255 255;
+    --ink-ghost: 255 255 255;
+
+    /* Artwork-derived ambience (R G B) — set from the current track's artwork.
+       Neutral grey fallback so an unread sleeve leaves the canvas black. */
+    --ambient-0: 60 60 64;
+    --ambient-1: 40 40 44;
+    --surface-base: #000000;
+
+    /* Per-page ArtworkPalette — set by lib/palette.ts on the content host. */
+    --page-bg: 13 13 15;
+    --page-wash: 13 13 15;
+    --page-elevated: 28 28 30;
+    --page-accent: 255 255 255;
+    --page-on: 255 255 255;
+    --page-on-variant: 142 142 147;
+    --page-divider: 255 255 255;
+
+    /* Hairline & selection defaults */
+    --hairline: 255 255 255;
+    --hairline-alpha: 0.10;
+    --hairline-strong-alpha: 0.15;
+    --selected-tint-alpha: 0.14;
+
+    /* ---------- 3. Derived OKLab surfaces ---------- */
+    --bg-glass: color-mix(in oklab, var(--raw-panel) 52%, transparent);
+    --bg-sheet: linear-gradient(
+      165deg,
+      color-mix(in oklab, var(--raw-ink) 4.2%, var(--raw-surface)),
+      color-mix(in oklab, var(--raw-ink) 1.4%, var(--raw-surface)) 58%
+    );
+    --bg-card: color-mix(in oklab, var(--raw-ink) 3.8%, var(--raw-surface));
+    --bg-card-hover: color-mix(in oklab, var(--raw-ink) 7.5%, var(--raw-surface));
+    --bg-input: color-mix(in oklab, var(--raw-ink) 5.5%, var(--raw-surface));
+    --bg-scrim: rgb(0 0 0 / 0.62);
+
+    /* ---------- 4. Borders & interactive states ---------- */
+    --border-subtle: color-mix(in oklab, var(--raw-ink) 7%, transparent);
+    --border-default: color-mix(in oklab, var(--raw-ink) 11%, transparent);
+    --border-strong: color-mix(in oklab, var(--raw-ink) 18%, transparent);
+    --border-focus: color-mix(in oklab, var(--raw-ink) 62%, transparent);
+    --state-hover: color-mix(in oklab, var(--raw-ink) 6%, transparent);
+    --state-active: color-mix(in oklab, var(--raw-ink) 11%, transparent);
+    --state-selected: color-mix(in oklab, var(--raw-accent) 14%, transparent);
+
+    /* ---------- 5. Semantic status hues (micro-dots & icons only) ---------- */
+    --status-live: #34d399;
+    --status-warn: #fbbf24;
+    --status-danger: #f87171;
+    --status-info: #60a5fa;
+    --status-discord: #818cf8;
+
+    /* ---------- 6. Unified radius scale (7 steps) ---------- */
+    --radius-xs: 6px;
+    --radius-sm: 8px;
+    --radius-md: 12px;
+    --radius-lg: 16px;
+    --radius-xl: 20px;
+    --radius-modal: 24px;
+    --radius-pill: 9999px;
+
+    /* ---------- 7. Shell dimensions & density ---------- */
+    --topbar-h: 64px;
+    --playerbar-h: 88px;
+    --page-px: 36px;
+    --row-h: 60px;
+    --row-h-compact: 48px;
+
+    /* ---------- 8. Unified Z-Index stack ---------- */
+    --z-chrome: 20;
+    --z-player: 30;
+    --z-dropdown: 50;
+    --z-popover: 60;
+    --z-banner: 70;
+    --z-fullscreen: 90;
+    --z-context: 100;
+    --z-drop: 110;
+    --z-modal: 120;
+    --z-toast: 140;
+    --z-tooltip: 150;
+
+    /* ---------- 9. Global motion system ---------- */
+    --motion-micro: 120ms;
+    --motion-small: 180ms;
+    --motion-medium: 260ms;
+    --motion-large: 420ms;
+    --ease-enter: cubic-bezier(0.2, 0.8, 0.3, 1);
+    --ease-exit: cubic-bezier(0.4, 0, 0.6, 1);
+    --ease-snap: cubic-bezier(0.34, 1.3, 0.5, 1);
+  }
+}

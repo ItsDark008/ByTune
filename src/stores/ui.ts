@@ -144,6 +144,9 @@ export interface UIState {
   dialog: DialogRequest | null;
   /** songs waiting for the "Add to playlists" picker */
   playlistPicker: Track[] | null;
+  /** Count of currently open Portal modals (registered via Modal / pushModal).
+      Used to lock global keyboard shortcuts and fullscreen idle timers. */
+  activeModals: number;
   /** Artwork URL the pointer is hovering — drives the middle panel's wash.
       null = at rest, the wash wears the playing track's colour. */
   tintThumb: string | null;
@@ -185,6 +188,8 @@ export interface UIState {
   closeDialog(): void;
   openPlaylistPicker(tracks: Track[]): void;
   closePlaylistPicker(): void;
+  /** Register an active modal overlay; returns an idempotent release callback. */
+  pushModal(): () => void;
   bumpHomeReload(): void;
   bumpViewReload(): void;
   clearPendingScroll(): void;
@@ -246,6 +251,7 @@ export const useUI = create<UIState>((set, get) => ({
   contextMenu: null,
   dialog: null,
   playlistPicker: null,
+  activeModals: 0,
   tintThumb: null,
   collectionHero: false,
   homeReloadNonce: 0,
@@ -398,6 +404,16 @@ export const useUI = create<UIState>((set, get) => ({
     set({ dialog: null });
   },
 
+  pushModal() {
+    let released = false;
+    set((s) => ({ activeModals: s.activeModals + 1 }));
+    return () => {
+      if (released) return;
+      released = true;
+      set((s) => ({ activeModals: Math.max(0, s.activeModals - 1) }));
+    };
+  },
+
   bumpHomeReload() {
     set({ homeReloadNonce: get().homeReloadNonce + 1 });
   },
@@ -410,3 +426,8 @@ export const useUI = create<UIState>((set, get) => ({
     if (get().pendingScroll !== null) set({ pendingScroll: null });
   },
 }));
+
+/** True when any modal, dialog, context menu, or playlist picker is blocking background shortcuts. */
+export function hasBlockingOverlay(state: Pick<UIState, "activeModals" | "dialog" | "contextMenu" | "playlistPicker">): boolean {
+  return state.activeModals > 0 || state.dialog !== null || state.contextMenu !== null || state.playlistPicker !== null;
+}
