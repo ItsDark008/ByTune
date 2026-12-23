@@ -52,7 +52,6 @@ import { analyseTrack, peekAnalysis, type TrackAnalysis } from "./analysis";
 import { upgradeArtwork } from "./artwork";
 import { shortTitle } from "./format";
 import { createMediaKeyTap } from "./media-key-tap";
-import { isMac } from "./platform";
 import { useSleepTimer } from "./sleepTimer";
 import { inRoom, stopHere, useRoom } from "../stores/room";
 import {
@@ -1703,12 +1702,8 @@ function setupMediaSession(): void {
       multi: () => usePlayer.getState().next(true),
     },
   );
-  // macOS turns an AirPods or headset double and triple press into next and previous itself, so its
-  // play and pause act at once; elsewhere they wait out the double-press window (media-key-tap).
   const press = (kind: "play" | "pause"): void => {
-    if (!isMac) return tap.press(kind);
-    tap.cancelPending();
-    usePlayer.getState().setPlaying(kind === "play");
+    tap.press(kind);
   };
   set("play", () => press("play"));
   set("pause", () => press("pause"));

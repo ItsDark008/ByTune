@@ -9,12 +9,8 @@
  */
 import { useEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { ditherGlowSupported, renderGlow, type Box, type GlowPaint, type GlowSpec, type Rgb } from "../lib/ditherGlow";
-import { isLinux } from "../lib/platform";
 
 const REDRAW_MS = 120;
-/** Caps CSS fallback Gaussian blur radius on Linux WebKitGTK so huge blurred backdrops
- * (e.g. 2500x580 CoverGlow or fullscreen NowPlaying) don't stall software/compositor passes. */
-export const LINUX_MAX_CSS_BLUR_PX = 24;
 
 const cssColor = (c: Rgb, alpha: number): string => `rgb(${c[0]} ${c[1]} ${c[2]} / ${alpha})`;
 
@@ -47,21 +43,20 @@ export interface FallbackLayers {
 }
 
 /** The CSS a glow replaced: what shows where WebGL2 dithering isn't used. */
-export function buildFallbackLayers(spec: GlowSpec, opts?: { maxBlur?: number }): FallbackLayers {
+export function buildFallbackLayers(spec: GlowSpec): FallbackLayers {
   // A shadow's CSS stays on its element (it's only dropped once DitherGlow is drawn).
   if (spec.shadows?.length) return { outer: {} };
   const mask = buildFadeMask(spec);
   const maskStyle: CSSProperties = mask ? { maskImage: mask, WebkitMaskImage: mask } : {};
 
   if (spec.src) {
-    const blurPx = opts?.maxBlur !== undefined ? Math.min(spec.blur, opts.maxBlur) : spec.blur;
     const srcCss: CSSProperties = {
       backgroundImage: `url(${JSON.stringify(spec.src)})`,
       backgroundPosition: "center",
       backgroundRepeat: "no-repeat",
       backgroundSize: spec.fit === "cover" ? "cover" : "100% 100%",
       borderRadius: spec.radius,
-      filter: `blur(${blurPx}px) saturate(${spec.saturate ?? 1}) brightness(${spec.brightness ?? 1})`,
+      filter: `blur(${spec.blur}px) saturate(${spec.saturate ?? 1}) brightness(${spec.brightness ?? 1})`,
       opacity: spec.opacity,
     };
     const hasUnder = !!spec.under?.length;
@@ -268,7 +263,7 @@ export function DitherGlow({
   }, [key, active, clip, clipMargin]);
 
   if (failed) {
-    const fb = buildFallbackLayers(spec, isLinux ? { maxBlur: LINUX_MAX_CSS_BLUR_PX } : undefined);
+    const fb = buildFallbackLayers(spec);
     if (!fb.srcLayer && !fb.overLayer) {
       return <div aria-hidden className={className} style={{ ...style, ...fb.outer }} />;
     }

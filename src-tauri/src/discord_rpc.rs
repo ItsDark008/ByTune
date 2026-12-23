@@ -314,134 +314,67 @@ pub fn resolve_client_id(raw: Option<&str>) -> Option<String> {
 }
 
 /* ------------------------------------------------------------------ */
-/* Cross-platform IPC transport (Windows Named Pipe / Unix Socket)    */
+/* Windows Named Pipe IPC transport                                   */
 /* ------------------------------------------------------------------ */
 
 struct IpcConn {
-    #[cfg(target_os = "windows")]
     file: std::fs::File,
-    #[cfg(not(target_os = "windows"))]
-    stream: std::os::unix::net::UnixStream,
 }
 
 impl IpcConn {
     fn connect() -> Option<Self> {
-        #[cfg(target_os = "windows")]
-        {
-            for i in 0..10 {
-                let path = format!(r"\\.\pipe\discord-ipc-{i}");
-                if let Ok(file) = std::fs::OpenOptions::new().read(true).write(true).open(&path) {
-                    return Some(Self { file });
-                }
+        for i in 0..10 {
+            let path = format!(r"\\.\pipe\discord-ipc-{i}");
+            if let Ok(file) = std::fs::OpenOptions::new().read(true).write(true).open(&path) {
+                return Some(Self { file });
             }
-            None
         }
-        #[cfg(not(target_os = "windows"))]
-        {
-            let mut bases: Vec<std::path::PathBuf> = Vec::new();
-            for var in ["XDG_RUNTIME_DIR", "TMPDIR", "TMP", "TEMP"] {
-                if let Ok(val) = std::env::var(var) {
-                    if !val.trim().is_empty() {
-                        let p = std::path::PathBuf::from(val);
-                        bases.push(p.clone());
-                        if var == "XDG_RUNTIME_DIR" {
-                            bases.push(p.join("app").join("com.discordapp.Discord"));
-                            bases.push(p.join("snap.discord"));
-                        }
-                    }
-                }
-            }
-            bases.push(std::path::PathBuf::from("/tmp"));
-
-            for base in bases {
-                for i in 0..10 {
-                    let path = base.join(format!("discord-ipc-{i}"));
-                    if let Ok(stream) = std::os::unix::net::UnixStream::connect(&path) {
-                        let _ = stream.set_read_timeout(Some(Duration::from_millis(80)));
-                        let _ = stream.set_write_timeout(Some(Duration::from_secs(2)));
-                        return Some(Self { stream });
-                    }
-                }
-            }
-            None
-        }
+        None
     }
 
     fn write_frame(&mut self, opcode: u32, payload: &Value) -> Result<(), String> {
         let bytes = encode_frame(opcode, payload)?;
-        #[cfg(target_os = "windows")]
-        {
-            self.file
-                .write_all(&bytes)
-                .map_err(|e| format!("pipe write failed: {e}"))?;
-            let _ = self.file.flush();
-            Ok(())
-        }
-        #[cfg(not(target_os = "windows"))]
-        {
-            self.stream
-                .write_all(&bytes)
-                .map_err(|e| format!("socket write failed: {e}"))?;
-            let _ = self.stream.flush();
-            Ok(())
-        }
+        self.file
+            .write_all(&bytes)
+            .map_err(|e| format!("pipe write failed: {e}"))?;
+        let _ = self.file.flush();
+        Ok(())
     }
 
     /// Reads one frame if data is available; returns `Ok(None)` if no frame is waiting yet.
     fn try_read_frame(&mut self) -> Result<Option<(u32, Value)>, String> {
-        #[cfg(target_os = "windows")]
-        {
-            use std::os::windows::io::AsRawHandle;
-            use windows::Win32::Foundation::HANDLE;
-            use windows::Win32::System::Pipes::PeekNamedPipe;
+        use std::os::windows::io::AsRawHandle;
+        use windows::Win32::Foundation::HANDLE;
+        use windows::Win32::System::Pipes::PeekNamedPipe;
 
-            let mut avail: u32 = 0;
-            let ok = unsafe {
-                PeekNamedPipe(
-                    HANDLE(self.file.as_raw_handle()),
-                    None,
-                    0,
-                    None,
-                    Some(&mut avail),
-                    None,
-                )
-            };
-            if ok.is_err() {
-                return Err("pipe disconnected".to_string());
-            }
-            if avail < 8 {
-                return Ok(None);
-            }
-            let mut hdr = [0u8; 8];
-            self.file
-                .read_exact(&mut hdr)
-                .map_err(|e| format!("pipe header read failed: {e}"))?;
-            let (opcode, len) = decode_frame_header(hdr)?;
-            let mut body = vec![0u8; len];
-            self.file
-                .read_exact(&mut body)
-                .map_err(|e| format!("pipe body read failed: {e}"))?;
-            let val = serde_json::from_slice::<Value>(&body).unwrap_or(Value::Null);
-            Ok(Some((opcode, val)))
+        let mut avail: u32 = 0;
+        let ok = unsafe {
+            PeekNamedPipe(
+                HANDLE(self.file.as_raw_handle()),
+                None,
+                0,
+                None,
+                Some(&mut avail),
+                None,
+            )
+        };
+        if ok.is_err() {
+            return Err("pipe disconnected".to_string());
         }
-        #[cfg(not(target_os = "windows"))]
-        {
-            let mut hdr = [0u8; 8];
-            match self.stream.read_exact(&mut hdr) {
-                Ok(()) => {}
-                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock || e.kind() == std::io::ErrorKind::TimedOut => {
-                    return Ok(None);
-                }
-                Err(e) => return Err(format!("socket read failed: {e}")),
-            }
-            let (opcode, len) = decode_frame_header(hdr)?;
-            let mut body = vec![0u8; len];
-            self.stream
-                .read_exact(&mut body)
-                .map_err(|e| format!("socket body read failed: {e}"))?;
-            let val = serde_json::from_slice::<Value>(&body).unwrap_or(Value::Null);
-            Ok(Some((opcode, val)))
+        if avail < 8 {
+            return Ok(None);
         }
+        let mut hdr = [0u8; 8];
+        self.file
+            .read_exact(&mut hdr)
+            .map_err(|e| format!("pipe header read failed: {e}"))?;
+        let (opcode, len) = decode_frame_header(hdr)?;
+        let mut body = vec![0u8; len];
+        self.file
+            .read_exact(&mut body)
+            .map_err(|e| format!("pipe body read failed: {e}"))?;
+        let val = serde_json::from_slice::<Value>(&body).unwrap_or(Value::Null);
+        Ok(Some((opcode, val)))
     }
 }
 

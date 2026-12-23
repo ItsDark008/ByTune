@@ -559,39 +559,6 @@ body {
   pointer-events: none;
 }
 
-/* Linux WebKitGTK: live `backdrop-filter: blur(...)` triggers full-surface compositor
-   readbacks on every repaint/scroll/focus switch (and creates fixed containing blocks when
-   GlassBackdrop's WebGL2 path is disabled). Use crisp dark layered glass fills matching
-   `.glass-drawn` while leaving Windows & macOS untouched. */
-html.platform-linux .glass,
-html.platform-linux .glass-strong,
-html.platform-linux .glass-pill,
-html.platform-linux .player-glass,
-html.platform-linux .chrome-glass,
-html.platform-linux .by-tooltip,
-html.platform-linux [class*="backdrop-blur"] {
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-}
-html.platform-linux .glass {
-  background:
-    linear-gradient(165deg, rgba(255, 255, 255, 0.035), rgba(255, 255, 255, 0.012) 60%),
-    rgba(16, 16, 19, 0.94);
-}
-html.platform-linux .glass-pill {
-  background:
-    linear-gradient(165deg, rgba(255, 255, 255, 0.04), rgba(255, 255, 255, 0.012) 55%),
-    #0e0e11;
-}
-html.platform-linux .chrome-glass {
-  background: rgba(10, 10, 12, 0.96);
-}
-html.platform-linux .player-glass {
-  background:
-    linear-gradient(180deg, rgb(var(--ambient-0) / 0.045), rgb(var(--ambient-1) / 0.015) 55%, transparent),
-    rgba(10, 10, 12, 0.97);
-}
-
 /* iOS 26-style fade under the top bar: content dissolves into chrome */
 .top-fade {
   background: linear-gradient(180deg, rgba(0, 0, 0, 0.92), rgba(0, 0, 0, 0.55) 45%, transparent);
@@ -1608,12 +1575,6 @@ input[type="range"].slider.slider-dot::-webkit-slider-thumb {
    and grow (capped) on large ones. Scoped: only .pip-controls uses it. */
 .pip-controls {
   zoom: var(--pip-s, 1);
-}
-/* WebKitGTK (Linux) misplaces absolute popovers and range thumbs under CSS zoom; use transform scale there. */
-html.platform-linux .pip-controls {
-  zoom: 1;
-  transform: scale(var(--pip-s, 1));
-  transform-origin: center;
 }
 /* The app-wide :focus-visible reset hides outlines; the miniplayer's
    controls draw the app's focus ring for keyboard users. */
@@ -4431,23 +4392,6 @@ html.reduce-motion .ob-way-go {
     transition-duration: 0.001ms !important;
     scroll-behavior: auto !important;
   }
-}
-
-/* ---------- macOS typography ---------- */
-/* Windows keeps the Segoe stack from the Tailwind config; on macOS the SF
-   family leads. These rules run after Tailwind's utilities in the cascade
-   and out-specify them, so every font-sans / font-display element follows. */
-html.platform-mac .font-sans {
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", system-ui, sans-serif;
-}
-html.platform-mac .font-display {
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", system-ui, sans-serif;
-}
-html.platform-mac body {
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", system-ui, sans-serif;
-}
-html.platform-mac .ob-headline {
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", system-ui, sans-serif;
 }
 
 /* ---------- Home: side cards ----------

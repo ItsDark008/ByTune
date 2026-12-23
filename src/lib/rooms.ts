@@ -426,11 +426,8 @@ async function enter(open: () => Promise<RoomView>, starting: boolean): Promise<
       apply(view);
     }
     useUI.setState({ rightPanel: "room" });
-    window.bytune?.logClientError?.("room", starting ? "created room" : "joined room");
   } catch (err) {
-    const msg = ipcMessage(err, "Couldn't open the room");
-    window.bytune?.logClientError?.("room", `enter failed: ${msg}`);
-    toast(msg, "error");
+    toast(ipcMessage(err, "Couldn't open the room"), "error");
     // Nothing of the player changed: the copy set aside just goes.
     if (!inRoom()) await requireBridge().roomUnstash().catch(() => undefined);
   } finally {

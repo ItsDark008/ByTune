@@ -2,7 +2,6 @@ pub mod auth_window;
 pub mod deeplink;
 pub mod discord_rpc;
 pub mod files;
-pub mod linux_log;
 pub mod media;
 pub mod menu;
 pub mod pip;
@@ -72,15 +71,10 @@ impl AppState {
     }
 }
 
-/// Maps Rust's `std::env::consts::OS` to the Node/Electron `process.platform`
-/// string expected by `src/lib/platform.ts` and the renderer.
-pub fn node_platform_name(os: &str) -> &'static str {
-    match os {
-        "windows" => "win32",
-        "macos" => "darwin",
-        "linux" => "linux",
-        _ => "linux",
-    }
+/// Maps Rust's `std::env::consts::OS` to the Node `process.platform` string
+/// expected by `src/lib/platform.ts` and the renderer (Windows-only build).
+pub fn node_platform_name(_os: &str) -> &'static str {
+    "win32"
 }
 
 pub fn build_runtime_info(app: &tauri::AppHandle) -> RuntimeInfo {
@@ -262,11 +256,8 @@ pub fn run() {
             discord_rpc::discord_rpc_get_status,
             discord_rpc::discord_rpc_reconnect,
             discord_rpc::discord_rpc_reply_join_request,
-            // Lightweight Linux diagnostic logging (no-op on Windows/macOS)
-            linux_log::linux_log_error,
         ])
         .setup(|app| {
-            linux_log::init(&app.package_info().version.to_string());
             let handle = app.handle().clone();
             let updater_plugin_ready = match app.config().plugins.0.get("updater") {
                 Some(v) if !v.is_null() => match handle.plugin(tauri_plugin_updater::Builder::new().build()) {
@@ -297,14 +288,13 @@ pub fn run() {
             };
             app.manage(state);
 
-            // Platform menus, tray, media helper, updater & power monitor.
-            menu::apply_macos_menu(&handle, &menu::MenuPlaybackState::default());
+            // Windows tray, media helper, updater & power monitor.
             window::create_windows_tray(&handle);
             window::install_power_monitor(&handle);
             media_mgr.start();
             updater_mgr.start_background_checks(handle.clone());
 
-            // Listen for warm-launch deep links (macOS / Linux / Windows).
+            // Listen for warm-launch deep links.
             let dl_handle = handle.clone();
             app.deep_link().on_open_url(move |event| {
                 window::show_main_window(&dl_handle);
@@ -329,43 +319,19 @@ pub fn run() {
                 let st = bg_handle.state::<AppState>();
                 if let Err(err) = st.sidecar.ensure_started().await {
                     eprintln!("[bytune] sidecar startup deferred/failed: {err}");
-                    linux_log::log_line("sidecar", &format!("startup failed: {err}"));
                 }
                 if let Err(err) = st.ensure_proxy().await {
                     eprintln!("[bytune] stream proxy startup failed: {err}");
-                    linux_log::log_line("proxy", &format!("startup failed: {err}"));
                 }
             });
 
-            if let Err(err) = window::create_main_window(&handle) {
-                linux_log::log_line("window", &format!("create_main_window failed: {err}"));
-                return Err(err.into());
-            }
+            window::create_main_window(&handle)?;
             Ok(())
         })
         .build(tauri::generate_context!())
         .expect("error while building ByTune");
 
     app.run(|app_handle, event| match event {
-        #[cfg(target_os = "macos")]
-        tauri::RunEvent::Reopen { .. } => {
-            window::show_main_window(app_handle);
-        }
-        #[cfg(target_os = "macos")]
-        tauri::RunEvent::Opened { urls } => {
-            let mut audio_paths = Vec::new();
-            for url in urls {
-                if url.scheme() == "bytune" {
-                    deeplink::handle_deep_link_url(app_handle, url.as_str());
-                } else if url.scheme() == "file" {
-                    if let Ok(path) = url.to_file_path() {
-                        audio_paths.push(path.to_string_lossy().into_owned());
-                    }
-                }
-            }
-            let filtered = files::audio_files_in(&audio_paths);
-            files::queue_open_files(app_handle, filtered);
-        }
         tauri::RunEvent::ExitRequested { .. } => {
             let st = app_handle.state::<AppState>();
             st.window.quitting.store(true, Ordering::SeqCst);
@@ -392,7 +358,5 @@ mod tests {
     #[test]
     fn maps_os_names_to_node_platform_contract() {
         assert_eq!(node_platform_name("windows"), "win32");
-        assert_eq!(node_platform_name("macos"), "darwin");
-        assert_eq!(node_platform_name("linux"), "linux");
     }
 }

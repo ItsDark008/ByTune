@@ -212,7 +212,6 @@ export interface ByTuneApi {
   setFullScreen: (fs: boolean) => Promise<any>;
   onMaximizeChange: (cb: (maximized: boolean) => void) => () => void;
   onFullScreenChange: (cb: (fullscreen: boolean) => void) => () => void;
-  logClientError?: (source: string, message: string) => void;
 
   // Native miniplayer (PiP)
   pipToggle: () => Promise<any>;

@@ -34,12 +34,7 @@ export interface HostTransport {
 
 function defaultPaths(): HostPaths {
   const home = os.homedir();
-  const appData =
-    process.platform === "win32"
-      ? process.env.APPDATA || path.join(home, "AppData", "Roaming")
-      : process.platform === "darwin"
-        ? path.join(home, "Library", "Application Support")
-        : process.env.XDG_DATA_HOME || path.join(home, ".local", "share");
+  const appData = process.env.APPDATA || path.join(home, "AppData", "Roaming");
   const userData = path.join(appData, "ByTune");
   return {
     userData,

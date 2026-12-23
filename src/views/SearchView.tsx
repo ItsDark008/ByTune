@@ -20,7 +20,6 @@ import { useDrag } from "../lib/dnd";
 import { fmtTime, shortTitle } from "../lib/format";
 import { FitText } from "../components/FitText";
 import { HoverLight, PlayingLight, useRowLight } from "../components/RowLight";
-import { isMac } from "../lib/platform";
 import { usePlayer, useTrackPlayback } from "../stores/player";
 import { useRecents } from "../stores/recents";
 import { recentLine, useRecentItems, type RecentItem } from "../stores/recentItems";
@@ -582,7 +581,7 @@ export function SearchView() {
           <SearchX className="w-10 h-10 text-ink-ghost mb-4" />
           <div className="text-[15px] font-semibold text-ink-hi">Search ByTune</div>
           <p className="text-[13px] text-ink-dim mt-1.5 max-w-sm leading-relaxed">
-            Find songs, albums, artists and playlists from YouTube Music. Press {isMac ? "⌘F" : "Ctrl+F"} anywhere to jump into search.
+            Find songs, albums, artists and playlists from YouTube Music. Press Ctrl+F anywhere to jump into search.
           </p>
         </div>
       </div>

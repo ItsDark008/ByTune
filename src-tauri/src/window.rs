@@ -1,6 +1,6 @@
-//! Main window lifecycle, multi-monitor state restoration, close-to-hide/tray,
-//! WindowActivity tracking, macOS traffic lights, Windows Acrylic intro,
-//! Windows system tray & taskbar thumbbar, and trackpad scroll direction.
+//! Main window lifecycle, multi-monitor state restoration, close-to-tray,
+//! WindowActivity tracking, Windows Acrylic intro, Windows system tray &
+//! taskbar thumbbar, and trackpad scroll direction.
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -86,32 +86,21 @@ pub fn place_on_screen(r: Rect, areas: &[Rect]) -> Option<Rect> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CloseAction {
     Close,
-    Hide,
     Tray,
-    LeaveFullscreen,
 }
 
-pub struct CloseContext<'a> {
-    pub platform: &'a str,
+pub struct CloseContext {
     pub quitting: bool,
-    pub full_screen: bool,
     pub close_to_tray: bool,
     pub tray_shown: bool,
 }
 
-/// Pure close decision logic (mirrors `electron/close-to-tray.ts`).
-pub fn close_action(ctx: CloseContext<'_>) -> CloseAction {
+/// Pure close decision logic for Windows close-to-tray.
+pub fn close_action(ctx: CloseContext) -> CloseAction {
     if ctx.quitting {
         return CloseAction::Close;
     }
-    if ctx.platform == "darwin" {
-        return if ctx.full_screen {
-            CloseAction::LeaveFullscreen
-        } else {
-            CloseAction::Hide
-        };
-    }
-    if ctx.platform == "win32" && ctx.close_to_tray && ctx.tray_shown {
+    if ctx.close_to_tray && ctx.tray_shown {
         CloseAction::Tray
     } else {
         CloseAction::Close
@@ -132,14 +121,6 @@ pub fn windows_natural(out: &str) -> Option<bool> {
     }
     let val = u32::from_str_radix(&hex_str, 16).ok()?;
     Some(val == 0)
-}
-
-/// Parses `defaults read -g com.apple.swipescrolldirection` output (`"0"` = off, else on).
-pub fn mac_natural(out: Option<&str>) -> bool {
-    match out {
-        None => true,
-        Some(s) => s.trim() != "0",
-    }
 }
 
 /* ------------------------------------------------------------------ */
@@ -170,8 +151,6 @@ fn activity_state(visible: bool, focused: bool, minimized: bool) -> &'static str
 }
 
 const FOCUS_SYNC_COOLDOWN_MS: u64 = 5_000;
-#[cfg(target_os = "linux")]
-const FOCUS_LOG_COOLDOWN_MS: u64 = 2_000;
 
 fn now_epoch_ms() -> u64 {
     SystemTime::now()
@@ -219,8 +198,6 @@ pub struct WindowManager {
     last_fullscreen: AtomicBool,
     save_seq: AtomicU64,
     last_focus_sync_ms: AtomicU64,
-    #[cfg(target_os = "linux")]
-    last_focus_log_ms: AtomicU64,
 }
 
 impl Default for WindowManager {
@@ -233,8 +210,6 @@ impl Default for WindowManager {
             last_fullscreen: AtomicBool::new(false),
             save_seq: AtomicU64::new(0),
             last_focus_sync_ms: AtomicU64::new(0),
-            #[cfg(target_os = "linux")]
-            last_focus_log_ms: AtomicU64::new(0),
         }
     }
 }
@@ -358,50 +333,26 @@ pub fn unregister_window_activity(app: &AppHandle, label: &str) {
 /* Main window creation & OS chrome                                   */
 /* ------------------------------------------------------------------ */
 
-#[cfg(target_os = "windows")]
 pub const WINDOWS_WEBVIEW_ARGS: &str = "--disable-features=HardwareMediaKeyHandling";
 
 pub fn create_main_window(app: &AppHandle) -> tauri::Result<()> {
     let info = crate::build_runtime_info(app);
     let init_script = crate::runtime_init_script(&info);
-    let mut builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
+    let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
         .title("ByTune")
         .inner_size(1280.0, 820.0)
         .min_inner_size(1000.0, 640.0)
         .visible(false)
+        .decorations(false)
         .background_color(tauri::window::Color(10, 10, 10, 255))
-        .initialization_script(&init_script);
-
-    #[cfg(target_os = "macos")]
-    {
-        builder = builder
-            .title_bar_style(tauri::TitleBarStyle::Overlay)
-            .hidden_title(true);
-    }
-
-    #[cfg(not(target_os = "macos"))]
-    {
-        builder = builder.decorations(false);
-    }
-
-    #[cfg(target_os = "windows")]
-    {
+        .initialization_script(&init_script)
         // Keep Chromium's built-in SMTC disabled so ByTuneMedia.exe owns the
         // Windows media flyout with full-resolution cover art.
-        builder = builder.additional_browser_args(WINDOWS_WEBVIEW_ARGS);
-    }
-
-    let window = builder.build()?;
+        .additional_browser_args(WINDOWS_WEBVIEW_ARGS)
+        .build()?;
     register_window_activity(app, &window, 1);
 
-    // Apply platform-specific initial chrome (macOS traffic lights / Windows Acrylic intro).
-    #[cfg(target_os = "macos")]
-    position_macos_traffic_lights(&window, 20.0, 28.0);
-
-    #[cfg(target_os = "windows")]
-    {
-        let _ = window_vibrancy::apply_acrylic(&window, Some((10, 10, 10, 200)));
-    }
+    let _ = window_vibrancy::apply_acrylic(&window, Some((10, 10, 10, 200)));
 
     // Restore saved window bounds asynchronously once sidecar is up, then show.
     let handle_restore = app.clone();
@@ -418,21 +369,8 @@ pub fn create_main_window(app: &AppHandle) -> tauri::Result<()> {
         let st = handle_evt.state::<AppState>();
         match event {
             WindowEvent::Focused(focused) => {
-                // Trust GTK/Win32/Cocoa's focus event flag directly rather than re-polling
-                // `is_focused()`, which lags behind GTK3 Wayland focus-in/focus-out events.
                 st.window
                     .emit_activity_with_overrides(&handle_evt, "main", &win, 1, None, Some(*focused));
-                #[cfg(target_os = "linux")]
-                if try_pass_cooldown(&st.window.last_focus_log_ms, now_epoch_ms(), FOCUS_LOG_COOLDOWN_MS) {
-                    crate::linux_log::log_line(
-                        "window",
-                        &format!(
-                            "focus changed: focused={} visible={}",
-                            focused,
-                            win.is_visible().unwrap_or(true)
-                        ),
-                    );
-                }
                 if *focused
                     && try_pass_cooldown(
                         &st.window.last_focus_sync_ms,
@@ -456,8 +394,6 @@ pub fn create_main_window(app: &AppHandle) -> tauri::Result<()> {
                 if st.window.last_fullscreen.swap(is_fs, Ordering::SeqCst) != is_fs {
                     let _ = handle_evt.emit_to("main", "window:fullscreen", is_fs);
                 }
-                #[cfg(target_os = "macos")]
-                position_macos_traffic_lights(&win, 20.0, 28.0);
 
                 // Debounced save on move/resize so rapid drag/resize events never flood
                 // the sidecar with synchronous disk writes.
@@ -474,14 +410,10 @@ pub fn create_main_window(app: &AppHandle) -> tauri::Result<()> {
             WindowEvent::CloseRequested { api, .. } => {
                 save_window_state_now(&handle_evt);
                 let quitting = st.window.quitting.load(Ordering::SeqCst);
-                let full_screen = win.is_fullscreen().unwrap_or(false);
                 let tray_shown = st.window.tray_created.load(Ordering::SeqCst);
-                let platform = crate::node_platform_name(std::env::consts::OS);
-                let close_to_tray = platform == "win32" && read_close_to_tray_setting(&handle_evt);
+                let close_to_tray = read_close_to_tray_setting(&handle_evt);
                 let action = close_action(CloseContext {
-                    platform,
                     quitting,
-                    full_screen,
                     close_to_tray,
                     tray_shown,
                 });
@@ -492,15 +424,6 @@ pub fn create_main_window(app: &AppHandle) -> tauri::Result<()> {
                         tauri::async_runtime::spawn(async move {
                             h.state::<AppState>().pip.close(&h).await;
                         });
-                    }
-                    CloseAction::LeaveFullscreen => {
-                        api.prevent_close();
-                        let _ = win.set_fullscreen(false);
-                    }
-                    CloseAction::Hide => {
-                        api.prevent_close();
-                        st.window.mark_hidden(&handle_evt, "main", 1);
-                        let _ = win.hide();
                     }
                     CloseAction::Tray => {
                         api.prevent_close();
@@ -519,27 +442,6 @@ pub fn create_main_window(app: &AppHandle) -> tauri::Result<()> {
 
 async fn restore_saved_window_bounds(app: &AppHandle) {
     let st = app.state::<AppState>();
-    #[cfg(target_os = "linux")]
-    let saved_val = match tokio::time::timeout(
-        Duration::from_millis(1500),
-        st.sidecar.call(
-            "persist:readInternal",
-            vec![Value::String("window-state".to_string())],
-        ),
-    )
-    .await
-    {
-        Ok(Ok(val)) => Some(val),
-        Ok(Err(err)) => {
-            crate::linux_log::log_line("window", &format!("window-state read failed: {err}"));
-            None
-        }
-        Err(_) => {
-            crate::linux_log::log_line("window", "window-state read timed out; showing window with defaults");
-            None
-        }
-    };
-    #[cfg(not(target_os = "linux"))]
     let saved_val = st
         .sidecar
         .call("persist:readInternal", vec![Value::String("window-state".to_string())])
@@ -551,10 +453,7 @@ async fn restore_saved_window_bounds(app: &AppHandle) {
         return;
     };
 
-    #[cfg(target_os = "linux")]
-    let on_wayland = crate::pip::is_wayland_session();
-
-    let mut want_maximize = false;
+    let mut want_maximize = true;
     if let Some(ws) = saved {
         let areas = app
             .available_monitors()
@@ -572,79 +471,24 @@ async fn restore_saved_window_bounds(app: &AppHandle) {
             })
             .collect::<Vec<_>>();
         if let Some(rect) = place_on_screen(ws.rect, &areas) {
-            #[cfg(target_os = "linux")]
-            if !on_wayland {
-                let _ = win.set_position(tauri::Position::Logical(LogicalPosition::new(
-                    rect.x as f64,
-                    rect.y as f64,
-                )));
-            }
-            #[cfg(not(target_os = "linux"))]
-            {
-                let _ = win.set_position(tauri::Position::Logical(LogicalPosition::new(
-                    rect.x as f64,
-                    rect.y as f64,
-                )));
-            }
+            let _ = win.set_position(tauri::Position::Logical(LogicalPosition::new(
+                rect.x as f64,
+                rect.y as f64,
+            )));
             let _ = win.set_size(tauri::Size::Logical(LogicalSize::new(
                 rect.width as f64,
                 rect.height as f64,
             )));
         }
         want_maximize = ws.maximized;
-    } else if !cfg!(target_os = "macos") {
-        // First launch on Windows and X11 opens maximized (matches Electron main.ts).
-        // On Linux Wayland, tiling compositors (MangoWC, Hyprland, Sway) manage window
-        // geometry directly; issuing a forced maximize on first map triggers tao's
-        // 3-step maximize sequence and configure storms.
-        #[cfg(target_os = "linux")]
-        {
-            want_maximize = !on_wayland;
-        }
-        #[cfg(not(target_os = "linux"))]
-        {
-            want_maximize = true;
-        }
     }
 
-    #[cfg(target_os = "linux")]
-    {
-        // On GTK3/Wayland, `win.show()` dispatches `WindowRequest::Visible(true)`
-        // asynchronously over tao's event channel, so `win.is_visible()` is still `false`
-        // right here and an immediate `win.set_focus()` is silently dropped by tao.
-        // Emit an explicit visible override now, then reconcile focus/activity once mapped.
-        let _ = win.show();
-        if want_maximize {
-            let _ = win.maximize();
-        }
-        st.window
-            .emit_activity_with_overrides(app, "main", &win, 1, Some(true), None);
-        crate::linux_log::log_line("window", "main window shown");
-        let app_post = app.clone();
-        tauri::async_runtime::spawn(async move {
-            tokio::time::sleep(Duration::from_millis(150)).await;
-            if let Some(w) = app_post.get_webview_window("main") {
-                let _ = w.set_focus();
-                app_post.state::<AppState>().window.emit_activity_with_overrides(
-                    &app_post,
-                    "main",
-                    &w,
-                    1,
-                    Some(true),
-                    None,
-                );
-            }
-        });
+    if want_maximize {
+        let _ = win.maximize();
     }
-    #[cfg(not(target_os = "linux"))]
-    {
-        if want_maximize {
-            let _ = win.maximize();
-        }
-        let _ = win.show();
-        let _ = win.set_focus();
-        st.window.emit_activity(app, "main", &win, 1);
-    }
+    let _ = win.show();
+    let _ = win.set_focus();
+    st.window.emit_activity(app, "main", &win, 1);
     apply_windows_thumbar(app, st.menu.get().playing);
 }
 
@@ -737,31 +581,8 @@ pub fn show_main_window(app: &AppHandle) {
     if let Some(win) = app.get_webview_window("main") {
         let _ = win.unminimize();
         let _ = win.show();
-        #[cfg(target_os = "linux")]
-        {
-            st.window
-                .emit_activity_with_overrides(app, "main", &win, 1, Some(true), None);
-            let app_post = app.clone();
-            tauri::async_runtime::spawn(async move {
-                tokio::time::sleep(Duration::from_millis(120)).await;
-                if let Some(w) = app_post.get_webview_window("main") {
-                    let _ = w.set_focus();
-                    app_post.state::<AppState>().window.emit_activity_with_overrides(
-                        &app_post,
-                        "main",
-                        &w,
-                        1,
-                        Some(true),
-                        None,
-                    );
-                }
-            });
-        }
-        #[cfg(not(target_os = "linux"))]
-        {
-            let _ = win.set_focus();
-            st.window.emit_activity(app, "main", &win, 1);
-        }
+        let _ = win.set_focus();
+        st.window.emit_activity(app, "main", &win, 1);
         apply_windows_thumbar(app, st.menu.get().playing);
     } else {
         let _ = create_main_window(app);
@@ -776,44 +597,9 @@ pub fn request_real_quit(app: &AppHandle) {
 }
 
 /* ------------------------------------------------------------------ */
-/* macOS traffic lights positioning (x: 20, y: 28)                    */
-/* ------------------------------------------------------------------ */
-
-#[cfg(target_os = "macos")]
-fn position_macos_traffic_lights(win: &WebviewWindow, x: f64, y: f64) {
-    use objc2_app_kit::{NSWindow, NSWindowButton};
-    use objc2_foundation::NSPoint;
-
-    let Ok(raw) = win.ns_window() else {
-        return;
-    };
-    unsafe {
-        let ns_win = &*(raw as *const NSWindow);
-        let buttons = [
-            NSWindowButton::CloseButton,
-            NSWindowButton::MiniaturizeButton,
-            NSWindowButton::ZoomButton,
-        ];
-        let mut cursor_x = x;
-        for btn_kind in buttons {
-            if let Some(btn) = ns_win.standardWindowButton(btn_kind) {
-                if let Some(superview) = btn.superview() {
-                    let frame = btn.frame();
-                    let super_h = superview.frame().size.height;
-                    let target_y = (super_h - y - frame.size.height / 2.0).max(0.0);
-                    btn.setFrameOrigin(NSPoint::new(cursor_x, target_y));
-                    cursor_x += frame.size.width + 6.0;
-                }
-            }
-        }
-    }
-}
-
-/* ------------------------------------------------------------------ */
 /* Windows System Tray                                                */
 /* ------------------------------------------------------------------ */
 
-#[cfg(target_os = "windows")]
 pub fn create_windows_tray(app: &AppHandle) {
     use tauri::menu::{MenuBuilder, MenuItemBuilder};
     use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
@@ -860,10 +646,6 @@ pub fn create_windows_tray(app: &AppHandle) {
     }
 }
 
-#[cfg(not(target_os = "windows"))]
-pub fn create_windows_tray(_app: &AppHandle) {}
-
-#[cfg(target_os = "windows")]
 pub fn update_windows_tray_menu(app: &AppHandle, state: &MenuPlaybackState) {
     use tauri::menu::{MenuBuilder, MenuItemBuilder};
     let Some(tray) = app.tray_by_id("main-tray") else {
@@ -884,32 +666,20 @@ pub fn update_windows_tray_menu(app: &AppHandle, state: &MenuPlaybackState) {
     }
 }
 
-#[cfg(not(target_os = "windows"))]
-pub fn update_windows_tray_menu(_app: &AppHandle, _state: &MenuPlaybackState) {}
-
 /* ------------------------------------------------------------------ */
 /* Windows Taskbar Thumbbar (ITaskbarList3)                           */
 /* ------------------------------------------------------------------ */
 
-#[cfg(target_os = "windows")]
 const THUMBAR_PREV_PNG: &[u8] = include_bytes!("../assets/thumbar/previous-32.png");
-#[cfg(target_os = "windows")]
 const THUMBAR_PLAY_PNG: &[u8] = include_bytes!("../assets/thumbar/play-32.png");
-#[cfg(target_os = "windows")]
 const THUMBAR_PAUSE_PNG: &[u8] = include_bytes!("../assets/thumbar/pause-32.png");
-#[cfg(target_os = "windows")]
 const THUMBAR_NEXT_PNG: &[u8] = include_bytes!("../assets/thumbar/next-32.png");
 
-#[cfg(target_os = "windows")]
 static THUMBAR_ADDED: AtomicBool = AtomicBool::new(false);
-#[cfg(target_os = "windows")]
 static THUMBAR_HOOKED: AtomicBool = AtomicBool::new(false);
-#[cfg(target_os = "windows")]
 static ORIG_MAIN_WNDPROC: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
-#[cfg(target_os = "windows")]
 static THUMBAR_APP: std::sync::OnceLock<AppHandle> = std::sync::OnceLock::new();
 
-#[cfg(target_os = "windows")]
 unsafe extern "system" fn thumbar_wnd_proc(
     hwnd: windows::Win32::Foundation::HWND,
     msg: u32,
@@ -1082,15 +852,10 @@ pub fn window_activity_get(
 #[tauri::command]
 pub fn window_intro_done(app: AppHandle, window: Window) -> Result<(), String> {
     crate::require_main_window(&window)?;
-    #[cfg(target_os = "windows")]
-    {
-        if let Some(win) = app.get_webview_window("main") {
-            let _ = window_vibrancy::clear_acrylic(&win);
-            let _ = win.set_background_color(Some(tauri::window::Color(10, 10, 10, 255)));
-        }
+    if let Some(win) = app.get_webview_window("main") {
+        let _ = window_vibrancy::clear_acrylic(&win);
+        let _ = win.set_background_color(Some(tauri::window::Color(10, 10, 10, 255)));
     }
-    #[cfg(not(target_os = "windows"))]
-    let _ = app;
     Ok(())
 }
 
@@ -1106,38 +871,19 @@ pub fn window_set_overlay_chrome(window: Window, visible: bool) -> Result<&'stat
 #[tauri::command]
 pub async fn input_natural_scrolling(window: Window) -> Result<Option<bool>, String> {
     crate::require_main_window(&window)?;
-    #[cfg(target_os = "windows")]
-    {
-        let out = tokio::process::Command::new("reg")
-            .args([
-                "query",
-                r"HKCU\Software\Microsoft\Windows\CurrentVersion\PrecisionTouchPad",
-                "/v",
-                "ScrollDirection",
-            ])
-            .output()
-            .await
-            .ok();
-        Ok(out
-            .filter(|o| o.status.success())
-            .and_then(|o| windows_natural(&String::from_utf8_lossy(&o.stdout))))
-    }
-    #[cfg(target_os = "macos")]
-    {
-        let out = tokio::process::Command::new("defaults")
-            .args(["read", "-g", "com.apple.swipescrolldirection"])
-            .output()
-            .await
-            .ok();
-        let text = out
-            .filter(|o| o.status.success())
-            .map(|o| String::from_utf8_lossy(&o.stdout).into_owned());
-        return Ok(Some(mac_natural(text.as_deref())));
-    }
-    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
-    {
-        Ok(None)
-    }
+    let out = tokio::process::Command::new("reg")
+        .args([
+            "query",
+            r"HKCU\Software\Microsoft\Windows\CurrentVersion\PrecisionTouchPad",
+            "/v",
+            "ScrollDirection",
+        ])
+        .output()
+        .await
+        .ok();
+    Ok(out
+        .filter(|o| o.status.success())
+        .and_then(|o| windows_natural(&String::from_utf8_lossy(&o.stdout))))
 }
 
 /* ------------------------------------------------------------------ */
@@ -1230,7 +976,7 @@ mod tests {
     use serde_json::json;
 
     use super::{
-        close_action, mac_natural, place_on_screen, read_window_state, resolve_activity_flags,
+        close_action, place_on_screen, read_window_state, resolve_activity_flags,
         try_pass_cooldown, windows_natural, CloseAction, CloseContext, Rect, WindowState,
     };
 
@@ -1298,42 +1044,18 @@ mod tests {
     }
 
     #[test]
-    fn close_action_matches_platform_rules() {
+    fn close_action_matches_windows_rules() {
         assert_eq!(
             close_action(CloseContext {
-                platform: "darwin",
                 quitting: true,
-                full_screen: false,
-                close_to_tray: false,
-                tray_shown: false,
+                close_to_tray: true,
+                tray_shown: true,
             }),
             CloseAction::Close
         );
         assert_eq!(
             close_action(CloseContext {
-                platform: "darwin",
                 quitting: false,
-                full_screen: true,
-                close_to_tray: false,
-                tray_shown: false,
-            }),
-            CloseAction::LeaveFullscreen
-        );
-        assert_eq!(
-            close_action(CloseContext {
-                platform: "darwin",
-                quitting: false,
-                full_screen: false,
-                close_to_tray: false,
-                tray_shown: false,
-            }),
-            CloseAction::Hide
-        );
-        assert_eq!(
-            close_action(CloseContext {
-                platform: "win32",
-                quitting: false,
-                full_screen: false,
                 close_to_tray: true,
                 tray_shown: true,
             }),
@@ -1341,9 +1063,7 @@ mod tests {
         );
         assert_eq!(
             close_action(CloseContext {
-                platform: "win32",
                 quitting: false,
-                full_screen: false,
                 close_to_tray: true,
                 tray_shown: false,
             }),
@@ -1351,10 +1071,8 @@ mod tests {
         );
         assert_eq!(
             close_action(CloseContext {
-                platform: "linux",
                 quitting: false,
-                full_screen: false,
-                close_to_tray: true,
+                close_to_tray: false,
                 tray_shown: true,
             }),
             CloseAction::Close
@@ -1372,8 +1090,5 @@ mod tests {
             Some(false)
         );
         assert_eq!(windows_natural("unrelated"), None);
-        assert!(mac_natural(None));
-        assert!(mac_natural(Some("1\n")));
-        assert!(!mac_natural(Some("0\n")));
     }
 }

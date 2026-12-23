@@ -21,7 +21,6 @@ import { CaptionButtons } from "../components/TopBar";
 import { CoverDrum } from "../components/CoverDrum";
 import { GoogleG } from "../components/GoogleMark";
 import { useSession } from "../lib/session";
-import { isMac } from "../lib/platform";
 import { accountsOpen } from "../lib/config";
 import { ipcMessage } from "../lib/spotify";
 import {
@@ -726,7 +725,7 @@ export function Onboarding({ initial }: { initial: Screen }) {
       {/* Frameless-window chrome: a bare drag strip with the caption buttons. macOS draws its
           traffic lights top-left over this strip, so there's nothing to render there. */}
       <div className="app-drag h-12 shrink-0 flex items-start justify-end relative z-10">
-        {!isMac && <CaptionButtons />}
+        <CaptionButtons />
       </div>
 
       <div className="ob-scroll">

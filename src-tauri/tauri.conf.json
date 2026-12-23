@@ -21,11 +21,10 @@
     "targets": "all",
     "createUpdaterArtifacts": true,
     "category": "Music",
-    "shortDescription": "ByTune — Tauri v2 desktop music player for Windows & Linux",
+    "shortDescription": "ByTune — Tauri v2 desktop music player for Windows",
     "icon": [
       "icons/icon.png",
-      "icons/icon.ico",
-      "icons/icon.icns"
+      "icons/icon.ico"
     ],
     "externalBin": [
       "binaries/bytune-sidecar"
@@ -40,9 +39,6 @@
         "role": "Viewer"
       }
     ],
-    "macOS": {
-      "minimumSystemVersion": "13.0"
-    },
     "windows": {
       "nsis": {
         "installMode": "currentUser"

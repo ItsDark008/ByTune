@@ -1,10 +1,7 @@
-//! Native macOS application menu & playback-state fanout (`menu_push_state`).
+//! Windows tray menu & playback-state fanout (`menu_push_state`).
 //!
-//! Mirrors `electron/mac-menu.ts`:
-//! - On macOS: builds the full native menu (`ByTune`, `File`, `Edit`, `View`, `Playback`, `Window`)
-//!   with zero transport accelerators that could hijack typing.
-//! - On every `menu_push_state`: updates macOS menu, Windows tray menu, Windows taskbar thumbbar,
-//!   and `ByTuneMedia.exe` playing state.
+//! On every `menu_push_state`: updates Windows tray menu, Windows taskbar thumbbar,
+//! and `ByTuneMedia.exe` playing state.
 
 use std::sync::Mutex;
 
@@ -59,168 +56,7 @@ pub fn send_menu_command(app: &AppHandle, command: &str) {
     let _ = app.emit_to("main", "menu:command", command);
 }
 
-#[cfg(target_os = "macos")]
-pub fn apply_macos_menu(app: &AppHandle, state: &MenuPlaybackState) {
-    use tauri::menu::{CheckMenuItemBuilder, MenuBuilder, MenuItemBuilder, PredefinedMenuItem, SubmenuBuilder};
-
-    let play_label = if state.playing { "Pause" } else { "Play" };
-
-    let Ok(app_menu) = SubmenuBuilder::new(app, "ByTune")
-        .item(&PredefinedMenuItem::about(app, Some("About ByTune"), None).unwrap())
-        .item(&MenuItemBuilder::with_id("check-updates", "Check for Updates").build(app).unwrap())
-        .separator()
-        .item(
-            &MenuItemBuilder::with_id("settings", "Settings…")
-                .accelerator("Cmd+,")
-                .build(app)
-                .unwrap(),
-        )
-        .separator()
-        .item(&PredefinedMenuItem::services(app, None).unwrap())
-        .separator()
-        .item(&PredefinedMenuItem::hide(app, Some("Hide ByTune")).unwrap())
-        .item(&PredefinedMenuItem::hide_others(app, None).unwrap())
-        .item(&PredefinedMenuItem::show_all(app, None).unwrap())
-        .separator()
-        .item(&PredefinedMenuItem::quit(app, Some("Quit ByTune")).unwrap())
-        .build()
-    else {
-        return;
-    };
-
-    let Ok(file_menu) = SubmenuBuilder::new(app, "File")
-        .item(
-            &MenuItemBuilder::with_id("backup-import", "Import Backup…")
-                .accelerator("Cmd+O")
-                .build(app)
-                .unwrap(),
-        )
-        .item(
-            &MenuItemBuilder::with_id("backup-export", "Export Backup…")
-                .accelerator("Cmd+S")
-                .build(app)
-                .unwrap(),
-        )
-        .separator()
-        .item(&PredefinedMenuItem::close_window(app, None).unwrap())
-        .build()
-    else {
-        return;
-    };
-
-    let Ok(edit_menu) = SubmenuBuilder::new(app, "Edit")
-        .item(&PredefinedMenuItem::undo(app, None).unwrap())
-        .item(&PredefinedMenuItem::redo(app, None).unwrap())
-        .separator()
-        .item(&PredefinedMenuItem::cut(app, None).unwrap())
-        .item(&PredefinedMenuItem::copy(app, None).unwrap())
-        .item(&PredefinedMenuItem::paste(app, None).unwrap())
-        .item(&PredefinedMenuItem::select_all(app, None).unwrap())
-        .separator()
-        .item(
-            &MenuItemBuilder::with_id("focus-search", "Find")
-                .accelerator("Cmd+F")
-                .build(app)
-                .unwrap(),
-        )
-        .build()
-    else {
-        return;
-    };
-
-    let Ok(view_menu) = SubmenuBuilder::new(app, "View")
-        .item(&PredefinedMenuItem::fullscreen(app, None).unwrap())
-        .build()
-    else {
-        return;
-    };
-
-    let Ok(repeat_menu) = SubmenuBuilder::new(app, "Repeat")
-        .item(
-            &CheckMenuItemBuilder::with_id("repeat-off", "Repeat Off")
-                .checked(state.repeat == "off")
-                .build(app)
-                .unwrap(),
-        )
-        .item(
-            &CheckMenuItemBuilder::with_id("repeat-all", "Repeat All")
-                .checked(state.repeat == "all")
-                .build(app)
-                .unwrap(),
-        )
-        .item(
-            &CheckMenuItemBuilder::with_id("repeat-one", "Repeat One")
-                .checked(state.repeat == "one")
-                .build(app)
-                .unwrap(),
-        )
-        .build()
-    else {
-        return;
-    };
-
-    let Ok(sleep_menu) = SubmenuBuilder::new(app, "Sleep Timer")
-        .item(&MenuItemBuilder::with_id("sleep-15", "15 Minutes").build(app).unwrap())
-        .item(&MenuItemBuilder::with_id("sleep-30", "30 Minutes").build(app).unwrap())
-        .item(&MenuItemBuilder::with_id("sleep-60", "1 Hour").build(app).unwrap())
-        .item(&MenuItemBuilder::with_id("sleep-end", "End of This Song").build(app).unwrap())
-        .separator()
-        .item(&MenuItemBuilder::with_id("sleep-off", "Turn Off").build(app).unwrap())
-        .build()
-    else {
-        return;
-    };
-
-    let Ok(playback_menu) = SubmenuBuilder::new(app, "Playback")
-        .item(&MenuItemBuilder::with_id("play-pause", play_label).build(app).unwrap())
-        .item(&MenuItemBuilder::with_id("next", "Next").build(app).unwrap())
-        .item(&MenuItemBuilder::with_id("previous", "Previous").build(app).unwrap())
-        .separator()
-        .item(
-            &CheckMenuItemBuilder::with_id("shuffle", "Shuffle")
-                .checked(state.shuffle)
-                .build(app)
-                .unwrap(),
-        )
-        .item(&repeat_menu)
-        .item(&sleep_menu)
-        .separator()
-        .item(&MenuItemBuilder::with_id("queue", "Show Queue").build(app).unwrap())
-        .item(&MenuItemBuilder::with_id("lyrics", "Show Lyrics").build(app).unwrap())
-        .item(&MenuItemBuilder::with_id("now-playing", "Now Playing View").build(app).unwrap())
-        .build()
-    else {
-        return;
-    };
-
-    let Ok(window_menu) = SubmenuBuilder::new(app, "Window")
-        .item(&PredefinedMenuItem::minimize(app, None).unwrap())
-        .item(&PredefinedMenuItem::maximize(app, None).unwrap())
-        .separator()
-        .item(&MenuItemBuilder::with_id("show-main", "Main Window").build(app).unwrap())
-        .item(&MenuItemBuilder::with_id("miniplayer", "ByTune Miniplayer").build(app).unwrap())
-        .build()
-    else {
-        return;
-    };
-
-    if let Ok(menu) = MenuBuilder::new(app)
-        .item(&app_menu)
-        .item(&file_menu)
-        .item(&edit_menu)
-        .item(&view_menu)
-        .item(&playback_menu)
-        .item(&window_menu)
-        .build()
-    {
-        let _ = app.set_menu(menu);
-    }
-}
-
-#[cfg(not(target_os = "macos"))]
-pub fn apply_macos_menu(_app: &AppHandle, _state: &MenuPlaybackState) {}
-
-/// Handles menu item click events from both macOS app menu and Windows tray menu.
+/// Handles menu item click events from the Windows tray menu.
 pub fn handle_menu_event(app: &AppHandle, id: &str) {
     match id {
         "show-main" | "tray-open" => crate::window::show_main_window(app),
@@ -277,7 +113,6 @@ pub async fn menu_push_state(
         },
     };
     app_state.menu.set(normalized.clone());
-    apply_macos_menu(&app, &normalized);
     crate::window::update_windows_tray_menu(&app, &normalized);
     crate::window::apply_windows_thumbar(&app, normalized.playing);
     app_state.media.set_playing(normalized.playing).await;

@@ -31,7 +31,6 @@ import { reloadHomeFeed } from "../lib/recs/feed";
 import { searchPageOnce } from "../lib/searchOnce";
 import { browseMenuItems, trackMenuItems } from "../lib/trackActions";
 import { avatarSeed, shownName, useSession } from "../lib/session";
-import { isMac } from "../lib/platform";
 import { avatarFor } from "../lib/avatar";
 import { useSettings } from "../stores/settings";
 import { useUI, type MenuItem } from "../stores/ui";
@@ -404,9 +403,7 @@ export function TopBar() {
        the 12px breathing strip under it (App's shell no longer adds one),
        so its content centres in the full 68px — equal space above and below. */
     <div
-      className={`app-drag relative h-[68px] shrink-0 flex items-center gap-3 chrome-glass z-20 ${
-        isMac ? "pl-[84px]" : "pl-3"
-      }${glassDrawn ? " glass-drawn" : ""}`}
+      className={`app-drag relative h-[68px] shrink-0 flex items-center gap-3 chrome-glass z-20 pl-3${glassDrawn ? " glass-drawn" : ""}`}
     >
       <GlassBackdrop recipe="chrome" />
       {/* Left cluster — brand flush to the edge, then a hairline divider so the
@@ -742,7 +739,7 @@ export function TopBar() {
         <div className="app-no-drag ml-1 mr-2 flex items-center">
           <Avatar onClick={toggleSettings} active={settingsShown} />
         </div>
-        {!isMac && <CaptionButtons />}
+        <CaptionButtons />
       </div>
     </div>
   );

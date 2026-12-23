@@ -507,26 +507,10 @@ void main() {
   }
 }`;
 
-/**
- * Whether the WebGL2 OffscreenCanvas dithering pipeline should be used.
- *
- * Disabled on Linux (WebKitGTK): the shader's added-light modes (`u_mode == 2` / `4`)
- * rely on Chromium's GPU compositor allowing super-luminous premultiplied alpha
- * (`rgb > alpha`), and repeated WebGL2 `OffscreenCanvas` resizes + `transferToImageBitmap()`
- * trigger context loss, corruption, and WebKitWebProcess crashes under WebKitGTK.
- * On Linux every `DitherGlow`, `GlassBackdrop`, and `SoftShadow` uses its native CSS path instead.
- */
+/** Whether the WebGL2 OffscreenCanvas dithering pipeline is available. */
 export function ditherGlowSupported(
-  platformOverride?: string,
   hasOffscreen: boolean = typeof OffscreenCanvas !== "undefined",
 ): boolean {
-  const plat =
-    platformOverride ??
-    (typeof window !== "undefined"
-      ? (window as { bytune?: { platform?: string }; __BYTUNE_RUNTIME__?: { platform?: string } }).bytune?.platform ??
-        (window as { __BYTUNE_RUNTIME__?: { platform?: string } }).__BYTUNE_RUNTIME__?.platform
-      : undefined);
-  if (plat === "linux") return false;
   return hasOffscreen;
 }
 

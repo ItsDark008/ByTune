@@ -24,13 +24,7 @@ const APPLE_LOGIN_URL: &str = "https://music.apple.com/us/browse";
 static AUTH_SESSION_SEQ: AtomicU64 = AtomicU64::new(1);
 
 fn desktop_chrome_ua() -> &'static str {
-    if cfg!(target_os = "macos") {
-        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36"
-    } else if cfg!(target_os = "linux") {
-        "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36"
-    } else {
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36"
-    }
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36"
 }
 
 /// Pure domain suffix check: matches exact domain or any subdomain (e.g. `open.spotify.com` matches `spotify.com`).
@@ -183,7 +177,6 @@ async fn run_auth_flow(app: &AppHandle, state: &AppState, provider: Provider) ->
     let start_url = Url::parse(provider.start_url()).map_err(|e| e.to_string())?;
     let (w, h) = provider.size();
     let seq = AUTH_SESSION_SEQ.fetch_add(1, Ordering::SeqCst);
-    #[cfg(target_os = "windows")]
     let temp_profile_dir = {
         let dir = std::env::temp_dir().join(format!(
             "bytune-{}-{}-{}",
@@ -194,30 +187,16 @@ async fn run_auth_flow(app: &AppHandle, state: &AppState, provider: Provider) ->
         let _ = std::fs::create_dir_all(&dir);
         dir
     };
-    #[cfg(not(target_os = "windows"))]
-    let _ = seq;
 
-    let mut builder = WebviewWindowBuilder::new(app, label, WebviewUrl::External(start_url))
+    let win = WebviewWindowBuilder::new(app, label, WebviewUrl::External(start_url))
         .title(provider.title())
         .inner_size(w, h)
         .resizable(true)
         .user_agent(desktop_chrome_ua())
-        .on_navigation(move |url| provider.allow_url(url.as_str()));
-
-    // On macOS (WKWebView) and Linux (WebKitGTK), use native ephemeral incognito
-    // storage so auth cookies stay in memory and are never written to /tmp.
-    // On Windows, WebView2 uses a dedicated ephemeral profile directory so it never
-    // shares cookies with the main app or hits WebView2's incognito-environment conflict.
-    #[cfg(not(target_os = "windows"))]
-    {
-        builder = builder.incognito(true);
-    }
-    #[cfg(target_os = "windows")]
-    {
-        builder = builder.data_directory(temp_profile_dir.clone());
-    }
-
-    let win = builder.build().map_err(|e| format!("failed to open auth window: {e}"))?;
+        .data_directory(temp_profile_dir.clone())
+        .on_navigation(move |url| provider.allow_url(url.as_str()))
+        .build()
+        .map_err(|e| format!("failed to open auth window: {e}"))?;
 
     let closing = Arc::new(AtomicBool::new(false));
     let (close_tx, mut close_rx) = oneshot::channel::<()>();
@@ -236,14 +215,7 @@ async fn run_auth_flow(app: &AppHandle, state: &AppState, provider: Provider) ->
     });
 
     // Poll native Rust WebView cookies (HttpOnly-safe) until the target cookie appears or the window closes.
-    // On Linux WebKitGTK, wry's cookie getters spin a nested `gtk::main_iteration()` loop,
-    // so check `closing` immediately before every call and poll at a gentler cadence.
-    let poll_interval = if cfg!(target_os = "linux") {
-        Duration::from_millis(700)
-    } else {
-        Duration::from_millis(350)
-    };
-    let mut tick: u32 = 0;
+    let poll_interval = Duration::from_millis(350);
     let captured: Option<String> = loop {
         if closing.load(Ordering::SeqCst) || close_rx.try_recv().is_ok() {
             break None;
@@ -275,11 +247,8 @@ async fn run_auth_flow(app: &AppHandle, state: &AppState, provider: Provider) ->
                 break;
             }
         }
-        // Fallback: enumerate all cookies in the isolated incognito store if `cookies_for_url` missed subdomain scope.
-        // On Linux run this heavier full-jar scan only every 3rd poll to minimize nested GTK main-loop ticks.
-        let run_full_scan = !cfg!(target_os = "linux") || (tick % 3 == 2);
-        tick = tick.wrapping_add(1);
-        if found.is_none() && run_full_scan && !closing.load(Ordering::SeqCst) {
+        // Fallback: enumerate all cookies in the isolated store if `cookies_for_url` missed subdomain scope.
+        if found.is_none() && !closing.load(Ordering::SeqCst) {
             if let Ok(all_cookies) = live_win.cookies() {
                 for c in all_cookies {
                     let domain = c.domain().unwrap_or("");
@@ -304,19 +273,16 @@ async fn run_auth_flow(app: &AppHandle, state: &AppState, provider: Provider) ->
         }
     };
 
-    // Always wipe browsing data and close the isolated auth window (plus remove Windows temp profile dir).
+    // Always wipe browsing data and close the isolated auth window (plus remove temp profile dir).
     if let Some(live_win) = app.get_webview_window(label) {
         let _ = live_win.clear_all_browsing_data();
         let _ = live_win.destroy();
     }
-    #[cfg(target_os = "windows")]
-    {
-        let dir_to_clean = temp_profile_dir.clone();
-        tokio::spawn(async move {
-            tokio::time::sleep(Duration::from_millis(800)).await;
-            let _ = std::fs::remove_dir_all(&dir_to_clean);
-        });
-    }
+    let dir_to_clean = temp_profile_dir.clone();
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(800)).await;
+        let _ = std::fs::remove_dir_all(&dir_to_clean);
+    });
 
     if let Some(secret_val) = captured {
         state

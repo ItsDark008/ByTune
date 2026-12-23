@@ -1,7 +1,7 @@
 [package]
 name = "bytune"
 version = "1.4.5"
-description = "ByTune — Tauri v2 desktop music player for Windows & Linux"
+description = "ByTune — Tauri v2 desktop music player for Windows"
 authors = ["ByTune"]
 homepage = "https://github.com/ItsDark008/ByTune"
 repository = "https://github.com/ItsDark008/ByTune"
@@ -58,13 +58,3 @@ windows = { version = "0.58", features = [
   "Win32_UI_Shell",
   "Win32_UI_WindowsAndMessaging",
 ] }
-
-[target.'cfg(target_os = "macos")'.dependencies]
-keyring = { version = "3", features = ["apple-native"] }
-objc2 = "0.6"
-objc2-app-kit = { version = "0.3", features = ["NSWindow", "NSButton", "NSView", "NSWorkspace"] }
-objc2-foundation = { version = "0.3", features = ["NSGeometry", "NSNotification", "NSString"] }
-
-[target.'cfg(target_os = "linux")'.dependencies]
-keyring = { version = "3", features = ["async-secret-service", "crypto-rust", "tokio"] }
-arboard = { version = "3", default-features = false, features = ["image-data", "wayland-data-control"] }

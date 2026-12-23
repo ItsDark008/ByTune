@@ -269,9 +269,6 @@ impl SidecarManager {
 
             // Sidecar exited: mark uninitialized, fail all in-flight RPCs, and clear handle.
             manager.initialized.store(false, Ordering::SeqCst);
-            if !manager.quitting.load(Ordering::SeqCst) {
-                crate::linux_log::log_line("sidecar", "sidecar process exited unexpectedly");
-            }
             {
                 let mut guard = manager.process.lock().await;
                 *guard = None;
@@ -287,11 +284,9 @@ impl SidecarManager {
             self.initialized.store(false, Ordering::SeqCst);
             let mut guard = self.process.lock().await;
             *guard = None;
-            crate::linux_log::log_line("sidecar", &format!("sidecar init failed: {err}"));
             return Err(err);
         }
         self.initialized.store(true, Ordering::Release);
-        crate::linux_log::log_line("sidecar", "sidecar initialized");
         Ok(())
     }
 
@@ -570,13 +565,12 @@ fn build_sidecar_command(app: &AppHandle) -> Result<Command, String> {
     }
 
     // Release (or dev fallback): locate the compiled Node 24 SEA executable.
-    let ext = if cfg!(target_os = "windows") { ".exe" } else { "" };
-    let plain_name = format!("bytune-sidecar{ext}");
+    let plain_name = "bytune-sidecar.exe";
     let compile_triple = option_env!("BYTUNE_TARGET_TRIPLE").unwrap_or("");
     let triple_name = if compile_triple.is_empty() {
         None
     } else {
-        Some(format!("bytune-sidecar-{compile_triple}{ext}"))
+        Some(format!("bytune-sidecar-{compile_triple}.exe"))
     };
 
     let mut search_dirs: Vec<PathBuf> = Vec::new();
@@ -650,24 +644,11 @@ async fn build_init_payload(app: &AppHandle) -> Value {
         .unwrap_or_default();
 
     // Run OS keyring access on a dedicated OS thread without blocking a Tokio worker.
-    // On Linux, bound Secret Service D-Bus access so a locked/stalled KWallet or keyring
-    // daemon never hangs startup or keeps the main window invisible indefinitely.
     let ud_clone = user_data.clone();
     let (key_tx, key_rx) = oneshot::channel::<Option<String>>();
     std::thread::spawn(move || {
         let _ = key_tx.send(load_or_create_master_key(&ud_clone));
     });
-    #[cfg(target_os = "linux")]
-    let master_key_hex = match tokio::time::timeout(Duration::from_secs(4), key_rx).await {
-        Ok(Ok(key)) => key,
-        Ok(Err(_)) => None,
-        Err(_) => {
-            eprintln!("[bytune] OS keyring timed out after 4s; continuing without blocking startup");
-            crate::linux_log::log_line("keyring", "OS keyring timed out after 4s");
-            read_fallback_master_key(&user_data)
-        }
-    };
-    #[cfg(not(target_os = "linux"))]
     let master_key_hex = key_rx.await.ok().flatten();
 
     json!({
@@ -709,11 +690,6 @@ fn write_fallback_master_key(user_data: &std::path::Path, hex: &str) -> bool {
     let tmp = user_data.join(format!(".master-key.{}.tmp", std::process::id()));
     if std::fs::write(&tmp, hex.as_bytes()).is_err() {
         return false;
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600));
     }
     if std::fs::rename(&tmp, &path).is_ok() {
         true

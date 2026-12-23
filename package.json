@@ -4,7 +4,7 @@
   "private": true,
   "version": "1.4.5",
   "author": "ByTune",
-  "description": "ByTune — Tauri v2 desktop music player for Windows & Linux",
+  "description": "ByTune — Tauri v2 desktop music player for Windows",
   "homepage": "https://github.com/ItsDark008/ByTune#readme",
   "repository": {
     "type": "git",
@@ -14,7 +14,6 @@
     "url": "https://github.com/ItsDark008/ByTune/issues"
   },
   "license": "GPL-3.0-only",
-  "desktopName": "bytune.desktop",
   "scripts": {
     "dev": "npm run build:sidecar:dev && tauri dev",
     "dev:renderer": "vite",
