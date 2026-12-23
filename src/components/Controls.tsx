@@ -47,7 +47,7 @@ export function SeekBar({ large = false, showRemaining = false, thin = false }: 
   return (
     <div className={`flex items-center ${large ? "gap-3 w-full" : "gap-2 w-full"}`}>
       <span
-        className={`shrink-0 text-right tabular-nums ${large ? "text-ink-faint w-12 text-[13px]" : "w-[50px] text-[12px] leading-[17px] text-[#b3b3b3]"}`}
+        className={`shrink-0 text-right tabular-nums ${large ? "text-ink-faint w-12 text-[13px]" : "w-[50px] text-[12px] leading-[17px] text-ink-dim"}`}
       >
         {fmtTime(shown)}
       </span>
@@ -70,7 +70,7 @@ export function SeekBar({ large = false, showRemaining = false, thin = false }: 
         className={`slider flex-1 ${thin ? "slider-thin" : ""} ${large ? "h-1.5" : ""}`}
         style={{ "--fill": `${pct}%`, "--buffered": `${bufPct}%` } as CSSProperties}
       />
-      <span className={`shrink-0 tabular-nums ${large ? "text-ink-faint w-12 text-[13px]" : "w-[50px] text-[12px] leading-[17px] text-[#b3b3b3]"}`}>
+      <span className={`shrink-0 tabular-nums ${large ? "text-ink-faint w-12 text-[13px]" : "w-[50px] text-[12px] leading-[17px] text-ink-dim"}`}>
         {showRemaining ? `-${fmtTime(Math.max(0, duration - shown))}` : fmtTime(duration)}
       </span>
     </div>
@@ -88,7 +88,7 @@ export function VolumeControl({ VolIcon }: { VolIcon: (p: { className?: string }
     <div className="flex items-center">
       <button
         onClick={toggleMute}
-        className="grid h-8 w-8 place-items-center text-[#b3b3b3] transition-colors hover:text-white"
+        className="grid h-8 w-8 place-items-center text-ink-dim transition-colors hover:text-ink-hi"
         title={muted ? "Unmute" : "Mute"}
         aria-label={muted ? "Unmute" : "Mute"}
       >

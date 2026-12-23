@@ -41,7 +41,7 @@ import { homeVisualActivity, VisualScope } from "./lib/visualScope";
 import { usePlayer } from "./stores/player";
 import { useLibrary } from "./stores/library";
 import { useSettings } from "./stores/settings";
-import { useUI } from "./stores/ui";
+import { hasBlockingOverlay, useUI } from "./stores/ui";
 import { AlbumView } from "./views/AlbumView";
 import { ArtistView } from "./views/ArtistView";
 import { DownloadsView } from "./views/DownloadsView";
@@ -91,7 +91,7 @@ function useKeyboardShortcuts(): void {
       // A menu or the playlist picker drives the keyboard while open: arrows and
       // Space must not also change the volume, seek or toggle playback.
       const layer = useUI.getState();
-      if (layer.dialog || layer.contextMenu || layer.playlistPicker) return;
+      if (hasBlockingOverlay(layer)) return;
       if (e.key === "Escape") {
         const ui = useUI.getState();
         // A context menu is the topmost layer and owns Escape: its own
@@ -204,7 +204,7 @@ function useKeyboardShortcuts(): void {
     let settle = 0;
     const blocked = (): boolean => {
       const ui = useUI.getState();
-      return !!(ui.dialog || ui.contextMenu || ui.playlistPicker || ui.nowPlayingOpen);
+      return hasBlockingOverlay(ui) || ui.nowPlayingOpen;
     };
     const apply = (u: SwipeUpdate | null): void => {
       if (!u) return;
@@ -544,9 +544,7 @@ export default function App() {
                   the panel itself, the glow drawn again (the same picture, to
                   the pixel), so the rows slip out of sight under the pills. */}
               {viewName === "search" && (
-                <div aria-hidden className="search-band pointer-events-none absolute inset-x-0 top-0 h-16">
-                  <CoverGlow />
-                </div>
+                <div aria-hidden className="search-band pointer-events-none absolute inset-x-0 top-0 h-16" />
               )}
             </>
           )}

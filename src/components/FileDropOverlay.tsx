@@ -48,7 +48,7 @@ export function FileDropOverlay() {
 
   if (!over) return null;
   return (
-    <div aria-hidden className="pointer-events-none fixed inset-0 z-[90] grid place-items-center bg-black/60">
+    <div aria-hidden className="pointer-events-none fixed inset-0 z-drop grid place-items-center bg-black/60">
       <div className="rounded-2xl border-2 border-dashed border-white/40 px-12 py-9 text-center">
         <Music2 className="mx-auto h-8 w-8 text-white/80" />
         <p className="mt-3 text-[18px] font-bold text-white">Drop to play</p>

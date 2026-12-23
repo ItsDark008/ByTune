@@ -451,7 +451,7 @@ export function ContextMenu() {
       role="menu"
       aria-orientation="vertical"
       aria-label={subject?.title}
-      className={`menu fixed z-[100] min-w-[220px] max-w-[320px] max-h-[70vh]${menu.above ? " is-above" : ""}`}
+      className={`menu fixed z-context min-w-[220px] max-w-[320px] max-h-[70vh]${menu.above ? " is-above" : ""}`}
       style={{ left: place.x, top: place.y, "--menu-origin": place.origin } as CSSProperties}
       onContextMenu={(e) => e.preventDefault()}
       onMouseLeave={() => {

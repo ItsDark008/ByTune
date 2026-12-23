@@ -79,4 +79,33 @@ test("Balanced Native Glass invariants: opaque sheets have no backdrop-filter an
   const menuListBlock = /\.menu-list\s*\{([^}]+)\}/.exec(indexCss);
   assert.ok(menuListBlock, "Missing .menu-list rule");
   assert.equal(/scrollbar-width/i.test(menuListBlock[1]), false, ".menu-list must not set scrollbar-width in Chromium");
+
+  const toastDrop = /@keyframes\s+toast-drop\s*\{([\s\S]*?)\n\}/.exec(indexCss);
+  const toastLift = /@keyframes\s+toast-lift\s*\{([\s\S]*?)\n\}/.exec(indexCss);
+  assert.ok(toastDrop && toastLift, "Missing toast keyframes");
+  assert.equal(/blur\(/i.test(toastDrop[1]), false, "toast-drop must not animate filter: blur()");
+  assert.equal(/blur\(/i.test(toastLift[1]), false, "toast-lift must not animate filter: blur()");
+});
+
+test("Phase 2 shell invariants: unified Modal migration, CoverGlow room skip, and NowPlaying layering", () => {
+  const modalFiles = [
+    "../src/components/primitives.tsx",
+    "../src/components/ImageCrop.tsx",
+    "../src/components/PlaylistPicker.tsx",
+    "../src/components/MoveToDrive.tsx",
+    "../src/components/AccountModals.tsx",
+  ];
+  for (const rel of modalFiles) {
+    const src = readFileSync(new URL(rel, import.meta.url), "utf8");
+    assert.equal(/backdrop-blur-\[3px\]/.test(src), false, `${rel} must not use nested backdrop-blur-[3px] scrim`);
+    assert.match(src, /<Modal\b/, `${rel} should render through unified Modal primitive`);
+  }
+
+  const coverGlow = readFileSync(new URL("../src/components/CoverGlow.tsx", import.meta.url), "utf8");
+  assert.match(coverGlow, /viewName === "room"/, "CoverGlow must skip RoomView");
+
+  const nowPlaying = readFileSync(new URL("../src/components/NowPlaying.tsx", import.meta.url), "utf8");
+  assert.match(nowPlaying, /z-fullscreen/, "NowPlaying must use z-fullscreen token");
+  assert.match(nowPlaying, /<PlayerBar\s+embedded\s*\/>/, "NowPlaying must pass embedded to PlayerBar");
+  assert.match(nowPlaying, /<LyricsTiming\b/, "NowPlaying must expose LyricsTiming control");
 });

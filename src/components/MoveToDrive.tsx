@@ -7,7 +7,7 @@
  * Moving reloads the window when it's done (as every sign-in does); a flag left in sessionStorage
  * lets the app say so once it's back (takeMovedNote).
  */
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { create } from "zustand";
 import { FolderLock, Layers, Loader2, Music2, Zap } from "lucide-react";
 import { dayText, useSession } from "../lib/session";
@@ -16,7 +16,8 @@ import { upgradeArtwork } from "../lib/artwork";
 import { ipcMessage } from "../lib/spotify";
 import { GoogleG } from "./GoogleMark";
 import { DitherGlow } from "./DitherGlow";
-import { SHEET_SHADOW, SoftShadow } from "./SoftShadow";
+import { SoftShadow } from "./SoftShadow";
+import { Modal } from "./ui/Modal";
 
 /** The covers' and the Drive tile's shadow (index.css .mv-cover, .mv-drive), drawn without rings. */
 const TILE_SHADOW = [{ x: 0, y: 10, blur: 26, spread: -8, alpha: 0.75 }];
@@ -89,17 +90,6 @@ export function MoveToDrive({ onClose }: { onClose: () => void }) {
   // Accounts that sign in with Google are told to use that account; username accounts are told usernames are going.
   const viaGoogle = !!session.email;
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent): void => {
-      if (e.key === "Escape" && !waiting) {
-        e.stopPropagation();
-        onClose();
-      }
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [waiting, onClose]);
-
   const move = async (): Promise<void> => {
     if (waiting) return;
     setWaiting(true);
@@ -125,23 +115,18 @@ export function MoveToDrive({ onClose }: { onClose: () => void }) {
 
   const top = covers[0];
   return (
-    <div
-      className="fixed inset-0 z-[130] grid place-items-center p-6 animate-fade-in"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget && !waiting) onClose();
-      }}
+    <Modal
+      open
+      onClose={onClose}
+      closeOnBackdrop={!waiting}
+      closeOnEscape={!waiting}
+      ariaLabel="Your library is moving to Google Drive"
+      showCloseButton={false}
+      radius={24}
+      size="custom"
+      className="!p-0 w-[min(480px,calc(100vw-48px))]"
     >
-      <div className="absolute inset-0 bg-black/60 backdrop-blur-[3px]" aria-hidden />
-      {/* The card scrolls (a short window), so its shadow sits on a shell around it. */}
-      <div className="mv-shell animate-pop-in">
-      <SoftShadow shadows={SHEET_SHADOW} radius={24} />
-      <section
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="mv-title"
-        aria-describedby="mv-lede"
-        className="mv-card glass-strong"
-      >
+      <section aria-labelledby="mv-title" aria-describedby="mv-lede" className="mv-card !w-full">
         <div className="mv-art" aria-hidden>
           {/* Light added to the card (lib/ditherGlow): see-through on its glass it stepped a shade at a time. */}
           {top && <DitherGlow className="mv-glow" spec={{ src: top, blur: 36, saturate: 1.35, fit: "cover", radius: 9999, add: [20, 20, 22], opacity: 0.5 }} />}
@@ -229,7 +214,6 @@ export function MoveToDrive({ onClose }: { onClose: () => void }) {
           )}
         </p>
       </section>
-      </div>
-    </div>
+    </Modal>
   );
 }

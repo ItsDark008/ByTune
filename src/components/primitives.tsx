@@ -9,7 +9,7 @@ import { AlertTriangle, ChevronLeft, ChevronRight, Music2, Play, type LucideIcon
 import { extractPalette, type Palette } from "../lib/ambient";
 import { upgradeArtwork } from "../lib/artwork";
 import { useUI } from "../stores/ui";
-import { SHEET_SHADOW, SoftShadow } from "./SoftShadow";
+import { Modal } from "./ui/Modal";
 
 /* ============================================================ layout */
 
@@ -575,7 +575,7 @@ export function PlayOverlay({ onClick, title = "Play" }: { onClick: () => void; 
 
 /**
  * Glass modal replacing browser prompt()/confirm().
- * Escape cancels, Enter confirms, backdrop click cancels.
+ * Escape cancels (handled by Modal), Enter confirms, backdrop click cancels.
  */
 export function Dialog() {
   const req = useUI((s) => s.dialog);
@@ -585,10 +585,7 @@ export function Dialog() {
   useEffect(() => {
     if (!req) return;
     const onKey = (e: KeyboardEvent): void => {
-      if (e.key === "Escape") {
-        e.stopPropagation();
-        close();
-      } else if (e.key === "Enter") {
+      if (e.key === "Enter") {
         // A multi-line field takes Enter as a new line; Ctrl/Cmd+Enter confirms.
         if (req.multiline && !e.ctrlKey && !e.metaKey) return;
         e.preventDefault();
@@ -602,10 +599,8 @@ export function Dialog() {
       }
     };
     window.addEventListener("keydown", onKey, true);
-    // focus the input (or the panel) on open
     const t = window.setTimeout(() => {
       if (req.initialValue !== undefined) inputRef.current?.select();
-      else inputRef.current?.focus();
     }, 30);
     return () => {
       window.removeEventListener("keydown", onKey, true);
@@ -617,54 +612,18 @@ export function Dialog() {
   const hasInput = req.initialValue !== undefined;
 
   return (
-    <div
-      className="fixed inset-0 z-[120] grid place-items-center animate-fade-in"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) close();
-      }}
-    >
-      <div className="absolute inset-0 bg-black/55 backdrop-blur-[3px]" aria-hidden />
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={req.title}
-        className={`relative isolate ${req.multiline ? "w-[min(560px,calc(100vw-48px))]" : "w-[min(420px,calc(100vw-48px))]"} rounded-2xl glass-strong p-6 animate-pop-in`}
-        tabIndex={-1}
-        ref={(el) => {
-          if (el && !hasInput) el.focus();
-        }}
-      >
-        <SoftShadow shadows={SHEET_SHADOW} radius={16} />
-        <h2 className={`font-display text-lg font-bold tracking-tight ${req.danger ? "text-red-300" : "text-ink-hi"}`}>
-          {req.title}
-        </h2>
-        {req.body && <p className="text-[13px] text-ink-dim mt-1.5 leading-relaxed">{req.body}</p>}
-
-        {hasInput && req.multiline && (
-          <textarea
-            ref={(el) => {
-              inputRef.current = el;
-            }}
-            defaultValue={req.initialValue}
-            placeholder={req.placeholder}
-            rows={7}
-            spellCheck={false}
-            className="mt-4 w-full px-3.5 py-2.5 rounded-xl bg-ink-hi/[0.06] border border-ink-hi/10 text-sm text-ink placeholder:text-ink-ghost outline-none focus:border-accent/60 transition-colors resize-none leading-relaxed"
-          />
-        )}
-        {hasInput && !req.multiline && (
-          <input
-            ref={(el) => {
-              inputRef.current = el;
-            }}
-            type="text"
-            defaultValue={req.initialValue}
-            placeholder={req.placeholder}
-            className="mt-4 w-full h-10 px-3.5 rounded-xl bg-ink-hi/[0.06] border border-ink-hi/10 text-sm text-ink placeholder:text-ink-ghost outline-none focus:border-accent/60 transition-colors"
-          />
-        )}
-
-        <div className="flex items-center justify-end gap-2 mt-6">
+    <Modal
+      open
+      onClose={close}
+      title={req.title}
+      subtitle={req.body}
+      danger={req.danger}
+      showCloseButton={false}
+      radius={16}
+      size="custom"
+      className={req.multiline ? "w-[min(560px,calc(100vw-48px))]" : "w-[min(420px,calc(100vw-48px))]"}
+      footer={
+        <>
           {!req.notice && (
             <Btn variant="ghost" size="md" className="!rounded-xl" onClick={close}>
               {req.cancelLabel ?? "Cancel"}
@@ -684,9 +643,35 @@ export function Dialog() {
           >
             {req.confirmLabel ?? (req.danger ? "Delete" : "Confirm")}
           </button>
-        </div>
-      </div>
-    </div>
+        </>
+      }
+    >
+      {hasInput && req.multiline && (
+        <textarea
+          ref={(el) => {
+            inputRef.current = el;
+          }}
+          data-autofocus
+          defaultValue={req.initialValue}
+          placeholder={req.placeholder}
+          rows={7}
+          spellCheck={false}
+          className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--bg-input)] border border-[var(--border-default)] text-sm text-ink placeholder:text-ink-ghost outline-none focus:border-[var(--border-focus)] transition-colors resize-none leading-relaxed"
+        />
+      )}
+      {hasInput && !req.multiline && (
+        <input
+          ref={(el) => {
+            inputRef.current = el;
+          }}
+          data-autofocus
+          type="text"
+          defaultValue={req.initialValue}
+          placeholder={req.placeholder}
+          className="w-full h-10 px-3.5 rounded-xl bg-[var(--bg-input)] border border-[var(--border-default)] text-sm text-ink placeholder:text-ink-ghost outline-none focus:border-[var(--border-focus)] transition-colors"
+        />
+      )}
+    </Modal>
   );
 }
 

@@ -74,12 +74,12 @@ function TransportButton({
       title={title}
       aria-label={title}
       className={`relative grid h-8 w-8 place-items-center rounded-full transition-colors ${
-        active ? "text-white" : "text-[#b3b3b3] hover:text-white"
+        active ? "text-ink-hi" : "text-ink-dim hover:text-ink-hi"
       }`}
     >
       {children}
       {active && (
-        <span className="absolute bottom-[2px] left-1/2 h-1 w-1 -translate-x-1/2 rounded-full bg-white" />
+        <span className="absolute bottom-[2px] left-1/2 h-1 w-1 -translate-x-1/2 rounded-full bg-primary" />
       )}
     </button>
   );
@@ -110,14 +110,14 @@ function BarButton({
       aria-pressed={menu ? undefined : active}
       aria-haspopup={menu ? "menu" : undefined}
       className={`relative grid h-8 w-8 place-items-center rounded-full transition-colors ${extra} ${
-        active ? "text-white" : "text-white/70 hover:text-white"
+        active ? "text-ink-hi" : "text-ink-hi/70 hover:text-ink-hi"
       }`}
     >
       {children}
       {/* Spotify's selected treatment for the right-cluster toggles: full
           white icon plus a small dot beneath — no highlight circle. */}
       {active && (
-        <span className="absolute bottom-[2px] left-1/2 h-1 w-1 -translate-x-1/2 rounded-full bg-white" />
+        <span className="absolute bottom-[2px] left-1/2 h-1 w-1 -translate-x-1/2 rounded-full bg-primary" />
       )}
     </button>
   );
@@ -198,7 +198,7 @@ function SleepTimerButton() {
   );
 }
 
-export function PlayerBar() {
+export function PlayerBar({ embedded = false }: { embedded?: boolean } = {}) {
   const track = usePlayer(shownTrack);
   const playing = usePlayer((s) => s.playing);
   const buffering = usePlayer((s) => s.buffering);
@@ -307,24 +307,28 @@ export function PlayerBar() {
 
   // The miniplayer is a separate native always-on-top window (see
   // src-tauri/src/pip.rs); this button just toggles it and mirrors its state.
+  // Skip duplicate IPC subscriptions when rendered embedded inside NowPlaying.
   const [pipOpen, setPipOpen] = useState(false);
   useEffect(() => {
+    if (embedded) return;
     const bridge = window.bytune;
     if (!bridge?.pipToggle) return;
     void bridge.pipIsOpen?.().then((open) => setPipOpen(!!open));
     const off = bridge.onPipOpenChange?.((open) => setPipOpen(open));
     return off;
-  }, []);
+  }, [embedded]);
   const toggleMiniPlayer = (): void => void window.bytune?.pipToggle();
 
   const VolIcon = muted || volume === 0 ? SpVolumeOff : SpVolumeHigh;
 
+  const Wrapper = embedded ? "div" : "footer";
+
   return (
-    <footer className="shrink-0 z-30 bg-black px-2">
+    <Wrapper className="shrink-0 z-player bg-base px-2">
       <div
         className="h-[88px] grid grid-cols-[3fr_4fr_3fr] items-center"
-        role="contentinfo"
-        aria-label="Now playing bar"
+        role={embedded ? undefined : "contentinfo"}
+        aria-label={embedded ? undefined : "Now playing bar"}
       >
         {/* Track info — click opens the Now Playing view. */}
         <div className="flex items-center min-w-0 pl-2">
@@ -333,7 +337,7 @@ export function PlayerBar() {
             {...(track ? coverDrag.props : {})}
             title="Now playing view — drag to a playlist to add this song"
             aria-label="Now playing view"
-            className={`h-14 w-14 shrink-0 overflow-hidden rounded-[4px] bg-[#282828] focus:outline-none ${
+            className={`h-14 w-14 shrink-0 overflow-hidden rounded-[4px] bg-panel focus:outline-none ${
               track && coverDrag.dragging ? "opacity-50" : ""
             }`}
           >
@@ -352,10 +356,10 @@ export function PlayerBar() {
           </button>
           <div className="ml-2.5 min-w-0">
             <button onClick={toggleNowPlaying} className="block w-full text-left animate-meta-in" key={track ? `meta-${track.id}` : "meta-none"}>
-              <span className="block min-w-0 px-1.5 -mx-1.5 text-[14px] leading-[19px] text-white hover:underline">
+              <span className="block min-w-0 px-1.5 -mx-1.5 text-[14px] leading-[19px] text-ink-hi hover:underline">
                 <FitText mode="auto" autoActive={playing} text={track ? shortTitle(track.title) : "Nothing playing"} full={track?.title} />
               </span>
-              <span className="block min-w-0 px-1.5 -mx-1.5 text-[12px] leading-[17px] text-[#b3b3b3] hover:underline">
+              <span className="block min-w-0 px-1.5 -mx-1.5 text-[12px] leading-[17px] text-ink-dim hover:underline">
                 <FitText mode="auto" autoActive={playing} text={track ? track.artist : "Search for something to play"} />
               </span>
             </button>
@@ -378,7 +382,7 @@ export function PlayerBar() {
               title="Add to playlist"
               aria-label="Add to playlist"
               aria-haspopup="menu"
-              className="ml-4 flex h-8 w-4 shrink-0 items-center justify-center text-[#b3b3b3] transition-all hover:scale-105 hover:text-white active:scale-95"
+              className="ml-4 flex h-8 w-4 shrink-0 items-center justify-center text-ink-dim transition-all hover:scale-105 hover:text-ink-hi active:scale-95"
             >
               {/* Spotify's model: the glyph reflects Liked state, the click
                   always opens the add-to-playlist picker. */}
@@ -402,7 +406,7 @@ export function PlayerBar() {
               onClick={toggle}
               title={playing ? "Pause" : "Play"}
               aria-label={playing ? "Pause" : "Play"}
-              className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white text-black transition-transform hover:scale-[1.06] active:scale-95"
+              className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-primary text-on-primary transition-transform hover:scale-[1.06] active:scale-95"
             >
               {buffering ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
@@ -437,23 +441,23 @@ export function PlayerBar() {
           <BarButton onClick={toggleQueue} title="Queue" active={rightPanel === "queue"}>
             <SpQueue />
           </BarButton>
-          {/* In a room: live pill opens the expanded RoomView; Users button toggles the compact RightRail panel. */}
+          {/* In a room: monochrome-first live pill with 6px semantic dot. */}
           {roomCode && (
             <button
               type="button"
               onClick={() => useUI.getState().navigate({ name: "room" })}
               title={`Open Room ${roomCode}`}
-              className={`mr-1 inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full text-[11.5px] font-semibold transition-colors ${
+              className={`mr-1 inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full text-[11.5px] font-semibold transition-colors border ${
                 viewName === "room"
-                  ? "bg-emerald-400/20 text-emerald-200 border border-emerald-400/40"
-                  : "bg-ink-hi/[0.08] text-ink-hi/85 hover:bg-ink-hi/[0.14] border border-ink-hi/[0.10]"
+                  ? "bg-ink-hi/[0.16] text-ink-hi border-[var(--border-strong)]"
+                  : "bg-ink-hi/[0.07] text-ink-hi/85 hover:bg-ink-hi/[0.13] border-[var(--border-subtle)]"
               }`}
             >
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
+              <span className="w-1.5 h-1.5 rounded-full bg-status-live shrink-0" />
               <span className="tabular-nums">{roomCount}</span>
             </button>
           )}
-          <BarButton onClick={toggleRoom} title={roomCode ? `Room ${roomCode}` : "Room"} active={rightPanel === "room" || !!roomCode}>
+          <BarButton onClick={toggleRoom} title={roomCode ? `Room ${roomCode}` : "Room"} active={rightPanel === "room"}>
             <Users size={16} strokeWidth={2} />
           </BarButton>
           {!hideVolumeBar && <VolumeControl VolIcon={VolIcon} />}
@@ -473,6 +477,6 @@ export function PlayerBar() {
           </BarButton>
         </div>
       </div>
-    </footer>
+    </Wrapper>
   );
 }

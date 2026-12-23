@@ -30,12 +30,13 @@ import { ChevronDown, Heart, Music2 } from "lucide-react";
 import { PlayerBar } from "./PlayerBar";
 import { QueuePanel } from "./RightRail";
 import { LyricsView } from "./SyncedLyrics";
+import { LyricsTiming } from "./LyricsTiming";
 import { requestLyrics } from "./LyricsCenter";
 import { usePlayer, shownTrack } from "../stores/player";
 import { useLibrary } from "../stores/library";
 import { toggleLikeSong } from "../lib/devicePlaylists";
 import { useSettings } from "../stores/settings";
-import { useUI } from "../stores/ui";
+import { hasBlockingOverlay, useUI } from "../stores/ui";
 import { useArtworkPalette, type ArtworkPalette } from "../lib/palette";
 import { upgradeArtwork } from "../lib/artwork";
 import { useDrag } from "../lib/dnd";
@@ -476,7 +477,7 @@ export function NowPlaying() {
   // .fs-idle rules in index.css); a move brings them back. Paused, or under
   // a menu or dialog, the controls stay. It holds through the exit fade, so
   // leaving never replays the re-centring.
-  const menuOpen = useUI((s) => !!(s.contextMenu || s.dialog || s.playlistPicker));
+  const menuOpen = useUI((s) => hasBlockingOverlay(s));
   const idle = useIdle(mounted && playing && !menuOpen, IDLE_MS, ".fs-chrome");
   // While the room re-centres, the lyric lines ride their own layer
   // (.fs-moving in index.css): shifted by layout every frame, they would be
@@ -508,7 +509,7 @@ export function NowPlaying() {
 
   return (
     <div
-      className={`fixed inset-0 z-[100] overflow-hidden bg-black animate-fade-in ${
+      className={`fixed inset-0 z-fullscreen overflow-hidden bg-base animate-fade-in ${
         exiting ? "fs-exiting" : ""
       } ${idle ? "fs-idle" : ""} ${moving ? "fs-moving" : ""}`}
     >
@@ -524,7 +525,7 @@ export function NowPlaying() {
             escToastShown ? "opacity-100 translate-y-0" : "opacity-0 -translate-y-3"
           }`}
         >
-          <div className="flex items-center gap-2.5 rounded-lg border border-white/10 bg-[#1c1c1e]/95 px-4 py-3 shadow-float">
+          <div className="flex items-center gap-2.5 rounded-lg border border-[var(--border-default)] bg-panel/95 px-4 py-3 shadow-float">
             <span className="text-[14.5px] text-white">To exit full screen, press</span>
             <kbd className="grid h-7 min-w-[36px] place-items-center rounded-[5px] border border-white/40 px-2 text-[13px] text-white">
               Esc
@@ -666,8 +667,9 @@ export function NowPlaying() {
                 entrance's `both` fill would hold the switch's own opacity.) */}
             <div className="flex-1 min-w-0 min-h-0 max-w-[780px] flex flex-col py-1">
               <div className="fs-chrome fs-switch shrink-0 h-10 mb-5">
-                <div className="flex justify-center lg:justify-start fs-enter fs-d1">
+                <div className="flex items-center justify-center lg:justify-between gap-3 fs-enter fs-d1">
                   <FsModeSwitch mode={mode} onChange={setMode} />
+                  {mode === "lyrics" && <LyricsTiming trackId={track.id} />}
                 </div>
               </div>
               <div className="flex-1 min-h-0 flex flex-col">
@@ -688,7 +690,7 @@ export function NowPlaying() {
             black and the backdrop's near-black floor meet seamlessly. Idle,
             its dock closes and the bar fades as it slides off the bottom. */}
         <div className="fs-chrome fs-dock h-[88px] shrink-0">
-          <PlayerBar />
+          <PlayerBar embedded />
         </div>
       </div>
     </div>

@@ -75,7 +75,7 @@ export function Toasts() {
 
   return (
     <div
-      className="fixed top-[78px] left-1/2 -translate-x-1/2 z-[110] flex flex-col items-center gap-2.5 pointer-events-none"
+      className="fixed top-[78px] left-1/2 -translate-x-1/2 z-toast flex flex-col items-center gap-2.5 pointer-events-none"
       aria-live="polite"
     >
       {/* Newest lands nearest the top bar; older beacons are pushed down. */}
@@ -122,10 +122,8 @@ function ToastCard({ toast, onDone }: { toast: Toast; onDone: () => void }) {
       onMouseLeave={() => setHover(false)}
       role="status"
     >
-      {/* kind-coloured ambience blooming behind the glass: half strength, full while hovered (a crossfade,
-          as CSS opacity would thin the drawn light's dither) */}
-      <DitherGlow className="toast-glow" style={{ opacity: hover ? 0 : 1 }} spec={{ blur: 0, under: glowPaint(glow, 0.5), add: true }} />
-      <DitherGlow className="toast-glow" style={{ opacity: hover ? 1 : 0 }} spec={{ blur: 0, under: glowPaint(glow, 1), add: true }} />
+      {/* Single kind-coloured ambience layer (halves GPU canvas allocations per toast). */}
+      <DitherGlow className="toast-glow" style={{ opacity: hover ? 1 : 0.55 }} spec={{ blur: 0, under: glowPaint(glow, 1), add: true }} />
       <div className={toast.kind === "error" ? "toast-shake" : undefined}>
         {/* The capsule clips its sheen, so its shadow sits on a shell around it (and scales with it). */}
         <div className="toast-shell relative isolate rounded-full transition-transform duration-300 hover:scale-[1.015]">

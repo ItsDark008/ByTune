@@ -81,7 +81,8 @@ export function Modal({
   // Focus trap, focus restoration, and capture-phase Escape handling.
   useEffect(() => {
     if (!open) return;
-    const previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const activeEl = document.activeElement as HTMLElement | null;
+    const previouslyFocused = activeEl && typeof activeEl.focus === "function" ? activeEl : null;
 
     const focusTimer = window.setTimeout(() => {
       const sheet = sheetRef.current;

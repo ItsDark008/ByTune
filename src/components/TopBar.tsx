@@ -403,7 +403,9 @@ export function TopBar() {
        the 12px breathing strip under it (App's shell no longer adds one),
        so its content centres in the full 68px — equal space above and below. */
     <div
-      className={`app-drag relative h-[68px] shrink-0 flex items-center gap-3 chrome-glass z-20 pl-3${glassDrawn ? " glass-drawn" : ""}`}
+      className={`app-drag relative h-[68px] shrink-0 flex items-center gap-3 chrome-glass pl-3 ${
+        (fieldFocused && suggestOpen && suggests.length > 0) || historyOpen ? "z-dropdown" : "z-chrome"
+      }${glassDrawn ? " glass-drawn" : ""}`}
     >
       <GlassBackdrop recipe="chrome" />
       {/* Left cluster — brand flush to the edge, then a hairline divider so the
@@ -471,7 +473,7 @@ export function TopBar() {
         >
           <Home className="w-5 h-5" />
         </button>
-        <div ref={searchClusterRef} className="app-no-drag relative w-[min(474px,36vw)]">
+        <div ref={searchClusterRef} className="app-no-drag relative w-[min(474px,32vw)]">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-6 h-6 text-ink-hi/55 pointer-events-none" />
           <input
             id="global-search"
@@ -511,7 +513,7 @@ export function TopBar() {
           {fieldFocused && suggestOpen && suggests.length > 0 && (
             <div
               ref={suggestListRef}
-              className="menu absolute left-0 right-0 top-full mt-2 z-50 max-h-[min(600px,calc(100vh_-_88px))]"
+              className="menu absolute left-0 right-0 top-full mt-2 z-dropdown max-h-[min(600px,calc(100vh_-_88px))]"
               style={{ "--menu-origin": "top center" } as React.CSSProperties}
               role="listbox"
               aria-label="Search suggestions"
@@ -602,7 +604,7 @@ export function TopBar() {
               button at the end clears them all. */}
           {historyOpen && (
             <div
-              className="menu absolute left-0 right-0 top-full mt-2 z-50 max-h-[354px]"
+              className="menu absolute left-0 right-0 top-full mt-2 z-dropdown max-h-[354px]"
               style={{ "--menu-origin": "top center" } as React.CSSProperties}
               role="listbox"
               aria-label="Recent searches"

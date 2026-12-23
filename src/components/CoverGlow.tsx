@@ -73,7 +73,15 @@ export function CoverGlow() {
   // A page with a collection header has its own wall of covers up there, and a page that wears its
   // artwork (page-tint) fades its own colour into the panel; the glow, which stays put while the page
   // scrolls, would show under either as a hard line.
-  if (viewName === "artist" || viewName === "album" || viewName === "ytplaylist" || viewName === "settings" || collectionHero) return null;
+  if (
+    viewName === "artist" ||
+    viewName === "album" ||
+    viewName === "ytplaylist" ||
+    viewName === "settings" ||
+    viewName === "room" ||
+    collectionHero
+  )
+    return null;
   return (
     <div aria-hidden className="cover-glow pointer-events-none absolute inset-x-0 top-0 h-[360px]">
       {layers.map((layer) => (

@@ -177,7 +177,7 @@ export function Tooltip({
               top: pos.top,
               visibility: pos.ready ? "visible" : "hidden",
             }}
-            className="by-tooltip fixed z-[120] pointer-events-none select-none max-w-[232px] px-2.5 py-1 rounded-lg text-[11.5px] font-medium leading-snug text-ink-hi"
+            className="by-tooltip fixed z-tooltip pointer-events-none select-none max-w-[232px] px-2.5 py-1 rounded-lg text-[11.5px] font-medium leading-snug text-ink-hi"
           >
             {label}
           </div>,
