@@ -19,9 +19,12 @@ interface SeekBarProps {
   showRemaining?: boolean;
   /** slimmer hairline track — the player-bar variant */
   thin?: boolean;
+  /** Disable seeking (e.g. listener in a Room without playback control). */
+  disabled?: boolean;
+  disabledTitle?: string;
 }
 
-export function SeekBar({ large = false, showRemaining = false, thin = false }: SeekBarProps) {
+export function SeekBar({ large = false, showRemaining = false, thin = false, disabled = false, disabledTitle }: SeekBarProps) {
   const position = usePlayer((s) => s.position);
   const duration = usePlayer((s) => s.duration);
   const buffered = usePlayer((s) => s.buffered);
@@ -54,20 +57,26 @@ export function SeekBar({ large = false, showRemaining = false, thin = false }: 
       <input
         type="range"
         aria-label="Seek"
+        title={disabled ? disabledTitle : undefined}
+        disabled={disabled}
         min={0}
         max={max}
         step={0.5}
         value={known ? shown : 0}
-        onChange={(e) => setDragValue(Number(e.target.value))}
+        onChange={(e) => {
+          if (!disabled) setDragValue(Number(e.target.value));
+        }}
         onPointerUp={(e) => {
-          commit();
+          if (!disabled) commit();
           releasePointerFocus(e);
         }}
-        onKeyUp={commit}
-        onBlur={() => {
-          if (dragValue !== null) commit();
+        onKeyUp={() => {
+          if (!disabled) commit();
         }}
-        className={`slider flex-1 ${thin ? "slider-thin" : ""} ${large ? "h-1.5" : ""}`}
+        onBlur={() => {
+          if (!disabled && dragValue !== null) commit();
+        }}
+        className={`slider flex-1 ${thin ? "slider-thin" : ""} ${large ? "h-1.5" : ""} ${disabled ? "opacity-45 cursor-not-allowed" : ""}`}
         style={{ "--fill": `${pct}%`, "--buffered": `${bufPct}%` } as CSSProperties}
       />
       <span className={`shrink-0 tabular-nums ${large ? "text-ink-faint w-12 text-[13px]" : "w-[50px] text-[12px] leading-[17px] text-ink-dim"}`}>

@@ -72,6 +72,8 @@ export function getMyRoomCapabilities(room: RoomState | null, me: string | null)
 interface RoomStoreState {
   view: RoomView;
   busy: boolean;
+  /** True when this computer stopped locally (e.g. sleep timer / output lost) while the room plays on. */
+  sittingOut: boolean;
   /** In-memory ephemeral chat messages for the current room session (capped at 50, zero DB persistence). */
   chat: RoomChatMessage[];
   /** Unread chat count persisted across view navigation while in the room. */
@@ -95,6 +97,7 @@ interface RoomStoreState {
 export const useRoom = create<RoomStoreState>((set) => ({
   view: { state: null, me: null, offsetMs: 0, connectionState: "offline" },
   busy: false,
+  sittingOut: false,
   chat: [],
   unreadChatCount: 0,
   chatVisible: false,
@@ -130,7 +133,7 @@ export const useRoom = create<RoomStoreState>((set) => ({
       if (!track || s.recentTracks[0]?.id === track.id) return s;
       return { recentTracks: appendRecentTrack(s.recentTracks, track) };
     }),
-  clearSessionExtras: () => set({ chat: [], unreadChatCount: 0, controlRequests: [], recentTracks: [] }),
+  clearSessionExtras: () => set({ chat: [], unreadChatCount: 0, controlRequests: [], recentTracks: [], sittingOut: false }),
 }));
 
 export const inRoom = (): boolean => useRoom.getState().view.state !== null;

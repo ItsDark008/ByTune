@@ -56,6 +56,21 @@ let startTimer = 0;
 /** This computer stopped on its own (stores/room stopHere): it follows the room quietly, not playing. */
 let sittingOut: LocalStop | null = null;
 
+function setSittingOut(next: LocalStop | null): void {
+  sittingOut = next;
+  const active = next !== null;
+  if (useRoom.getState().sittingOut !== active) {
+    useRoom.setState({ sittingOut: active });
+  }
+}
+
+/** Re-join room playback immediately after sitting out locally (sleep timer, audio device lost, etc.). */
+export function rejoinRoomPlayback(): void {
+  setSittingOut(null);
+  const view = useRoom.getState().view;
+  if (view.state) apply(view);
+}
+
 function cancelStart(): void {
   window.clearTimeout(startTimer);
   startTimer = 0;
@@ -76,7 +91,7 @@ function apply(view: RoomView): void {
   if (!s) return;
   cancelStart();
   // A song this computer couldn't play is behind it once the room has moved on.
-  if (sittingOut?.until === "next song" && sittingOut.song !== s.track?.id) sittingOut = null;
+  if (sittingOut?.until === "next song" && sittingOut.song !== s.track?.id) setSittingOut(null);
   const at = roomPosition(s, Date.now() + view.offsetMs);
   const playing = s.playing && !sittingOut;
   const startNow = playing && at.startsInMs === 0;
@@ -314,11 +329,11 @@ function watchPlayer(): () => void {
     const here = stoppingHere();
     if (here) {
       // Stopped on this computer only: the room plays on without it.
-      if (prev.playing && !p.playing) sittingOut = here;
+      if (prev.playing && !p.playing) setSittingOut(here);
       return;
     }
     // Play, another song, next: the listener wants to hear the room again.
-    if (p.playing && !prev.playing) sittingOut = null;
+    if (p.playing && !prev.playing) setSittingOut(null);
     const cur = p.queue[p.index];
     const before = prev.queue[prev.index];
     // Every computer reaches a song's end together: moving on (or stopping at the queue's end) needs
@@ -454,10 +469,14 @@ async function bringBack(): Promise<void> {
   );
 }
 
-async function enter(open: () => Promise<RoomView>, starting: boolean): Promise<{ ok: boolean; error?: string }> {
+async function enter(
+  open: () => Promise<RoomView>,
+  starting: boolean,
+  silent = false
+): Promise<{ ok: boolean; error?: string }> {
   if (useRoom.getState().busy) return { ok: false, error: "Room action already in progress" };
   useRoom.setState({ busy: true });
-  sittingOut = null;
+  setSittingOut(null);
   const wasInRoom = inRoom();
   try {
     // Only stash the personal queue when entering from outside a Room; switching Room A -> Room B
@@ -479,11 +498,13 @@ async function enter(open: () => Promise<RoomView>, starting: boolean): Promise<
     } else {
       apply(view);
     }
-    useUI.setState({ rightPanel: "room" });
+    if (useUI.getState().view.name !== "room") {
+      useUI.setState({ rightPanel: "room" });
+    }
     return { ok: true };
   } catch (err) {
     const msg = ipcMessage(err, "Couldn't open the room");
-    toast(msg, "error");
+    if (!silent) toast(msg, "error");
     // Nothing of the player changed: the copy set aside just goes.
     if (!wasInRoom && !inRoom()) await requireBridge().roomUnstash().catch(() => undefined);
     return { ok: false, error: msg };
@@ -494,8 +515,8 @@ async function enter(open: () => Promise<RoomView>, starting: boolean): Promise<
 
 export const startRoom = (opts?: RoomCreateOptions): Promise<{ ok: boolean; error?: string }> =>
   enter(() => (opts ? requireBridge().roomCreate(opts) : requireBridge().roomCreate()), true);
-export const joinRoom = (code: string): Promise<{ ok: boolean; error?: string }> =>
-  enter(() => requireBridge().roomJoin(code), false);
+export const joinRoom = (code: string, opts?: { silent?: boolean }): Promise<{ ok: boolean; error?: string }> =>
+  enter(() => requireBridge().roomJoin(code), false, opts?.silent === true);
 
 export async function leaveRoom(): Promise<void> {
   useRoom.setState({ busy: true });
@@ -626,7 +647,7 @@ function received(view: RoomView): void {
     cancelStart();
     window.clearTimeout(endJitterTimer);
     endJitterTimer = 0;
-    sittingOut = null;
+    setSittingOut(null);
     resetEphemeralSession();
     if (view.problem) toast(view.problem);
     void bringBack();

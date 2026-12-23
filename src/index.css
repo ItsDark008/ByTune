@@ -5658,3 +5658,18 @@ html.reduce-motion .mv-path span {
     opacity: 0.6;
   }
 }
+
+/* Rooms — container-responsive workspace & lobby */
+.room-container {
+  container: room / inline-size;
+}
+.room-lobby-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+@container room (min-width: 680px) {
+  .room-lobby-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

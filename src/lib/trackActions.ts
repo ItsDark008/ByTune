@@ -331,21 +331,26 @@ export function browseMenuItems(item: BrowseItem): MenuItem[] {
   }
   if (item.type !== "album" && item.type !== "playlist") return [];
   const album = item.type === "album";
+  const roomView = useRoom.getState().view;
+  const roomCaps = getMyRoomCapabilities(roomView.state, roomView.me);
   return [
     { subject: { title: item.title, subtitle: item.subtitle || (album ? "Album" : "Playlist"), thumb: item.thumb } },
     {
       label: "Play",
       icon: Play,
+      disabled: roomCaps.inRoom && !roomCaps.canSkip,
       action: () => void (album ? playAlbum(item.browseId) : playPlaylist(item.browseId)),
     },
     {
       label: "Play next",
       icon: ListStart,
+      disabled: roomCaps.inRoom && !roomCaps.canQueueEdit,
       action: () => void tracksOf().then((t) => usePlayer.getState().addToQueue(t, true)).catch(failed),
     },
     {
       label: "Add to queue",
       icon: ListPlus,
+      disabled: roomCaps.inRoom && !roomCaps.canQueueAdd,
       action: () => void tracksOf().then((t) => usePlayer.getState().addToQueue(t)).catch(failed),
     },
     {

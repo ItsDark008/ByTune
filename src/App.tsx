@@ -329,6 +329,7 @@ export default function App() {
   // ByTune's own sleeves as smooth pictures (their SVG gradients come out in rings).
   useEffect(() => prepareSmoothCovers(), []);
   const viewName = useUI((s) => s.view.name);
+  const rightRailHiddenInRoom = useUI((s) => s.rightRailHiddenInRoom);
   const viewReloadNonce = useUI((s) => s.viewReloadNonce);
   const pendingScroll = useUI((s) => s.pendingScroll);
   const lyricsCenter = useUI((s) => s.lyricsCenter);
@@ -469,9 +470,24 @@ export default function App() {
   }, [session.loaded, session.mode, session.kind, session.moveBy]);
 
   // First run / reinstall gate — no shell is rendered until a mode is chosen.
+  // Mount DiscordJoinModal alongside Onboarding so incoming Discord invites aren't dropped before sign-in.
   if (!session.loaded) return <div className="h-screen bg-canvas" />;
-  if (session.mode === null) return <Onboarding initial={takeOnboardingIntent() ?? "choose"} />;
-  if (session.mode === "guest" && session.freshInstall) return <Onboarding initial="resume" />;
+  if (session.mode === null) {
+    return (
+      <>
+        <Onboarding initial={takeOnboardingIntent() ?? "choose"} />
+        <DiscordJoinModal />
+      </>
+    );
+  }
+  if (session.mode === "guest" && session.freshInstall) {
+    return (
+      <>
+        <Onboarding initial="resume" />
+        <DiscordJoinModal />
+      </>
+    );
+  }
   // Usernames are retiring with ByTune accounts: an account that never picked one goes straight in (and is offered the move).
 
   return (
@@ -486,7 +502,11 @@ export default function App() {
       <TopBar />
       {/* Three-pane shell: sidebar · content · right rail, over a black canvas.
           The 8px gaps are draggable, and Your Library folds to a rail of covers; 4px strip above the play bar. */}
-      <ResizablePanels library={(rail) => <Sidebar rail={rail} />} nowPlaying={<RightRail />}>
+      <ResizablePanels
+        library={(rail) => <Sidebar rail={rail} />}
+        nowPlaying={<RightRail />}
+        hideNowPlaying={viewName === "room" && rightRailHiddenInRoom}
+      >
         <main
           className="flex-1 min-w-0 flex flex-col bg-surface rounded-2xl overflow-hidden relative"
           {...panelDrop.props}

@@ -132,6 +132,10 @@ export interface UIState {
   searchFilter: SearchFilter;
   /** Right panel mode: song details (default), the Queue sheet, or Rooms. */
   rightPanel: "details" | "queue" | "room";
+  /** Saved rightPanel mode before entering RoomView (in-memory only, restored on leave). */
+  rightPanelBeforeRoom: "details" | "queue" | "room" | null;
+  /** While in RoomView, RightRail auto-collapses to give RoomView +336px; user can reopen on Details/Queue. */
+  rightRailHiddenInRoom: boolean;
   /** Synced lyrics rendered in the centre pane over the current view. */
   lyricsCenter: boolean;
   nowPlayingOpen: boolean;
@@ -175,6 +179,7 @@ export interface UIState {
   setSearchFilter(f: SearchFilter): void;
   toggleQueue(): void;
   toggleRoom(): void;
+  toggleRightRailInRoom(): void;
   toggleLyrics(): void;
   toggleNowPlaying(): void;
   setOsFullscreen(fs: boolean): void;
@@ -244,6 +249,8 @@ export const useUI = create<UIState>((set, get) => ({
   searchQuery: "",
   searchFilter: "all",
   rightPanel: "details" as "details" | "queue" | "room",
+  rightPanelBeforeRoom: null,
+  rightRailHiddenInRoom: true,
   lyricsCenter: false,
   nowPlayingOpen: false,
   osFullscreen: false,
@@ -258,12 +265,27 @@ export const useUI = create<UIState>((set, get) => ({
   viewReloadNonce: 0,
 
   navigate(view) {
-    const { view: current, navPast, lyricsCenter } = get();
+    const { view: current, navPast, lyricsCenter, rightPanel, rightPanelBeforeRoom } = get();
     if (sameView(current, view)) {
       // Same destination — but a lyrics overlay may still be hiding it.
       if (lyricsCenter) set({ lyricsCenter: false });
       return;
     }
+    const enteringRoom = current.name !== "room" && view.name === "room";
+    const leavingRoom = current.name === "room" && view.name !== "room";
+    const roomRailPatch: Partial<UIState> = enteringRoom
+      ? {
+          rightPanelBeforeRoom: rightPanel,
+          rightRailHiddenInRoom: true,
+          ...(rightPanel === "room" ? { rightPanel: "details" } : {}),
+        }
+      : leavingRoom
+        ? {
+            rightPanel: rightPanelBeforeRoom ?? rightPanel,
+            rightPanelBeforeRoom: null,
+            rightRailHiddenInRoom: true,
+          }
+        : {};
     // Any navigation reveals the clicked content: the lyrics overlay must
     // not keep covering views the user explicitly navigated to. The wash
     // hover also dies with the pointer's card — React doesn't fire
@@ -276,12 +298,29 @@ export const useUI = create<UIState>((set, get) => ({
       tintThumb: null,
       // A new page opens at its top; only back/forward return to a left scroll.
       pendingScroll: 0,
+      ...roomRailPatch,
     });
   },
 
   replaceView(view) {
-    if (sameView(get().view, view)) return;
-    set({ view, pendingScroll: 0, lyricsCenter: false, tintThumb: null });
+    const { view: current, rightPanel, rightPanelBeforeRoom } = get();
+    if (sameView(current, view)) return;
+    const enteringRoom = current.name !== "room" && view.name === "room";
+    const leavingRoom = current.name === "room" && view.name !== "room";
+    const roomRailPatch: Partial<UIState> = enteringRoom
+      ? {
+          rightPanelBeforeRoom: rightPanel,
+          rightRailHiddenInRoom: true,
+          ...(rightPanel === "room" ? { rightPanel: "details" } : {}),
+        }
+      : leavingRoom
+        ? {
+            rightPanel: rightPanelBeforeRoom ?? rightPanel,
+            rightPanelBeforeRoom: null,
+            rightRailHiddenInRoom: true,
+          }
+        : {};
+    set({ view, pendingScroll: 0, lyricsCenter: false, tintThumb: null, ...roomRailPatch });
   },
 
   openSettings(section) {
@@ -305,28 +344,60 @@ export const useUI = create<UIState>((set, get) => ({
   },
 
   goBack() {
-    const { navPast, navFuture, view } = get();
+    const { navPast, navFuture, view, rightPanel, rightPanelBeforeRoom } = get();
     const prev = navPast[navPast.length - 1];
     if (!prev) return;
+    const enteringRoom = view.name !== "room" && prev.view.name === "room";
+    const leavingRoom = view.name === "room" && prev.view.name !== "room";
+    const roomRailPatch: Partial<UIState> = enteringRoom
+      ? {
+          rightPanelBeforeRoom: rightPanel,
+          rightRailHiddenInRoom: true,
+          ...(rightPanel === "room" ? { rightPanel: "details" } : {}),
+        }
+      : leavingRoom
+        ? {
+            rightPanel: rightPanelBeforeRoom ?? rightPanel,
+            rightPanelBeforeRoom: null,
+            rightRailHiddenInRoom: true,
+          }
+        : {};
     set({
       view: prev.view,
       navPast: navPast.slice(0, -1),
       navFuture: [{ view, scroll: readViewScroll() }, ...navFuture.slice(0, 40)],
       pendingScroll: prev.scroll,
       lyricsCenter: false,
+      ...roomRailPatch,
     });
   },
 
   goForward() {
-    const { navPast, navFuture, view } = get();
+    const { navPast, navFuture, view, rightPanel, rightPanelBeforeRoom } = get();
     const next = navFuture[0];
     if (!next) return;
+    const enteringRoom = view.name !== "room" && next.view.name === "room";
+    const leavingRoom = view.name === "room" && next.view.name !== "room";
+    const roomRailPatch: Partial<UIState> = enteringRoom
+      ? {
+          rightPanelBeforeRoom: rightPanel,
+          rightRailHiddenInRoom: true,
+          ...(rightPanel === "room" ? { rightPanel: "details" } : {}),
+        }
+      : leavingRoom
+        ? {
+            rightPanel: rightPanelBeforeRoom ?? rightPanel,
+            rightPanelBeforeRoom: null,
+            rightRailHiddenInRoom: true,
+          }
+        : {};
     set({
       view: next.view,
       navPast: [...navPast, { view, scroll: readViewScroll() }],
       navFuture: navFuture.slice(1),
       pendingScroll: next.scroll,
       lyricsCenter: false,
+      ...roomRailPatch,
     });
   },
 
@@ -343,11 +414,34 @@ export const useUI = create<UIState>((set, get) => ({
   },
 
   toggleQueue() {
-    set({ rightPanel: get().rightPanel === "queue" ? "details" : "queue" });
+    const { view, rightPanel, rightRailHiddenInRoom } = get();
+    if (view.name === "room") {
+      if (!rightRailHiddenInRoom && rightPanel === "queue") {
+        set({ rightRailHiddenInRoom: true, rightPanel: "details" });
+      } else {
+        set({ rightRailHiddenInRoom: false, rightPanel: "queue" });
+      }
+      return;
+    }
+    set({ rightPanel: rightPanel === "queue" ? "details" : "queue" });
   },
 
   toggleRoom() {
+    // Never duplicate RoomPanel inside RightRail while RoomView is open.
+    if (get().view.name === "room") return;
     set({ rightPanel: get().rightPanel === "room" ? "details" : "room" });
+  },
+
+  toggleRightRailInRoom() {
+    const { rightRailHiddenInRoom, rightPanel } = get();
+    if (rightRailHiddenInRoom) {
+      set({
+        rightRailHiddenInRoom: false,
+        rightPanel: rightPanel === "room" ? "details" : rightPanel,
+      });
+    } else {
+      set({ rightRailHiddenInRoom: true });
+    }
   },
 
   toggleLyrics() {

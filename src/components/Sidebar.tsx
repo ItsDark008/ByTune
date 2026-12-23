@@ -92,10 +92,19 @@ function LibraryPill({ rail }: { rail: boolean }) {
   const openDialog = useUI((s) => s.openDialog);
   const openContextMenu = useUI((s) => s.openContextMenu);
   const playingFrom = usePlayer(playingFromRow);
-  const roomState = useRoom((s) => s.view.state);
+  const roomView = useRoom((s) => s.view);
+  const roomSittingOut = useRoom((s) => s.sittingOut);
+  const unreadRoomChat = useRoom((s) => s.unreadChatCount);
+  const roomState = roomView.state;
   const roomOpen = view.name === "room";
+  const roomDotClass =
+    roomView.connectionState === "offline"
+      ? "bg-status-danger"
+      : roomView.connectionState === "reconnecting" || roomView.connectionState === "connecting" || roomSittingOut
+        ? "bg-status-warn"
+        : "bg-status-live";
   const roomTip = roomState
-    ? `${roomState.title || `Room ${roomState.code}`} · ${roomState.members.length} listening`
+    ? `${roomState.title || `Room ${roomState.code}`} · ${roomState.members.length} listening${roomSittingOut ? " · Sitting out" : ""}`
     : "Listen together in a Room";
 
   const libraryOrder = useLibrary((s) => s.libraryOrder);
@@ -821,7 +830,7 @@ function LibraryPill({ rail }: { rail: boolean }) {
               {roomState && (
                 <span
                   aria-hidden
-                  className="absolute top-2 right-2 w-2 h-2 rounded-full bg-emerald-400 ring-2 ring-black/70"
+                  className={`absolute top-2 right-2 w-2 h-2 rounded-full ring-2 ring-canvas ${roomDotClass}`}
                 />
               )}
             </button>
@@ -843,7 +852,7 @@ function LibraryPill({ rail }: { rail: boolean }) {
             </div>
           </div>
 
-          <div className="px-2 pb-2 mb-1 border-b border-ink-hi/[0.07]">
+          <div className="px-2 pb-2 mb-1 border-b border-[var(--border-subtle)]">
             <Tooltip label={roomTip} side="right" className="flex w-full">
               <button
                 type="button"
@@ -853,29 +862,29 @@ function LibraryPill({ rail }: { rail: boolean }) {
                   roomOpen ? "bg-ink-hi/[0.09] text-ink-hi" : "text-ink-hi/85 hover:bg-ink-hi/[0.05] hover:text-ink-hi"
                 }`}
               >
-                <span
-                  className={`w-9 h-9 rounded-lg grid place-items-center shrink-0 border ${
-                    roomState
-                      ? "bg-emerald-400/12 border-emerald-400/25 text-emerald-300"
-                      : "bg-ink-hi/[0.06] border-ink-hi/[0.08] text-ink-hi/70"
-                  }`}
-                >
+                <span className="w-9 h-9 rounded-lg grid place-items-center shrink-0 bg-ink-hi/[0.06] border border-[var(--border-subtle)] text-ink-hi/80">
                   <Users className="w-4 h-4" />
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block text-[13.5px] font-semibold leading-tight truncate">Rooms</span>
-                  <span className="block text-[11.5px] text-ink-hi/50 leading-tight truncate mt-0.5">
+                  <span className="block text-[11.5px] text-ink-faint leading-tight truncate mt-0.5">
                     {roomState
-                      ? `${roomState.title || roomState.code} · ${roomState.members.length} listening`
+                      ? roomSittingOut
+                        ? `Sitting out · ${roomState.title || roomState.code}`
+                        : `${roomState.title || roomState.code} · ${roomState.members.length} listening`
                       : "Listen together"}
                   </span>
                 </span>
-                {roomState && (
+                {roomState && unreadRoomChat > 0 && !roomOpen ? (
+                  <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-primary text-on-primary text-[10px] font-bold grid place-items-center tabular-nums shrink-0">
+                    {unreadRoomChat > 9 ? "9+" : unreadRoomChat}
+                  </span>
+                ) : roomState ? (
                   <span
                     aria-label="Live in a room"
-                    className="w-2 h-2 rounded-full bg-emerald-400 shrink-0"
+                    className={`w-1.5 h-1.5 rounded-full shrink-0 ${roomDotClass}`}
                   />
-                )}
+                ) : null}
               </button>
             </Tooltip>
           </div>

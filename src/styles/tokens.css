@@ -107,10 +107,10 @@
     --z-player: 30;
     --z-dropdown: 50;
     --z-popover: 60;
-    --z-banner: 70;
     --z-fullscreen: 90;
     --z-context: 100;
     --z-drop: 110;
+    --z-banner: 115;
     --z-modal: 120;
     --z-toast: 140;
     --z-tooltip: 150;

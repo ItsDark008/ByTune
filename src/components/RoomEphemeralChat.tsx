@@ -4,6 +4,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Send } from "lucide-react";
+import { Input } from "./primitives";
 import { RoomAvatar } from "./RoomAvatar";
 import { Tooltip } from "./Tooltip";
 import { formatRelativeAge } from "../lib/roomPresets";
@@ -14,6 +15,7 @@ import {
   MAX_ROOM_CHAT_LENGTH,
   sanitizeChatText,
 } from "../lib/roomSocial";
+import { useRoomClock } from "../lib/useRoomClock";
 import { useRoom } from "../stores/room";
 import type { RoomMember, RoomState } from "../types";
 
@@ -59,7 +61,7 @@ export function RoomEphemeralChat({
     return map;
   }, [room.members]);
 
-  const now = Date.now() + offsetMs;
+  const now = useRoomClock(offsetMs);
   const cleanPreview = sanitizeChatText(draft);
   const canSend = cleanPreview.length > 0 && !sending && !cooldown;
 
@@ -110,9 +112,11 @@ export function RoomEphemeralChat({
         }
       >
         {messages.length === 0 ? (
-          <div className="py-6 text-center space-y-1">
-            <p className="text-[12.5px] text-ink-hi/55 font-medium">No messages yet</p>
-            <p className="text-[11px] text-ink-hi/40">Ephemeral session chat — clears when you leave.</p>
+          <div className="h-full min-h-[100px] grid place-items-center text-center py-6">
+            <div className="space-y-1">
+              <p className="text-[12.5px] text-ink-dim font-medium">No messages yet</p>
+              <p className="text-[11px] text-ink-faint">Ephemeral session chat — clears when you leave.</p>
+            </div>
           </div>
         ) : (
           messages.map((msg) => {
@@ -129,9 +133,9 @@ export function RoomEphemeralChat({
                   <div className="flex items-baseline gap-1.5">
                     <span className={`font-semibold truncate ${isMe ? "text-ink-hi" : "text-ink-hi/85"}`}>
                       {name}
-                      {isMe && <span className="font-normal text-ink-hi/45"> (you)</span>}
+                      {isMe && <span className="font-normal text-ink-faint"> (you)</span>}
                     </span>
-                    <span className="text-[10.5px] text-ink-hi/35 tabular-nums shrink-0">
+                    <span className="text-[10.5px] text-ink-faint tabular-nums shrink-0">
                       {formatRelativeAge(Math.max(0, now - msg.sentAt))}
                     </span>
                   </div>
@@ -151,13 +155,14 @@ export function RoomEphemeralChat({
         className="shrink-0 space-y-1 pt-1"
       >
         <div className="flex items-center gap-1.5">
-          <input
+          <Input
+            size="sm"
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             maxLength={MAX_ROOM_CHAT_LENGTH}
             placeholder="Say something…"
             aria-label="Send a message to the room"
-            className="flex-1 min-w-0 h-8 px-3 rounded-xl bg-ink-hi/[0.06] border border-ink-hi/10 text-[12.5px] text-ink-hi placeholder:text-ink-ghost outline-none focus:border-ink-hi/35 transition-colors"
+            className="flex-1 min-w-0"
           />
           <Tooltip
             label={
@@ -172,17 +177,17 @@ export function RoomEphemeralChat({
               type="submit"
               disabled={!canSend}
               aria-label="Send message"
-              className={`w-8 h-8 rounded-xl grid place-items-center transition-colors shrink-0 ${
+              className={`w-8 h-8 rounded-[10px] grid place-items-center transition-colors shrink-0 ${
                 canSend
-                  ? "bg-ink-hi text-black hover:bg-ink-hi/90"
-                  : "bg-ink-hi/[0.06] text-ink-hi/30 cursor-not-allowed"
+                  ? "bg-primary text-on-primary hover:bg-primary/90 active:scale-95"
+                  : "bg-ink-hi/[0.06] text-ink-faint cursor-not-allowed"
               }`}
             >
               <Send className="w-3.5 h-3.5" />
             </button>
           </Tooltip>
         </div>
-        <div className="flex items-center justify-between px-1 text-[10.5px] text-ink-hi/35">
+        <div className="flex items-center justify-between px-1 text-[10.5px] text-ink-faint">
           <span>Ephemeral · clears on leave</span>
           {draft.length > 110 && (
             <span className="tabular-nums">

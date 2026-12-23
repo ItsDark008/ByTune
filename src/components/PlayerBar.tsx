@@ -23,8 +23,9 @@
  *    / miniplayer / fullscreen — 16px icons white @70% → white on hover
  */
 import { useEffect, useRef, useState } from "react";
-import { Heart, ListMusic, ListPlus, Loader2, Moon, Users } from "lucide-react";
-import { useRoom } from "../stores/room";
+import { Heart, ListMusic, ListPlus, Loader2, Moon, Play, Users } from "lucide-react";
+import { getMyRoomCapabilities, useRoom } from "../stores/room";
+import { rejoinRoomPlayback } from "../lib/rooms";
 import {
   SpCheck,
   SpCoverNote,
@@ -60,25 +61,33 @@ import { SLEEP_MAX_MINUTES, formatSleepLeft, parseSleepMinutes, useSleepTimer } 
 function TransportButton({
   onClick,
   active,
+  disabled,
   title,
   children,
 }: {
   onClick: () => void;
   active?: boolean;
+  disabled?: boolean;
   title: string;
   children: React.ReactNode;
 }) {
   return (
     <button
-      onClick={onClick}
+      type="button"
+      onClick={disabled ? undefined : onClick}
+      disabled={disabled}
       title={title}
       aria-label={title}
       className={`relative grid h-8 w-8 place-items-center rounded-full transition-colors ${
-        active ? "text-ink-hi" : "text-ink-dim hover:text-ink-hi"
+        disabled
+          ? "text-ink-faint/35 cursor-not-allowed"
+          : active
+            ? "text-ink-hi"
+            : "text-ink-dim hover:text-ink-hi"
       }`}
     >
       {children}
-      {active && (
+      {active && !disabled && (
         <span className="absolute bottom-[2px] left-1/2 h-1 w-1 -translate-x-1/2 rounded-full bg-primary" />
       )}
     </button>
@@ -300,10 +309,30 @@ export function PlayerBar({ embedded = false }: { embedded?: boolean } = {}) {
   const toggleQueue = useUI((s) => s.toggleQueue);
   const toggleRoom = useUI((s) => s.toggleRoom);
   const viewName = useUI((s) => s.view.name);
-  const roomState = useRoom((s) => s.view.state);
+  const roomView = useRoom((s) => s.view);
+  const sittingOut = useRoom((s) => s.sittingOut);
+  const roomState = roomView.state;
+  const roomCaps = getMyRoomCapabilities(roomState, roomView.me);
   const roomCode = roomState?.code ?? null;
   const roomCount = roomState?.members.length ?? 0;
+  const roomDotClass =
+    roomView.connectionState === "offline"
+      ? "bg-status-danger"
+      : roomView.connectionState === "reconnecting" || roomView.connectionState === "connecting"
+        ? "bg-status-warn"
+        : "bg-status-live";
   const toggleNowPlaying = useUI((s) => s.toggleNowPlaying);
+
+  const canUsePlayback = !roomCaps.inRoom || roomCaps.canPlayback || sittingOut;
+  const canUseSeek = !roomCaps.inRoom || roomCaps.canPlayback;
+  const canUseSkip = !roomCaps.inRoom || roomCaps.canSkip;
+  const handlePlayToggle = (): void => {
+    if (sittingOut) {
+      rejoinRoomPlayback();
+      return;
+    }
+    toggle();
+  };
 
   // The miniplayer is a separate native always-on-top window (see
   // src-tauri/src/pip.rs); this button just toggles it and mirrors its state.
@@ -395,18 +424,39 @@ export function PlayerBar({ embedded = false }: { embedded?: boolean } = {}) {
         <div className="flex h-14 flex-col justify-center gap-2">
           <div className="flex w-full items-center gap-4">
             <div className="flex flex-1 items-center justify-end gap-2">
-              <TransportButton onClick={toggleShuffle} active={shuffle} title={shuffle ? "Disable Shuffle" : "Enable Shuffle"}>
+              <TransportButton
+                onClick={toggleShuffle}
+                active={!roomCaps.inRoom && shuffle}
+                disabled={roomCaps.inRoom}
+                title={roomCaps.inRoom ? "Shuffle is disabled in Rooms" : shuffle ? "Disable Shuffle" : "Enable Shuffle"}
+              >
                 <SpShuffle />
               </TransportButton>
-              <TransportButton onClick={() => prev()} title="Previous">
+              <TransportButton
+                onClick={() => prev()}
+                disabled={roomCaps.inRoom && !roomCaps.canPlayback}
+                title={roomCaps.inRoom && !roomCaps.canPlayback ? "Only the host or DJs can restart playback" : "Previous"}
+              >
                 <SpPrev />
               </TransportButton>
             </div>
             <button
-              onClick={toggle}
-              title={playing ? "Pause" : "Play"}
-              aria-label={playing ? "Pause" : "Play"}
-              className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-primary text-on-primary transition-transform hover:scale-[1.06] active:scale-95"
+              type="button"
+              onClick={canUsePlayback ? handlePlayToggle : undefined}
+              disabled={!canUsePlayback}
+              title={
+                sittingOut
+                  ? "Rejoin room playback"
+                  : !canUsePlayback
+                    ? "Only the host or DJs can control playback"
+                    : playing
+                      ? "Pause"
+                      : "Play"
+              }
+              aria-label={sittingOut ? "Rejoin room playback" : playing ? "Pause" : "Play"}
+              className={`grid h-8 w-8 shrink-0 place-items-center rounded-full bg-primary text-on-primary transition-transform ${
+                canUsePlayback ? "hover:scale-[1.06] active:scale-95" : "opacity-40 cursor-not-allowed"
+              }`}
             >
               {buffering ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
@@ -417,19 +467,36 @@ export function PlayerBar({ embedded = false }: { embedded?: boolean } = {}) {
               )}
             </button>
             <div className="flex flex-1 items-center gap-2">
-              <TransportButton onClick={() => next(true)} title="Next">
+              <TransportButton
+                onClick={() => next(true)}
+                disabled={!canUseSkip}
+                title={!canUseSkip ? "Only the host or DJs can skip tracks" : "Next"}
+              >
                 <SpNext />
               </TransportButton>
               <TransportButton
                 onClick={cycleRepeat}
-                active={repeat !== "off"}
-                title={repeat === "off" ? "Enable repeat" : repeat === "all" ? "Disable repeat" : "Enable repeat one"}
+                active={!roomCaps.inRoom && repeat !== "off"}
+                disabled={roomCaps.inRoom}
+                title={
+                  roomCaps.inRoom
+                    ? "Repeat is disabled in Rooms"
+                    : repeat === "off"
+                      ? "Enable repeat"
+                      : repeat === "all"
+                        ? "Disable repeat"
+                        : "Enable repeat one"
+                }
               >
                 {repeat === "one" ? <SpRepeatOne /> : <SpRepeat />}
               </TransportButton>
             </div>
           </div>
-          <SeekBar thin />
+          <SeekBar
+            thin
+            disabled={!canUseSeek}
+            disabledTitle="Only the host or DJs can seek in this room"
+          />
         </div>
 
         {/* Right — lyrics, queue, volume, miniplayer, fullscreen. */}
@@ -441,6 +508,18 @@ export function PlayerBar({ embedded = false }: { embedded?: boolean } = {}) {
           <BarButton onClick={toggleQueue} title="Queue" active={rightPanel === "queue"}>
             <SpQueue />
           </BarButton>
+          {/* Sitting out quick-rejoin pill */}
+          {roomCode && sittingOut && (
+            <button
+              type="button"
+              onClick={rejoinRoomPlayback}
+              title="Playback paused locally — click to rejoin room playback"
+              className="mr-1 inline-flex items-center gap-1 h-7 px-2.5 rounded-full text-[11px] font-semibold bg-primary text-on-primary hover:bg-primary/90 transition-colors"
+            >
+              <Play className="w-3 h-3 fill-current" />
+              <span>Rejoin</span>
+            </button>
+          )}
           {/* In a room: monochrome-first live pill with 6px semantic dot. */}
           {roomCode && (
             <button
@@ -453,11 +532,21 @@ export function PlayerBar({ embedded = false }: { embedded?: boolean } = {}) {
                   : "bg-ink-hi/[0.07] text-ink-hi/85 hover:bg-ink-hi/[0.13] border-[var(--border-subtle)]"
               }`}
             >
-              <span className="w-1.5 h-1.5 rounded-full bg-status-live shrink-0" />
+              <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${roomDotClass}`} />
               <span className="tabular-nums">{roomCount}</span>
             </button>
           )}
-          <BarButton onClick={toggleRoom} title={roomCode ? `Room ${roomCode}` : "Room"} active={rightPanel === "room"}>
+          <BarButton
+            onClick={toggleRoom}
+            title={
+              viewName === "room"
+                ? "Viewing Room"
+                : roomCode
+                  ? `Toggle Room ${roomCode} panel`
+                  : "Room"
+            }
+            active={viewName !== "room" && rightPanel === "room"}
+          >
             <Users size={16} strokeWidth={2} />
           </BarButton>
           {!hideVolumeBar && <VolumeControl VolIcon={VolIcon} />}

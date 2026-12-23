@@ -1,10 +1,10 @@
 /**
- * Host popover for managing a room member's permissions:
+ * Host popover for managing a room member's permissions, built on the unified Popover primitive
+ * (opaque .surface-sheet + SoftShadow, viewport clamping, outside pointerdown & Escape close).
  * - Foreground: quick roles (DJ / Member / Listener) + host actions (Make host, Remove).
  * - Expandable "Customize…" sub-section: 4 granular bitmask toggles wired to roomSetMemberPerms.
  */
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { useState } from "react";
 import { Check, ChevronDown, ChevronRight, Crown, Disc3, Headphones, SlidersHorizontal, User, UserX } from "lucide-react";
 import {
   effectivePerms,
@@ -19,7 +19,7 @@ import { ipcMessage } from "../lib/spotify";
 import { useUI } from "../stores/ui";
 import type { RoomMember, RoomMemberRole, RoomState } from "../types";
 import { RoomAvatar } from "./RoomAvatar";
-import { Switch } from "./primitives";
+import { Popover, Switch } from "./primitives";
 import { Tooltip } from "./Tooltip";
 
 const GRANULAR_FLAGS = [
@@ -36,52 +36,22 @@ const ROLES: { id: RoomMemberRole; label: string; note: string; tip: string; ico
 ];
 
 export function RoomPermissionsPopover({
-  anchor,
+  anchorRect,
   room,
   member,
   onClose,
 }: {
-  anchor: { x: number; y: number };
+  anchorRect: DOMRect | null;
   room: RoomState;
   member: RoomMember;
   onClose: () => void;
 }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState({ left: anchor.x, top: anchor.y });
   const [customOpen, setCustomOpen] = useState(member.permsOverride != null);
   const [busy, setBusy] = useState(false);
 
   const perms = effectivePerms(room, member.userId);
   const hasCustom = member.permsOverride != null;
   const activeRole: RoomMemberRole = member.role ?? "member";
-
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const rect = el.getBoundingClientRect();
-    const pad = 12;
-    const left = Math.min(Math.max(pad, anchor.x - rect.width + 24), window.innerWidth - rect.width - pad);
-    const top =
-      anchor.y + rect.height + pad > window.innerHeight
-        ? Math.max(pad, anchor.y - rect.height - 8)
-        : Math.max(pad, anchor.y + 8);
-    setPos({ left, top });
-  }, [anchor.x, anchor.y, customOpen]);
-
-  useEffect(() => {
-    const onPointer = (e: MouseEvent): void => {
-      if (ref.current && !ref.current.contains(e.target as Node)) onClose();
-    };
-    const onKey = (e: KeyboardEvent): void => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("mousedown", onPointer);
-    window.addEventListener("keydown", onKey);
-    return () => {
-      window.removeEventListener("mousedown", onPointer);
-      window.removeEventListener("keydown", onKey);
-    };
-  }, [onClose]);
 
   const applyRole = async (role: RoomMemberRole): Promise<void> => {
     if (busy) return;
@@ -118,15 +88,16 @@ export function RoomPermissionsPopover({
     }
   };
 
-  return createPortal(
-    <div
-      ref={ref}
-      style={{ left: pos.left, top: pos.top }}
-      role="dialog"
-      aria-label={`Permissions for ${member.name}`}
-      className="fixed z-50 w-[268px] rounded-2xl glass-strong p-2.5 shadow-2xl space-y-1.5 animate-fade-in"
+  return (
+    <Popover
+      open={anchorRect !== null}
+      onClose={onClose}
+      anchorRect={anchorRect}
+      align="end"
+      ariaLabel={`Permissions for ${member.name}`}
+      className="w-[268px] space-y-1.5"
     >
-      <div className="flex items-center gap-2.5 px-2 py-1.5 border-b border-ink-hi/[0.08]">
+      <div className="flex items-center gap-2.5 px-2 py-1.5 border-b border-[var(--border-subtle)]">
         <RoomAvatar
           userId={member.userId}
           name={member.name}
@@ -136,7 +107,7 @@ export function RoomPermissionsPopover({
         />
         <div className="min-w-0 flex-1">
           <div className="text-[13px] font-semibold text-ink-hi truncate">{member.name}</div>
-          <div className="text-[11px] text-ink-hi/50">
+          <div className="text-[11px] text-ink-faint">
             {hasCustom ? "Custom permissions" : activeRole === "dj" ? "DJ" : activeRole === "listener" ? "Listener" : "Room default"}
           </div>
         </div>
@@ -156,10 +127,10 @@ export function RoomPermissionsPopover({
                   selected ? "bg-ink-hi/[0.12] text-ink-hi" : "text-ink-hi/80 hover:bg-ink-hi/[0.06]"
                 }`}
               >
-                <Icon className="w-4 h-4 shrink-0 text-ink-hi/70" />
+                <Icon className="w-4 h-4 shrink-0 text-ink-dim" />
                 <div className="min-w-0 flex-1">
                   <div className="text-[13px] font-medium leading-tight">{r.label}</div>
-                  <div className="text-[11px] text-ink-hi/45 leading-tight mt-0.5">{r.note}</div>
+                  <div className="text-[11px] text-ink-faint leading-tight mt-0.5">{r.note}</div>
                 </div>
                 {selected && <Check className="w-3.5 h-3.5 shrink-0 text-ink-hi" />}
               </button>
@@ -168,16 +139,16 @@ export function RoomPermissionsPopover({
         })}
       </div>
 
-      <div className="border-t border-ink-hi/[0.08] pt-1">
+      <div className="border-t border-[var(--border-subtle)] pt-1">
         <Tooltip label="Fine-tune individual permissions for this listener" side="left" className="flex w-full">
           <button
             type="button"
             onClick={() => setCustomOpen((v) => !v)}
-            className="w-full flex items-center gap-2 px-2 py-1.5 rounded-xl text-[12.5px] font-medium text-ink-hi/75 hover:text-ink-hi hover:bg-ink-hi/[0.06] transition-colors"
+            className="w-full flex items-center gap-2 px-2 py-1.5 rounded-xl text-[12.5px] font-medium text-ink-dim hover:text-ink-hi hover:bg-ink-hi/[0.06] transition-colors"
           >
             <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
             <span className="flex-1 text-left">Customize…</span>
-            {hasCustom && <span className="w-1.5 h-1.5 rounded-full bg-sky-400" />}
+            {hasCustom && <span className="w-1.5 h-1.5 rounded-full bg-status-info" />}
             {customOpen ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
           </button>
         </Tooltip>
@@ -190,7 +161,7 @@ export function RoomPermissionsPopover({
                 <div key={flag.bit} className="flex items-center gap-2">
                   <div className="min-w-0 flex-1">
                     <div className="text-[12px] text-ink-hi/90 leading-tight">{flag.label}</div>
-                    <div className="text-[10.5px] text-ink-hi/45 leading-tight">{flag.note}</div>
+                    <div className="text-[10.5px] text-ink-faint leading-tight">{flag.note}</div>
                   </div>
                   <Tooltip label={flag.tip} side="left">
                     <Switch
@@ -207,7 +178,7 @@ export function RoomPermissionsPopover({
         )}
       </div>
 
-      <div className="border-t border-ink-hi/[0.08] pt-1 space-y-0.5">
+      <div className="border-t border-[var(--border-subtle)] pt-1 space-y-0.5">
         <Tooltip label="Transfer host ownership to this listener" side="left" className="flex w-full">
           <button
             type="button"
@@ -215,7 +186,7 @@ export function RoomPermissionsPopover({
             onClick={() => void runHostAction(() => requireBridge().roomMakeHost(member.userId))}
             className="w-full flex items-center gap-2.5 px-2 py-1.5 rounded-xl text-[12.5px] font-medium text-ink-hi/80 hover:text-ink-hi hover:bg-ink-hi/[0.06] transition-colors"
           >
-            <Crown className="w-3.5 h-3.5 shrink-0 text-amber-400/80" />
+            <Crown className="w-3.5 h-3.5 shrink-0 text-status-warn" />
             <span>Make host</span>
           </button>
         </Tooltip>
@@ -224,14 +195,13 @@ export function RoomPermissionsPopover({
             type="button"
             disabled={busy}
             onClick={() => void runHostAction(() => requireBridge().roomRemove(member.userId))}
-            className="w-full flex items-center gap-2.5 px-2 py-1.5 rounded-xl text-[12.5px] font-medium text-red-400 hover:bg-red-500/12 transition-colors"
+            className="w-full flex items-center gap-2.5 px-2 py-1.5 rounded-xl text-[12.5px] font-medium text-status-danger hover:bg-status-danger/10 transition-colors"
           >
             <UserX className="w-3.5 h-3.5 shrink-0" />
             <span>Remove from room</span>
           </button>
         </Tooltip>
       </div>
-    </div>,
-    document.body
+    </Popover>
   );
 }

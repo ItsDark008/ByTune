@@ -22,11 +22,14 @@ const SNAP_MS = 280;
 export function ResizablePanels({
   library,
   nowPlaying,
+  hideNowPlaying = false,
   children,
 }: {
   /** Your Library, told whether it's showing as the rail. */
   library: (rail: boolean) => ReactNode;
   nowPlaying: ReactNode;
+  /** Temporarily hide the right rail (e.g. while RoomView is open) without mutating persisted widths. */
+  hideNowPlaying?: boolean;
   children: ReactNode;
 }) {
   const host = useRef<HTMLDivElement>(null);
@@ -95,11 +98,14 @@ export function ResizablePanels({
   };
 
   const disabled = !hydrated || containerWidth === 0;
+  const gridTemplateColumns = hideNowPlaying
+    ? `${widths.library}px ${PANEL_DIVIDER_WIDTH}px minmax(0, 1fr)`
+    : `${widths.library}px ${PANEL_DIVIDER_WIDTH}px minmax(0, 1fr) ${PANEL_DIVIDER_WIDTH}px ${widths.nowPlaying}px`;
   return (
     <div
       ref={host}
       className={`grid flex-1 min-h-0 mx-2 mb-1 ${snap.on ? "panels-snap" : ""}`}
-      style={{ gridTemplateColumns: `${widths.library}px ${PANEL_DIVIDER_WIDTH}px minmax(0, 1fr) ${PANEL_DIVIDER_WIDTH}px ${widths.nowPlaying}px` }}
+      style={{ gridTemplateColumns }}
     >
       {library(widths.rail)}
       <PanelDivider
@@ -119,19 +125,23 @@ export function ResizablePanels({
         }}
       />
       {children}
-      <PanelDivider
-        label="Now Playing"
-        controls="now-playing-panel"
-        hint="Drag to resize Now Playing. Double-click to reset it."
-        side="right"
-        value={widths.nowPlaying}
-        min={PANEL_MIN_WIDTH}
-        max={panelMaxWidth("nowPlaying", widths, containerWidth, folded)}
-        disabled={disabled}
-        onResize={(width) => resize("nowPlaying", width, folded)}
-        onReset={() => layout().setWidths({ ...preferred, nowPlaying: DEFAULT_PANEL_WIDTHS.nowPlaying })}
-      />
-      {nowPlaying}
+      {!hideNowPlaying && (
+        <>
+          <PanelDivider
+            label="Now Playing"
+            controls="now-playing-panel"
+            hint="Drag to resize Now Playing. Double-click to reset it."
+            side="right"
+            value={widths.nowPlaying}
+            min={PANEL_MIN_WIDTH}
+            max={panelMaxWidth("nowPlaying", widths, containerWidth, folded)}
+            disabled={disabled}
+            onResize={(width) => resize("nowPlaying", width, folded)}
+            onReset={() => layout().setWidths({ ...preferred, nowPlaying: DEFAULT_PANEL_WIDTHS.nowPlaying })}
+          />
+          {nowPlaying}
+        </>
+      )}
     </div>
   );
 }

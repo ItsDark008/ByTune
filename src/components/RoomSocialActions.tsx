@@ -1,11 +1,11 @@
 /**
- * Phase 3 social action controls shared between RoomView and RoomPanel:
+ * Social action controls shared between RoomView and RoomPanel:
  * - RoomRequestControlButton ("Pass the aux" for listeners without skip/playback perms, 30s cooldown)
  * - RoomControlRequestBanner (host-only banner to Make DJ or Dismiss pending requests, auto-expiring at 60s)
- * - RoomVoteSkipButton (strict-majority vote-to-skip button with live count/threshold)
+ * - RoomVoteSkipButton (strict-majority vote-to-skip button, disabled after voting, live via useRoomClock)
  */
 import { useEffect, useState } from "react";
-import { Hand, SkipForward, X } from "lucide-react";
+import { Check, Hand, SkipForward, X } from "lucide-react";
 import { Btn } from "./primitives";
 import { RoomAvatar } from "./RoomAvatar";
 import { Tooltip } from "./Tooltip";
@@ -16,6 +16,7 @@ import {
   voteSkipProgress,
 } from "../lib/roomSocial";
 import { canPlayback, canSkip } from "../lib/roomSync";
+import { useRoomClock } from "../lib/useRoomClock";
 import { useRoom } from "../stores/room";
 import type { RoomState } from "../types";
 
@@ -59,7 +60,6 @@ export function RoomRequestControlButton({
     try {
       const ok = await requestRoomControl();
       if (!ok) {
-        // Backend already toasted the real reason; sync remaining cooldown if any.
         const left = controlReqOutLimiter.remainingMs("ctrl", 1, CONTROL_REQUEST_COOLDOWN_MS);
         setWaitSec(Math.ceil(left / 1000));
       }
@@ -72,29 +72,15 @@ export function RoomRequestControlButton({
   const label = waitSec > 0 ? `Requested (${waitSec}s)` : "Request control";
   const tip = waitSec > 0 ? `Wait ${waitSec}s before asking again` : "Ask the host for DJ playback control";
 
-  if (compact) {
-    return (
-      <Tooltip label={tip}>
-        <button
-          type="button"
-          disabled={disabled}
-          onClick={() => void handleRequest()}
-          className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11.5px] font-semibold border transition-colors ${
-            disabled
-              ? "bg-ink-hi/[0.04] border-ink-hi/[0.06] text-ink-hi/40 cursor-not-allowed"
-              : "bg-ink-hi/[0.07] border-ink-hi/[0.10] text-ink-hi/85 hover:bg-ink-hi/[0.12] hover:text-ink-hi"
-          }`}
-        >
-          <Hand className="w-3.5 h-3.5 shrink-0" />
-          <span>{label}</span>
-        </button>
-      </Tooltip>
-    );
-  }
-
   return (
     <Tooltip label={tip}>
-      <Btn variant="glass" size="sm" icon={Hand} disabled={disabled} onClick={() => void handleRequest()}>
+      <Btn
+        variant={compact ? "subtle" : "glass"}
+        size="sm"
+        icon={Hand}
+        disabled={disabled}
+        onClick={() => void handleRequest()}
+      >
         {label}
       </Btn>
     </Tooltip>
@@ -113,15 +99,16 @@ export function RoomVoteSkipButton({
   compact?: boolean;
 }) {
   const [voting, setVoting] = useState(false);
+  const now = useRoomClock(offsetMs);
 
   const iHost = me === room.hostId;
   const visible = room.voteSkipEnabled === true && room.track !== null && !iHost && !canSkip(room, me);
   if (!visible) return null;
 
-  const { count, threshold, activeCount, hasVoted } = voteSkipProgress(room, Date.now() + offsetMs, me);
+  const { count, threshold, activeCount, hasVoted } = voteSkipProgress(room, now, me);
 
   const handleVote = async (): Promise<void> => {
-    if (voting) return;
+    if (voting || hasVoted) return;
     setVoting(true);
     try {
       await voteSkip();
@@ -130,38 +117,18 @@ export function RoomVoteSkipButton({
     }
   };
 
-  const label = hasVoted ? `Voted skip ${count}/${threshold}` : `Vote skip ${count}/${threshold}`;
+  const label = hasVoted ? `Voted ${count}/${threshold}` : `Vote skip ${count}/${threshold}`;
   const tip = hasVoted
-    ? `Vote recorded (${count}/${threshold} needed to skip)`
+    ? `Your skip vote is counted (${count}/${threshold} of ${activeCount} active)`
     : `Vote to skip — needs strict majority (${threshold} of ${activeCount} active)`;
-
-  if (compact) {
-    return (
-      <Tooltip label={tip}>
-        <button
-          type="button"
-          disabled={voting}
-          onClick={() => void handleVote()}
-          className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11.5px] font-semibold border transition-colors tabular-nums ${
-            hasVoted
-              ? "bg-amber-400/18 border-amber-400/40 text-amber-200 hover:bg-amber-400/24"
-              : "bg-ink-hi/[0.07] border-ink-hi/[0.10] text-ink-hi/85 hover:bg-ink-hi/[0.12] hover:text-ink-hi"
-          } ${voting ? "opacity-55 pointer-events-none" : ""}`}
-        >
-          <SkipForward className="w-3.5 h-3.5 shrink-0" />
-          <span>{label}</span>
-        </button>
-      </Tooltip>
-    );
-  }
 
   return (
     <Tooltip label={tip}>
       <Btn
-        variant={hasVoted ? "white" : "glass"}
+        variant={hasVoted ? "subtle" : compact ? "subtle" : "glass"}
         size="sm"
-        icon={SkipForward}
-        disabled={voting}
+        icon={hasVoted ? Check : SkipForward}
+        disabled={voting || hasVoted}
         onClick={() => void handleVote()}
         className="tabular-nums"
       >
@@ -219,15 +186,16 @@ export function RoomControlRequestBanner({
         return (
           <div
             key={req.senderId}
-            className={`rounded-2xl bg-amber-400/12 border border-amber-400/30 ${
-              compact ? "p-2.5 space-y-2" : "px-4 py-3 flex items-center gap-3"
+            className={`rounded-2xl bg-ink-hi/[0.05] border border-[var(--border-default)] ${
+              compact ? "p-2.5 space-y-2" : "px-4 py-2.5 flex items-center gap-3"
             }`}
           >
             <div className="flex items-center gap-2.5 min-w-0 flex-1">
+              <span aria-hidden className="w-1.5 h-1.5 rounded-full bg-status-warn shrink-0" />
               <RoomAvatar userId={req.senderId} name={name} avatarUrl={avatarUrl} size="sm" />
               <div className="min-w-0">
                 <div className="text-[12.5px] font-semibold text-ink-hi truncate">{name}</div>
-                <div className="text-[11.5px] text-amber-200/80 truncate">asked for DJ control</div>
+                <div className="text-[11.5px] text-ink-dim truncate">asked for DJ control</div>
               </div>
             </div>
             <div className={`flex items-center gap-1.5 ${compact ? "justify-end" : "shrink-0"}`}>
@@ -241,7 +209,7 @@ export function RoomControlRequestBanner({
                   type="button"
                   onClick={() => dismiss(req.senderId)}
                   aria-label={`Dismiss request from ${name}`}
-                  className="w-7 h-7 rounded-full grid place-items-center text-ink-hi/55 hover:text-ink-hi hover:bg-ink-hi/[0.10] transition-colors"
+                  className="w-7 h-7 rounded-full grid place-items-center text-ink-faint hover:text-ink-hi hover:bg-ink-hi/[0.08] transition-colors"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>

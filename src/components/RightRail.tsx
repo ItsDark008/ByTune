@@ -750,7 +750,9 @@ function AboutArtistCard({
 export function RightRail() {
   const glassDrawn = useGlassDrawn();
   const mode = useUI((s) => s.rightPanel);
+  const viewName = useUI((s) => s.view.name);
   const closeQueue = () => useUI.setState({ rightPanel: "details" });
+  const effectiveMode = mode === "room" && viewName === "room" ? "details" : mode;
 
   return (
     <aside
@@ -759,7 +761,7 @@ export function RightRail() {
       aria-label="Now playing panel"
     >
       <GlassBackdrop recipe="pill" />
-      {mode === "queue" ? <QueuePanel onClose={closeQueue} /> : mode === "room" ? <RoomPanel onClose={closeQueue} /> : <DetailsBody />}
+      {effectiveMode === "queue" ? <QueuePanel onClose={closeQueue} /> : effectiveMode === "room" ? <RoomPanel onClose={closeQueue} /> : <DetailsBody />}
     </aside>
   );
 }
