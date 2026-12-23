@@ -8,19 +8,17 @@
  * in as Spotify answers; an import (a Spotify or Apple Music link, a CSV, a pasted list) is here already.
  */
 import { useEffect, useState } from "react";
-import { Download, ExternalLink, Heart, ListMusic, ListPlus, MoreHorizontal, Play, Plus, RotateCw, Shuffle } from "lucide-react";
-import { Artwork, EqBars, ErrorState, ExplicitBadge, ListSkeleton } from "../components/primitives";
+import { Download, ExternalLink, ListMusic, ListPlus, MoreHorizontal, Play, Plus, RotateCw, Shuffle } from "lucide-react";
+import { ErrorState, ListSkeleton, TrackRow } from "../components/primitives";
 import { CollectionHero, HERO_PLAY } from "../components/CollectionHero";
 import { HERO_PILL, HERO_ROUND } from "../components/PlaylistHero";
-import { PlayingLight, useRowLight } from "../components/RowLight";
+import { useRowLight } from "../components/RowLight";
 import { SPOTIFY_GREEN, SpotifyIcon } from "../components/SpotifyIcon";
 import { APPLE_MUSIC_RED, AppleMusicIcon } from "../components/AppleMusicIcon";
-import { DownloadBadge } from "../components/TrackList";
-import { FitText } from "../components/FitText";
 import { requireBridge } from "../lib/bridge";
 import { useDrag } from "../lib/dnd";
 import { downloadAll } from "../lib/downloads";
-import { fmtTime, plural, shortTitle } from "../lib/format";
+import { plural } from "../lib/format";
 import { pendingImport, type ImportSource, type PendingImport } from "../lib/importSongs";
 import { ipcMessage, spotifyUrl, useSpotify } from "../lib/spotify";
 import { appleMusicUrl, useAppleMusic } from "../lib/appleMusic";
@@ -56,7 +54,6 @@ function MatchRow({
   const track = state?.state === "matched" ? state.track : null;
   const currentId = usePlayer((s) => s.queue[s.index]?.id ?? null);
   const playing = usePlayer((s) => s.playing);
-  const liked = useLibrary((s) => !!track && s.liked.some((t) => t.id === track.id));
   // An unmatched row has nothing to drag: its props are never spread.
   const drag = useDrag({ track: track ?? NO_TRACK });
   const current = !!track && currentId === track.id;
@@ -67,87 +64,37 @@ function MatchRow({
   const status =
     !state || state.state === "matching" ? "Finding…" : state.state === "missing" ? "Not on YouTube Music" : state.state === "failed" ? "Couldn't check" : null;
   const dim = state?.state === "missing" || state?.state === "failed";
+  const displayTrack: Track = track
+    ? { ...track, title: song.title, artist: song.artist || track.artist || "Unknown artist", thumb, explicit: song.explicit ?? track.explicit }
+    : { id: `unmatched-${index}`, title: song.title, artist: song.artist || "Unknown artist", thumb, duration: 0, explicit: song.explicit };
+
   return (
-    <div
-      {...(track ? drag.props : {})}
-      onMouseEnter={(e) => onHover(e.currentTarget, track ? thumb : null)}
-      onClick={track ? onPlay : undefined}
-      onContextMenu={(e) => {
-        e.preventDefault();
-        openMenu(e.clientX, e.clientY);
+    <TrackRow
+      track={displayTrack}
+      index={index}
+      isCurrent={current}
+      isPlaying={playing}
+      lit
+      dimmed={dim}
+      showLike={!!track}
+      showDownload={!!track}
+      onPlay={track ? onPlay : undefined}
+      onMenu={track ? openMenu : undefined}
+      onHover={(row) => onHover(row, track ? thumb : null)}
+      statusSlot={
+        !track && status ? (
+          <div className="shrink-0 text-[13px] text-ink-faint pr-1">{status}</div>
+        ) : undefined
+      }
+      rowProps={{
+        ...(track ? drag.props : {}),
+        title:
+          track && (track.title !== song.title || track.artist !== song.artist)
+            ? `Plays “${track.title}” by ${track.artist}`
+            : undefined,
+        className: drag.dragging ? "opacity-40" : undefined,
       }}
-      title={track && (track.title !== song.title || track.artist !== song.artist) ? `Plays “${track.title}” by ${track.artist}` : undefined}
-      className={`tl-row fit-host group flex items-center gap-3.5 h-[64px] px-3 rounded-lg select-none ${
-        track ? "cursor-pointer" : "cursor-default"
-      } ${current ? "bg-ink-hi/[0.06]" : track ? "hover:bg-ink-hi/[0.04]" : ""} ${dim ? "opacity-45" : ""} ${drag.dragging ? "opacity-40" : ""}`}
-    >
-      {current && <PlayingLight thumb={thumb} />}
-      <div className="w-7 shrink-0 grid place-items-center text-[13px] text-ink-faint tabular-nums">
-        {current && playing ? (
-          <EqBars />
-        ) : (
-          <>
-            <span className={`${track ? "group-hover:hidden" : ""} ${current ? "text-ink-hi font-medium" : ""}`}>{index + 1}</span>
-            {track && (
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  if (current) usePlayer.getState().toggle();
-                  else onPlay();
-                }}
-                className="hidden group-hover:block text-ink-hi"
-                title="Play"
-                aria-label={`Play ${song.title}`}
-              >
-                <Play className="w-3.5 h-3.5 fill-current" />
-              </button>
-            )}
-          </>
-        )}
-      </div>
-      <Artwork src={thumb} className="w-[52px] h-[52px] rounded-lg shrink-0" iconClassName="w-4 h-4" alt="" />
-      <div className="flex-1 min-w-0">
-        <div className="flex items-center gap-1.5 text-[16px] font-semibold tracking-[-0.2px] text-ink-hi">
-          {song.explicit && <ExplicitBadge />}
-          <FitText text={shortTitle(song.title)} full={song.title} />
-        </div>
-        <FitText text={song.artist || "Unknown artist"} className="text-[14px] text-ink-dim mt-0.5" />
-      </div>
-      {track ? (
-        <>
-          <div className="w-[88px] shrink-0 flex items-center justify-end gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
-            <button
-              onClick={(e) => {
-                e.stopPropagation();
-                toggleLikeSong(track);
-              }}
-              title={liked ? "Remove from Liked" : "Add to Liked"}
-              aria-label={liked ? "Remove from Liked" : "Add to Liked"}
-              className="p-1.5 rounded-md text-ink-faint hover:text-ink-hi hover:bg-ink-hi/[0.07] transition-colors"
-            >
-              <Heart key={liked ? "liked" : "unliked"} className={`w-4 h-4 animate-icon-pop ${liked ? "fill-ink-hi text-ink-hi" : ""}`} />
-            </button>
-            <span className="opacity-80">
-              <DownloadBadge id={track.id} />
-            </span>
-            <button
-              onClick={(e) => {
-                e.stopPropagation();
-                openMenu(e.clientX, e.clientY);
-              }}
-              title="More options"
-              aria-label={`More options for ${song.title}`}
-              className="p-1.5 rounded-md text-ink-faint hover:text-ink-hi hover:bg-ink-hi/[0.07] transition-colors"
-            >
-              <MoreHorizontal className="w-4 h-4" />
-            </button>
-          </div>
-          <div className="w-11 shrink-0 text-right text-xs text-ink-faint tabular-nums">{track.duration > 0 ? fmtTime(track.duration) : "—"}</div>
-        </>
-      ) : (
-        <div className="shrink-0 text-[13px] text-ink-faint">{status}</div>
-      )}
-    </div>
+    />
   );
 }
 

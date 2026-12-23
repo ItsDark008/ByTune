@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type MouseEvent } from "react";
 import { Play, Shuffle } from "lucide-react";
 import { ArtistCard } from "../components/Cards";
 import { Crate } from "../components/Crate";
-import { Artwork, Btn, EqBars, ShelfScroller, ShelfSkeleton } from "../components/primitives";
+import { Artwork, Btn, EqBars, ErrorState, ShelfScroller, ShelfSkeleton } from "../components/primitives";
 import { requireBridge } from "../lib/bridge";
 import { useExploreCovers } from "../lib/exploreCovers";
 import { fmtTime, shortTitle } from "../lib/format";
@@ -254,7 +254,12 @@ export function MoodView({ params }: { params: string }) {
           <ShelfSkeleton />
         </div>
       ) : page === null || !items.length ? (
-        <p className="text-[14px] text-ink-dim mt-10">This page couldn't be loaded right now. Try again in a moment.</p>
+        <ErrorState
+          title="Couldn't load this page"
+          body="This is usually a connection hiccup. Give it another try."
+          onRetry={() => useUI.getState().bumpViewReload()}
+          className="mt-6"
+        />
       ) : (
         <>
           {mix.length > 0 && <UpFirst mix={mix} />}

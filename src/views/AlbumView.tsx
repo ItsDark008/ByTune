@@ -7,13 +7,12 @@
  */
 import { useEffect, useState } from "react";
 import { Disc3, ListPlus, MoreHorizontal, Play, Shuffle, User } from "lucide-react";
-import { Artwork, EqBars, ErrorState, ExplicitBadge, HeroSkeleton, ListSkeleton } from "../components/primitives";
+import { ErrorState, HeroSkeleton, ListSkeleton, TrackRow } from "../components/primitives";
 import { trackMenuItems } from "../lib/trackActions";
 import { downloadAll } from "../lib/downloads";
 import { copyLink, youtubeAlbumLink } from "../lib/playlistShare";
 import { useDrag } from "../lib/dnd";
-import { fmtTime, PAGE_TITLE_SIZE, shortTitle, titleSource, titleStep } from "../lib/format";
-import { FitText } from "../components/FitText";
+import { PAGE_TITLE_SIZE, shortTitle, titleSource, titleStep } from "../lib/format";
 import { pageColors, useArtworkPalette } from "../lib/palette";
 import { upgradeArtwork } from "../lib/artwork";
 import { HERO_SHADE, PageShade } from "../components/PlaylistHero";
@@ -73,9 +72,9 @@ export function AlbumView({ albumId }: { albumId: string }) {
 
   if (!data) {
     return (
-      <div className="px-8 pt-6">
+      <div className="pt-4">
         <HeroSkeleton />
-        <ListSkeletonInline />
+        <ListSkeleton rows={7} />
       </div>
     );
   }
@@ -192,7 +191,7 @@ export function AlbumView({ albumId }: { albumId: string }) {
         </div>
       </div>
 
-      <div className="px-8 pb-12 pt-2 space-y-7">
+      <div className="pb-12 pt-2 space-y-7">
         {album.description && (
           <section>
             <h2 className="section-title text-[17px] mb-2">About the album</h2>
@@ -231,7 +230,7 @@ export function AlbumView({ albumId }: { albumId: string }) {
             {tracks.map((song, i) => (
               <div key={`${song.id}-${i}`}>
                 <AlbumTrackRow song={song} index={i} tracks={tracks} />
-                {i < tracks.length - 1 && <div className="h-px bg-ink-hi/[0.05] ml-[112px] mr-3" />}
+                {i < tracks.length - 1 && <div className="h-px bg-ink-hi/[0.05] ml-[52px] mr-3" />}
               </div>
             ))}
           </div>
@@ -247,79 +246,22 @@ function AlbumTrackRow({ song, index, tracks }: { song: Track; index: number; tr
   const currentId = usePlayer((s) => s.queue[s.index]?.id ?? null);
   const drag = useDrag({ track: song });
   const state = useTrackPlayback(song.id);
-  const openMenu = (x: number, y: number): void => {
-    openContextMenu(x, y, trackMenuItems(song));
-  };
   return (
-    <div
-      {...drag.props}
-      onClick={() => playQueue(tracks, index)}
-      onContextMenu={(e) => {
-        e.preventDefault();
-        openMenu(e.clientX, e.clientY);
+    <TrackRow
+      track={song}
+      index={index}
+      showArtwork={false}
+      isCurrent={currentId === song.id}
+      isPlaying={state === "playing"}
+      showLike={false}
+      showDownload={false}
+      alwaysShowMore
+      onPlay={() => playQueue(tracks, index)}
+      onMenu={(x, y) => openContextMenu(x, y, trackMenuItems(song))}
+      rowProps={{
+        ...drag.props,
+        className: drag.dragging ? "opacity-40" : undefined,
       }}
-      className={`fit-host group flex items-center gap-3.5 h-[64px] px-3 rounded-lg cursor-pointer select-none ${
-        currentId === song.id ? "bg-ink-hi/[0.14]" : "hover:bg-ink-hi/[0.05]"
-      } ${drag.dragging ? "opacity-40" : ""}`}
-    >
-      {/* An album's numbers are the sleeve's own — numbered rows, like mobile. */}
-      <div className="w-7 shrink-0 grid place-items-center text-[13px] text-ink-faint tabular-nums">
-        {currentId === song.id ? (
-          state === "playing" ? <EqBars /> : <span className="text-accent">▸</span>
-        ) : (
-          <>
-            <span className="group-hover:hidden">{index + 1}</span>
-            <button
-              onClick={(e) => {
-                e.stopPropagation();
-                playQueue(tracks, index);
-              }}
-              className="hidden group-hover:block text-ink-hi hover:text-ink-hi transition-colors"
-              title={`Play ${song.title}`}
-              aria-label={`Play ${song.title}`}
-            >
-              <Play className="w-3.5 h-3.5 fill-current" />
-            </button>
-          </>
-        )}
-      </div>
-      <div className="flex-1 min-w-0">
-        <div className="flex items-center gap-1.5 text-[16px] font-semibold tracking-[-0.2px] text-ink-hi">
-          {song.explicit && <ExplicitBadge />}
-          <FitText text={shortTitle(song.title)} full={song.title} />
-        </div>
-        <FitText text={song.artist} className="text-[14px] text-ink-dim mt-0.5" />
-      </div>
-      <div className="shrink-0 text-[13px] text-ink-faint tabular-nums">
-        {song.duration > 0 ? fmtTime(song.duration) : ""}
-      </div>
-      <button
-        onClick={(e) => {
-          e.stopPropagation();
-          openMenu(e.clientX, e.clientY);
-        }}
-        title="More options"
-        aria-label={`More options for ${song.title}`}
-        className="p-1.5 rounded-md text-ink-faint hover:text-ink-hi hover:bg-ink-hi/[0.07] transition-colors"
-      >
-        <MoreHorizontal className="w-4 h-4" />
-      </button>
-    </div>
-  );
-}
-
-function ListSkeletonInline() {
-  return (
-    <div className="space-y-0.5">
-      {Array.from({ length: 7 }, (_, i) => (
-        <div key={i} className="flex items-center gap-3 h-[52px] px-3">
-          <div className="skeleton w-10 h-10 rounded-lg" />
-          <div className="flex-1">
-            <div className="skeleton h-3.5 rounded-md w-[36%]" />
-            <div className="skeleton h-3 rounded-md w-[20%] mt-2" />
-          </div>
-        </div>
-      ))}
-    </div>
+    />
   );
 }

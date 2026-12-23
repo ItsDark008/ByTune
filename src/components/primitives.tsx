@@ -695,3 +695,4 @@ export { SegmentedControl, type SegmentedControlProps, type SegmentedOption } fr
 export { Input, Textarea, SearchField, type InputProps, type TextareaProps, type SearchFieldProps } from "./ui/Input";
 export { Badge, StatusPill, type BadgeProps, type StatusDotTone } from "./ui/Badge";
 export { PageHeader, type PageHeaderProps } from "./ui/PageHeader";
+export { TrackRow, type TrackRowProps, type TrackRowDensity } from "./ui/TrackRow";

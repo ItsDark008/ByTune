@@ -23,7 +23,7 @@ import { DownloadBadge } from "../components/TrackList";
 import { CollectionHero, HERO_PLAY } from "../components/CollectionHero";
 import { HERO_ROUND } from "../components/PlaylistHero";
 import { PlayingLight, useRowLight } from "../components/RowLight";
-import { Artwork, EmptyState, EqBars, ExplicitBadge } from "../components/primitives";
+import { Artwork, EmptyState, TrackRow } from "../components/primitives";
 import { playlistHeaderItems, playlistMenuItems } from "../lib/trackActions";
 import { useDrag } from "../lib/dnd";
 import { useSortable, type SortableDragProps } from "../lib/useSortable";
@@ -481,94 +481,31 @@ function PlaylistTrackRow({
   };
 
   return (
-    <div
-      {...drag.props}
-      onDragStart={(e) => {
-        drag.props.onDragStart(e);
-        sortDrag.onDragStart(e);
+    <TrackRow
+      track={track}
+      index={index}
+      isCurrent={isCurrent}
+      isPlaying={playing}
+      lit
+      onPlay={() => playQueue(queue, index, playlist.id)}
+      onMenu={openMenu}
+      onHover={onHover}
+      rowProps={{
+        ...drag.props,
+        onDragStart: (e) => {
+          drag.props.onDragStart(e);
+          sortDrag.onDragStart(e);
+        },
+        onDragEnd: (e) => {
+          drag.props.onDragEnd(e);
+          sortDrag.onDragEnd(e);
+        },
+        onPointerDown: sortDrag.onPointerDown,
+        onPointerMove: sortDrag.onPointerMove,
+        onPointerUp: sortDrag.onPointerUp,
+        onPointerCancel: sortDrag.onPointerCancel,
+        className: drag.dragging ? "opacity-40" : undefined,
       }}
-      onDragEnd={(e) => {
-        drag.props.onDragEnd(e);
-        sortDrag.onDragEnd(e);
-      }}
-      onPointerDown={sortDrag.onPointerDown}
-      onPointerMove={sortDrag.onPointerMove}
-      onPointerUp={sortDrag.onPointerUp}
-      onPointerCancel={sortDrag.onPointerCancel}
-      onMouseEnter={(e) => onHover(e.currentTarget, track.thumb)}
-      onClick={() => playQueue(queue, index, playlist.id)}
-      onContextMenu={(e) => {
-        e.preventDefault();
-        openMenu(e.clientX, e.clientY);
-      }}
-      className={`tl-row fit-host group flex items-center gap-3.5 h-[64px] px-3 rounded-lg cursor-pointer select-none ${
-        isCurrent ? "bg-ink-hi/[0.06]" : "hover:bg-ink-hi/[0.04]"
-      } ${drag.dragging ? "opacity-40" : ""}`}
-    >
-      {isCurrent && <PlayingLight thumb={track.thumb} />}
-      {/* The playlist's own running order: numbered rows, play on hover. */}
-      <div data-ghost-hide className="w-7 shrink-0 grid place-items-center text-[13px] text-ink-faint tabular-nums">
-        {isCurrent && playing ? (
-          <EqBars />
-        ) : (
-          <>
-            <span className={`group-hover:hidden ${isCurrent ? "text-ink-hi font-medium" : ""}`}>{index + 1}</span>
-            <button
-              onClick={(e) => {
-                e.stopPropagation();
-                if (isCurrent) usePlayer.getState().toggle();
-                else playQueue(queue, index, playlist.id);
-              }}
-              className="hidden group-hover:block text-ink-hi hover:text-ink-hi transition-colors"
-              title="Play"
-              aria-label={`Play ${track.title}`}
-            >
-              <Play className="w-3.5 h-3.5 fill-current" />
-            </button>
-          </>
-        )}
-      </div>
-      <Artwork src={track.thumb} className="w-[52px] h-[52px] rounded-lg shrink-0" iconClassName="w-4 h-4" alt="" />
-      <div className="flex-1 min-w-0">
-        <div className="flex items-center gap-1.5 text-[16px] font-semibold tracking-[-0.2px] text-ink-hi">
-          {track.explicit && <ExplicitBadge />}
-          <FitText text={shortTitle(track.title)} full={track.title} />
-        </div>
-        <FitText text={track.artist} className="text-[14px] text-ink-dim mt-0.5" />
-      </div>
-      <div
-        data-ghost-hide
-        className="w-[88px] shrink-0 flex items-center justify-end gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity"
-      >
-        <button
-          onClick={(e) => {
-            e.stopPropagation();
-            toggleLikeSong(track);
-          }}
-          title={liked ? "Remove from Liked" : "Add to Liked"}
-          aria-label={liked ? "Remove from Liked" : "Add to Liked"}
-          className="p-1.5 rounded-md text-ink-faint hover:text-ink-hi hover:bg-ink-hi/[0.07] transition-colors"
-        >
-          <Heart key={liked ? "liked" : "unliked"} className={`w-4 h-4 animate-icon-pop ${liked ? "fill-ink-hi text-ink-hi" : ""}`} />
-        </button>
-        <span className="opacity-80">
-          <DownloadBadge id={track.id} />
-        </span>
-        <button
-          onClick={(e) => {
-            e.stopPropagation();
-            openMenu(e.clientX, e.clientY);
-          }}
-          title="More options"
-          aria-label={`More options for ${track.title}`}
-          className="p-1.5 rounded-md text-ink-faint hover:text-ink-hi hover:bg-ink-hi/[0.07] transition-colors"
-        >
-          <MoreHorizontal className="w-4 h-4" />
-        </button>
-      </div>
-      <div className="w-11 shrink-0 text-right text-xs text-ink-faint tabular-nums">
-        {track.duration > 0 ? fmtTime(track.duration) : "—"}
-      </div>
-    </div>
+    />
   );
 }

@@ -83,6 +83,7 @@ import { setRoomAvatarPrivacy } from "../lib/rooms";
 import { reconnectDiscordRpc } from "../lib/discordRpc";
 import { useDiscord } from "../stores/discord";
 import { Tooltip } from "../components/Tooltip";
+import { Badge, SegmentedControl } from "../components/primitives";
 import { openMoveCard } from "../components/MoveToDrive";
 import { displayNameProblem, normalizeDisplayName } from "../lib/account-validators";
 import { askToDisconnectSpotify, connectSpotify, ipcMessage, useSpotify } from "../lib/spotify";
@@ -287,42 +288,16 @@ function Choice<T extends string>({
   labels: Record<T, string>;
   onChange: (v: T) => void;
 }) {
-  const at = Math.max(0, options.indexOf(value));
-  const refs = useRef<Array<HTMLButtonElement | null>>([]);
-  const go = (k: number): void => {
-    const to = (k + options.length) % options.length;
-    onChange(options[to]);
-    refs.current[to]?.focus();
-  };
   return (
-    <div role="radiogroup" aria-label={label} className="st-choice" style={{ ["--n" as string]: options.length, ["--i" as string]: at } as CSSProperties}>
-      <span aria-hidden className="st-choice-thumb" />
-      {options.map((o, k) => (
-        <button
-          key={o}
-          ref={(el) => {
-            refs.current[k] = el;
-          }}
-          type="button"
-          role="radio"
-          aria-checked={k === at}
-          tabIndex={k === at ? 0 : -1}
-          onClick={() => onChange(o)}
-          onKeyDown={(e) => {
-            if (e.key === "ArrowRight" || e.key === "ArrowDown") {
-              e.preventDefault();
-              go(k + 1);
-            } else if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
-              e.preventDefault();
-              go(k - 1);
-            }
-          }}
-          className="st-choice-option"
-        >
-          {labels[o]}
-        </button>
-      ))}
-    </div>
+    <SegmentedControl
+      asRadioGroup
+      variant="subtle"
+      size="md"
+      ariaLabel={label}
+      value={value}
+      onChange={onChange}
+      options={options.map((o) => ({ key: o, label: labels[o] }))}
+    />
   );
 }
 
@@ -1770,7 +1745,7 @@ function DiscordPane() {
                 <button
                   type="button"
                   onClick={() => void reconnectDiscordRpc()}
-                  className="inline-flex items-center gap-1.5 h-8 px-3 rounded-xl bg-ink-hi/[0.08] hover:bg-ink-hi/[0.14] text-[12px] font-semibold text-ink-hi transition-colors"
+                  className="st-btn"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
                   <span>Reconnect</span>
@@ -1781,10 +1756,10 @@ function DiscordPane() {
         </div>
 
         {/* Live Discord-style mini preview card driven by the exact payload sent to Rust */}
-        <div data-setting-row className="px-4 py-3 border-t border-ink-hi/[0.06]">
+        <div data-setting-row className="px-4 py-3 border-t border-[var(--border-subtle)]">
           <div className="micro-label text-ink-hi/45 mb-2">Live preview</div>
           {preview ? (
-            <div className="rounded-xl bg-black/35 border border-ink-hi/[0.09] p-3 flex items-center gap-3">
+            <div className="rounded-xl bg-[var(--bg-card)] border border-[var(--border-subtle)] p-3 flex items-center gap-3">
               <div className="w-12 h-12 rounded-lg overflow-hidden bg-ink-hi/[0.08] shrink-0 grid place-items-center">
                 {preview.assets?.largeImage ? (
                   <img
@@ -1798,7 +1773,8 @@ function DiscordPane() {
                 )}
               </div>
               <div className="min-w-0 flex-1 space-y-0.5">
-                <div className="text-[10.5px] font-bold uppercase tracking-wider text-indigo-300/90">
+                <div className="inline-flex items-center gap-1.5 text-[10.5px] font-bold uppercase tracking-wider text-ink-dim">
+                  <span className="w-1.5 h-1.5 rounded-full bg-status-discord shrink-0" />
                   {preview.type === 2 ? "Listening to ByTune" : "ByTune"}
                 </div>
                 {preview.details && (
@@ -1810,24 +1786,20 @@ function DiscordPane() {
                     {preview.party ? ` (${preview.party.current} of ${preview.party.max})` : ""}
                   </div>
                 )}
-                <div className="flex flex-wrap items-center gap-1.5 pt-0.5 text-[10.5px] text-ink-hi/50">
+                <div className="flex flex-wrap items-center gap-1.5 pt-1 text-[10.5px] text-ink-hi/50">
                   {preview.assets?.smallText && <span>{preview.assets.smallText}</span>}
-                  {preview.timestamps?.start && preview.timestamps?.end && (
-                    <span className="px-1.5 py-0.5 rounded bg-ink-hi/[0.07] text-ink-hi/70">Timer live</span>
-                  )}
-                  {preview.secrets?.join && (
-                    <span className="px-1.5 py-0.5 rounded bg-emerald-400/15 text-emerald-300">Join enabled</span>
-                  )}
+                  {preview.timestamps?.start && preview.timestamps?.end && <Badge>Timer live</Badge>}
+                  {preview.secrets?.join && <Badge dot="live">Join enabled</Badge>}
                   {!preview.secrets?.join && preview.buttons && preview.buttons.length > 0 && (
-                    <span className="px-1.5 py-0.5 rounded bg-indigo-400/15 text-indigo-200">
+                    <Badge dot="discord">
                       {preview.buttons.length} {preview.buttons.length === 1 ? "button" : "buttons"}
-                    </span>
+                    </Badge>
                   )}
                 </div>
               </div>
             </div>
           ) : (
-            <div className="rounded-xl bg-ink-hi/[0.03] border border-dashed border-ink-hi/[0.08] px-3 py-3 text-[12px] text-ink-hi/45">
+            <div className="rounded-xl bg-ink-hi/[0.03] border border-dashed border-[var(--border-subtle)] px-3 py-3 text-[12px] text-ink-hi/45">
               Nothing shared right now — play a song or join a Room to preview your Discord status.
             </div>
           )}

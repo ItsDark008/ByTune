@@ -9,8 +9,8 @@
  * YouTube's continuation token, exactly like the phone.
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Disc3, LayoutGrid, ListMusic, ListPlus, ListStart, Mic, MoreVertical, Music2, Play, SearchX, User, X, type LucideIcon } from "lucide-react";
-import { Artwork, EqBars, ErrorState, ExplicitBadge, IconBtn, ListSkeleton, Pills } from "../components/primitives";
+import { Disc3, LayoutGrid, ListMusic, ListPlus, ListStart, Mic, MoreHorizontal, Music2, Play, SearchX, User, X, type LucideIcon } from "lucide-react";
+import { Artwork, EmptyState, ErrorState, ExplicitBadge, IconBtn, ListSkeleton, Pills, TrackRow } from "../components/primitives";
 import { ArtistThumbnail } from "../components/ArtistThumbnail";
 import { useArtistStill } from "../lib/artistArtwork";
 import { browseMenuItems, trackMenuItems } from "../lib/trackActions";
@@ -19,7 +19,7 @@ import { playPlaylist } from "../lib/playlist";
 import { useDrag } from "../lib/dnd";
 import { fmtTime, shortTitle } from "../lib/format";
 import { FitText } from "../components/FitText";
-import { HoverLight, PlayingLight, useRowLight } from "../components/RowLight";
+import { HoverLight, useRowLight } from "../components/RowLight";
 import { usePlayer, useTrackPlayback } from "../stores/player";
 import { useRecents } from "../stores/recents";
 import { recentLine, useRecentItems, type RecentItem } from "../stores/recentItems";
@@ -85,81 +85,51 @@ function SongSearchRow({ song, onPlay, onHover }: { song: Track; onPlay: () => v
   const drag = useDrag({ track: song });
   const state = useTrackPlayback(song.id);
   const tint = tintHoverHandlers(song.thumb);
-  const openMenu = (x: number, y: number): void => {
-    openContextMenu(x, y, trackMenuItems(song));
-  };
   return (
-    <div
-      {...drag.props}
-      onMouseEnter={(e) => {
-        tint.onMouseEnter();
-        onHover(e.currentTarget, song.thumb);
-      }}
-      onMouseLeave={tint.onMouseLeave}
-      onClick={onPlay}
-      onContextMenu={(e) => {
-        e.preventDefault();
-        openMenu(e.clientX, e.clientY);
-      }}
-      className={`tl-row fit-host group flex items-center gap-3.5 h-[64px] px-3 rounded-lg cursor-pointer select-none ${
-        state ? "bg-ink-hi/[0.06]" : "hover:bg-ink-hi/[0.04]"
-      } ${drag.dragging ? "opacity-40" : ""}`}
-    >
-      {/* The playing song keeps a soft light of its own cover. */}
-      {state && <PlayingLight thumb={song.thumb} />}
-      <span className="relative shrink-0">
-        <Artwork src={song.thumb} className="w-[52px] h-[52px] rounded-lg" iconClassName="w-4 h-4" alt="" />
-        {state === "playing" && (
-          <span className="absolute inset-0 grid place-items-center rounded-lg bg-black/50">
-            <EqBars />
-          </span>
-        )}
-      </span>
-      {/* Search keeps full titles, so you can see why a song matched. */}
-      <div className="flex-1 min-w-0">
-        <div className="flex items-center gap-1.5 text-[16px] font-semibold tracking-[-0.2px] text-ink-hi">
-          {song.explicit && <ExplicitBadge />}
-          <FitText text={song.title} />
+    <TrackRow
+      track={song}
+      fullTitle
+      lit
+      isCurrent={!!state}
+      isPlaying={state === "playing"}
+      artworkEqOverlay
+      showLike={false}
+      showDownload={false}
+      alwaysShowMore
+      onPlay={onPlay}
+      onMenu={(x, y) => openContextMenu(x, y, trackMenuItems(song))}
+      onHover={onHover}
+      extraActions={
+        <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity shrink-0">
+          <IconBtn
+            icon={ListStart}
+            size="sm"
+            title="Play next"
+            onClick={(e) => {
+              e.stopPropagation();
+              usePlayer.getState().addToQueue([song], true);
+              useUI.getState().toast(`"${shortTitle(song.title)}" plays next`);
+            }}
+          />
+          <IconBtn
+            icon={ListPlus}
+            size="sm"
+            title="Add to queue"
+            onClick={(e) => {
+              e.stopPropagation();
+              const added = usePlayer.getState().addToQueue([song]);
+              useUI.getState().toast(added ? "Added to queue" : "Already in your queue");
+            }}
+          />
         </div>
-        <FitText text={song.artist} className="text-[14px] text-ink-dim mt-0.5" />
-      </div>
-      <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity shrink-0">
-        <IconBtn
-          icon={ListStart}
-          size="sm"
-          title="Play next"
-          onClick={(e) => {
-            e.stopPropagation();
-            usePlayer.getState().addToQueue([song], true);
-            useUI.getState().toast(`"${shortTitle(song.title)}" plays next`);
-          }}
-        />
-        <IconBtn
-          icon={ListPlus}
-          size="sm"
-          title="Add to queue"
-          onClick={(e) => {
-            e.stopPropagation();
-            const added = usePlayer.getState().addToQueue([song]);
-            useUI.getState().toast(added ? "Added to queue" : "Already in your queue");
-          }}
-        />
-      </div>
-      <div className="shrink-0 text-[13px] text-ink-faint tabular-nums">
-        {song.duration > 0 ? fmtTime(song.duration) : ""}
-      </div>
-      <button
-        onClick={(e) => {
-          e.stopPropagation();
-          openMenu(e.clientX, e.clientY);
-        }}
-        title="More options"
-        aria-label={`More options for ${song.title}`}
-        className="p-1.5 rounded-md text-ink-faint hover:text-ink-hi hover:bg-ink-hi/[0.07] transition-colors"
-      >
-        <MoreVertical className="w-4 h-4" />
-      </button>
-    </div>
+      }
+      rowProps={{
+        ...drag.props,
+        onMouseEnter: () => tint.onMouseEnter(),
+        onMouseLeave: tint.onMouseLeave,
+        className: drag.dragging ? "opacity-40" : undefined,
+      }}
+    />
   );
 }
 
@@ -343,7 +313,7 @@ function TopResultCard({ song, onPlay }: { song: Track; onPlay: () => void }) {
           }}
           className="p-2 rounded-full text-ink-faint hover:text-ink-hi hover:bg-ink-hi/[0.08] transition-colors"
         >
-          <MoreVertical className="w-5 h-5" />
+          <MoreHorizontal className="w-5 h-5" />
         </button>
       </div>
       <div className="flex items-center gap-2.5 mt-3">
@@ -577,13 +547,11 @@ export function SearchView() {
     return (
       <div className="space-y-10">
         <RecentlyOpened />
-        <div className="flex flex-col items-center text-center py-16">
-          <SearchX className="w-10 h-10 text-ink-ghost mb-4" />
-          <div className="text-[15px] font-semibold text-ink-hi">Search ByTune</div>
-          <p className="text-[13px] text-ink-dim mt-1.5 max-w-sm leading-relaxed">
-            Find songs, albums, artists and playlists from YouTube Music. Press Ctrl+F anywhere to jump into search.
-          </p>
-        </div>
+        <EmptyState
+          icon={SearchX}
+          title="Search ByTune"
+          body="Find songs, albums, artists and playlists from YouTube Music. Press Ctrl+F anywhere to jump into search."
+        />
       </div>
     );
   }
@@ -634,11 +602,11 @@ export function SearchView() {
       {!error && loading && <ListSkeleton rows={9} />}
 
       {!error && !loading && rows.length === 0 && (
-        <div className="flex flex-col items-center text-center py-16 animate-fade-in">
-          <SearchX className="w-10 h-10 text-ink-ghost mb-4" />
-          <div className="text-[15px] font-semibold text-ink-hi">No results for “{trimmed}”</div>
-          <p className="text-[13px] text-ink-dim mt-1.5">Check the spelling, or try a different keyword.</p>
-        </div>
+        <EmptyState
+          icon={SearchX}
+          title={`No results for “${trimmed}”`}
+          body="Check the spelling, or try a different keyword."
+        />
       )}
 
       {!error && !loading && rows.length > 0 && (

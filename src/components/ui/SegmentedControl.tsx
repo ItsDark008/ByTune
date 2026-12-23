@@ -18,6 +18,8 @@ export interface SegmentedControlProps<K extends string> {
   size?: "sm" | "md";
   /** Stretch options to equal width. */
   fullWidth?: boolean;
+  /** Render ARIA radiogroup/radio semantics with arrow-key navigation (used by Settings Choice). */
+  asRadioGroup?: boolean;
   ariaLabel?: string;
   className?: string;
 }
@@ -33,6 +35,7 @@ export function SegmentedControl<K extends string>({
   variant = "pill",
   size = "md",
   fullWidth = false,
+  asRadioGroup = false,
   ariaLabel,
   className = "",
 }: SegmentedControlProps<K>) {
@@ -70,10 +73,19 @@ export function SegmentedControl<K extends string>({
   const radiusCls = variant === "pill" ? "rounded-full" : "rounded-[10px]";
   const trackRadiusCls = variant === "pill" ? "rounded-full" : "rounded-[12px]";
 
+  const activeIdx = Math.max(0, options.findIndex((o) => o.key === value));
+  const moveRadio = (nextIdx: number): void => {
+    const to = (nextIdx + options.length) % options.length;
+    const opt = options[to];
+    if (!opt || opt.disabled) return;
+    onChange(opt.key);
+    itemRefs.current[opt.key]?.focus();
+  };
+
   return (
     <div
       ref={trackRef}
-      role="tablist"
+      role={asRadioGroup ? "radiogroup" : "tablist"}
       aria-label={ariaLabel}
       className={`relative inline-flex items-center p-[3px] bg-ink-hi/[0.06] border border-[var(--border-subtle)] select-none ${trackRadiusCls} ${
         fullWidth ? "w-full" : ""
@@ -92,7 +104,7 @@ export function SegmentedControl<K extends string>({
         />
       )}
 
-      {options.map((opt) => {
+      {options.map((opt, idx) => {
         const active = opt.key === value;
         const Icon = opt.icon;
         const showBadge = opt.badge !== undefined && opt.badge !== 0 && opt.badge !== "";
@@ -103,12 +115,27 @@ export function SegmentedControl<K extends string>({
               itemRefs.current[opt.key] = el;
             }}
             type="button"
-            role="tab"
-            aria-selected={active}
+            role={asRadioGroup ? "radio" : "tab"}
+            aria-checked={asRadioGroup ? active : undefined}
+            aria-selected={asRadioGroup ? undefined : active}
+            tabIndex={asRadioGroup ? (idx === activeIdx ? 0 : -1) : undefined}
             disabled={opt.disabled}
             onClick={() => {
               if (!opt.disabled && opt.key !== value) onChange(opt.key);
             }}
+            onKeyDown={
+              asRadioGroup
+                ? (e) => {
+                    if (e.key === "ArrowRight" || e.key === "ArrowDown") {
+                      e.preventDefault();
+                      moveRadio(idx + 1);
+                    } else if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
+                      e.preventDefault();
+                      moveRadio(idx - 1);
+                    }
+                  }
+                : undefined
+            }
             className={`relative z-10 inline-flex items-center justify-center gap-1.5 font-medium whitespace-nowrap transition-colors duration-150 disabled:opacity-40 disabled:pointer-events-none ${heightCls} ${radiusCls} ${
               fullWidth ? "flex-1 min-w-0" : ""
             } ${

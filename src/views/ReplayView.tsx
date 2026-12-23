@@ -12,10 +12,10 @@
  * your listening waveform with your biggest day. Share draws a story-sized
  * card (lib/replayCard).
  */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
-import { createPortal } from "react-dom";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { Check, ChevronLeft, ChevronRight, Clock3, Copy, Download, Play, Share2, X } from "lucide-react";
-import { Artwork, Btn, EmptyState, ErrorState } from "../components/primitives";
+import { Artwork, Btn, EmptyState, ErrorState, Modal, SegmentedControl } from "../components/primitives";
+import { Tooltip } from "../components/Tooltip";
 import { DitherGlow } from "../components/DitherGlow";
 import { SoftShadow } from "../components/SoftShadow";
 import { RW_DISC_SHADOW, RW_SLEEVE_SHADOW } from "./MoodView";
@@ -441,30 +441,15 @@ export function ReplayView() {
 /* ------------------------------------------------------------ period switch */
 
 function PeriodSwitch({ value, onChange }: { value: ReplayPeriod; onChange: (k: ReplayPeriod) => void }) {
-  const refs = useRef<Partial<Record<ReplayPeriod, HTMLButtonElement | null>>>({});
-  const [thumb, setThumb] = useState<{ x: number; w: number } | null>(null);
-  useLayoutEffect(() => {
-    const el = refs.current[value];
-    if (el) setThumb({ x: el.offsetLeft, w: el.offsetWidth });
-  }, [value]);
   return (
-    <div className="rp-seg" role="tablist" aria-label="Replay period">
-      {thumb && <span className="rp-seg-thumb" style={{ transform: `translateX(${thumb.x}px)`, width: thumb.w }} aria-hidden />}
-      {PERIODS.map((p) => (
-        <button
-          key={p.key}
-          ref={(el) => {
-            refs.current[p.key] = el;
-          }}
-          role="tab"
-          aria-selected={p.key === value}
-          onClick={() => onChange(p.key)}
-          className={p.key === value ? "text-black" : "text-ink-dim hover:text-ink-hi"}
-        >
-          {p.label}
-        </button>
-      ))}
-    </div>
+    <SegmentedControl
+      variant="pill"
+      size="md"
+      ariaLabel="Replay period"
+      value={value}
+      onChange={onChange}
+      options={PERIODS.map((p) => ({ key: p.key, label: p.label }))}
+    />
   );
 }
 
@@ -1031,17 +1016,20 @@ function Pattern({
               {weeks.flat().map((d, i) => {
                 if (!d) return <span key={`g${i}`} />;
                 const tip = d.ahead ? undefined : dayTip(d);
-                const col = i % 7;
-                return (
+                const cell = (
                   <span
-                    key={d.date}
-                    className={`rp-cal-day ${level(d)} ${tip ? "rp-tip" : ""} ${d.date === best?.date ? "is-best" : ""}`}
-                    data-tip={tip}
-                    data-side={col < 2 ? "start" : col > 4 ? "end" : undefined}
+                    className={`rp-cal-day ${level(d)} ${d.date === best?.date ? "is-best" : ""}`}
                     style={{ "--i": i } as CSSProperties}
                   >
                     {Number(d.date.slice(8))}
                   </span>
+                );
+                return tip ? (
+                  <Tooltip key={d.date} label={tip}>
+                    {cell}
+                  </Tooltip>
+                ) : (
+                  <span key={d.date}>{cell}</span>
                 );
               })}
             </div>
@@ -1081,17 +1069,6 @@ function ShareSheet({ make, fileName, onClose }: { make: () => Promise<Blob>; fi
     };
   }, []);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent): void => {
-      if (e.key === "Escape") {
-        e.stopPropagation();
-        onClose();
-      }
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [onClose]);
-
   const copy = async (): Promise<void> => {
     if (!card) return;
     try {
@@ -1112,11 +1089,17 @@ function ShareSheet({ make, fileName, onClose }: { make: () => Promise<Blob>; fi
     }
   };
 
-  // On the page root, like the app's other overlays: inside the page, the window frame would offset it.
-  return createPortal(
-    <div className="rp-share-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()} role="dialog" aria-modal="true" aria-label="Share your Replay">
-      <div className="rp-share">
-        <SoftShadow shadows={[{ x: 0, y: 30, blur: 80, alpha: 0.6 }]} radius={24} />
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      ariaLabel="Share your Replay"
+      showCloseButton={false}
+      radius={24}
+      size="custom"
+      className="w-[min(760px,calc(100vw-48px))] !p-[26px]"
+    >
+      <div className="grid grid-cols-1 md:grid-cols-[300px_minmax(0,1fr)] gap-[30px]">
         {/* The card's shadow sits on a shell: the card itself clips its picture. */}
         <div className="rp-share-shell">
           <SoftShadow shadows={[{ x: 0, y: 18, blur: 40, alpha: 0.5 }]} radius={18} />
@@ -1134,12 +1117,12 @@ function ShareSheet({ make, fileName, onClose }: { make: () => Promise<Blob>; fi
           <p className="text-[14px] text-ink-dim mt-2 leading-relaxed">
             Your minutes, your top songs and artists, and your top song's record — one card, sized for a story.
           </p>
-          {failed && <p className="text-[13.5px] text-red-300 mt-4">The card couldn't be drawn. Close this and try again.</p>}
+          {failed && <p className="text-[13.5px] text-status-danger mt-4">The card couldn't be drawn. Close this and try again.</p>}
           <div className="mt-7 flex flex-col gap-2.5">
             <Btn variant="white" icon={copied ? Check : Copy} onClick={() => void copy()} disabled={!card}>
               {copied ? "Copied" : "Copy image"}
             </Btn>
-            <Btn variant="glass" icon={Download} onClick={() => void save()} disabled={!card}>
+            <Btn variant="subtle" icon={Download} onClick={() => void save()} disabled={!card}>
               Save image
             </Btn>
           </div>
@@ -1148,7 +1131,6 @@ function ShareSheet({ make, fileName, onClose }: { make: () => Promise<Blob>; fi
           </p>
         </div>
       </div>
-    </div>,
-    document.body
+    </Modal>
   );
 }

@@ -49,6 +49,7 @@
  */
 import { useEffect, useRef, useState, type ReactNode, type FocusEvent } from "react";
 import { FoldVertical, Loader2, UnfoldVertical } from "lucide-react";
+import { useSettings } from "../stores/settings";
 import {
   SpCheck,
   SpCoverNote,
@@ -89,19 +90,18 @@ const BAR_SHADE = "linear-gradient(90deg, rgba(0,0,0,0.15) 0%, rgba(0,0,0,0.55) 
     and the square miniplayer can't be dragged below 233px. */
 const BAR_MAX_H = 175;
 
-/** like-burst confetti — flight target (--tx/--ty), spin (--rot), size and
-    shade of each square in the Spotify-style "added" celebration */
+/** Monochrome-first like-burst confetti — white/silver particles matching ByTune's design language. */
 const LIKE_CONFETTI = [
-  { size: 4, color: "#1ed760", tx: -3, ty: -17, rot: 95, delay: 0 },
-  { size: 3, color: "#9af0b4", tx: 7, ty: -15, rot: -60, delay: 20 },
-  { size: 3, color: "#169c46", tx: 15, ty: -7, rot: 140, delay: 10 },
-  { size: 4, color: "#1ed760", tx: 18, ty: 3, rot: -110, delay: 30 },
-  { size: 3, color: "#b7f5c4", tx: 13, ty: 12, rot: 70, delay: 0 },
-  { size: 3, color: "#169c46", tx: 2, ty: 17, rot: -150, delay: 25 },
-  { size: 4, color: "#1ed760", tx: -10, ty: 14, rot: 120, delay: 15 },
-  { size: 3, color: "#9af0b4", tx: -17, ty: 5, rot: -90, delay: 35 },
-  { size: 3, color: "#1ed760", tx: -18, ty: -6, rot: 60, delay: 20 },
-  { size: 3, color: "#169c46", tx: -11, ty: -14, rot: -45, delay: 0 },
+  { size: 4, color: "#ffffff", tx: -3, ty: -17, rot: 95, delay: 0 },
+  { size: 3, color: "rgba(255,255,255,0.75)", tx: 7, ty: -15, rot: -60, delay: 20 },
+  { size: 3, color: "rgba(255,255,255,0.55)", tx: 15, ty: -7, rot: 140, delay: 10 },
+  { size: 4, color: "#ffffff", tx: 18, ty: 3, rot: -110, delay: 30 },
+  { size: 3, color: "rgba(255,255,255,0.85)", tx: 13, ty: 12, rot: 70, delay: 0 },
+  { size: 3, color: "rgba(255,255,255,0.55)", tx: 2, ty: 17, rot: -150, delay: 25 },
+  { size: 4, color: "#ffffff", tx: -10, ty: 14, rot: 120, delay: 15 },
+  { size: 3, color: "rgba(255,255,255,0.75)", tx: -17, ty: 5, rot: -90, delay: 35 },
+  { size: 3, color: "#ffffff", tx: -18, ty: -6, rot: 60, delay: 20 },
+  { size: 3, color: "rgba(255,255,255,0.55)", tx: -11, ty: -14, rot: -45, delay: 0 },
 ];
 
 /** Copy-link glyph — Spotify's exact filled tray-arrow (16px grid). */
@@ -204,7 +204,16 @@ export function PipApp() {
   const [copied, setCopied] = useState(false);
   const copiedTimer = useRef<number | null>(null);
   /** dominant colour of the current artwork — the card's loading backdrop */
-  const [ambient, setAmbient] = useState("#282828");
+  const [ambient, setAmbient] = useState("rgb(var(--panel))");
+  const reduceAnimation = useSettings((s) => s.reduceAnimation);
+  const reduceDynamicBlur = useSettings((s) => s.reduceDynamicBlur);
+  const liquidGlass = useSettings((s) => s.liquidGlass);
+  useEffect(() => {
+    const root = document.documentElement;
+    root.classList.toggle("reduce-motion", reduceAnimation);
+    root.classList.toggle("reduce-blur", reduceDynamicBlur);
+    root.classList.toggle("noglass", !liquidGlass);
+  }, [reduceAnimation, reduceDynamicBlur, liquidGlass]);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const zoneRef = useRef<HTMLDivElement | null>(null);
   /** the compact bar (the window's height says, as pip.ts sized it) or the square */
@@ -309,7 +318,7 @@ export function PipApp() {
      thumbs) — the previous neutral stays. */
   useEffect(() => {
     if (!thumb) {
-      setAmbient("#282828");
+      setAmbient("rgb(var(--panel))");
       return;
     }
     let cancelled = false;
@@ -489,13 +498,12 @@ export function PipApp() {
       >
         <span key={snap?.liked ? "liked" : "unliked"} className="icon-swap">
           {snap?.liked ? (
-            <SpCheck className={`${icon} text-[#1ed760]`} />
+            <SpCheck className={`${icon} text-ink-hi`} />
           ) : (
-            <SpPlus className={`${icon} text-white/70 hover:text-white`} />
+            <SpPlus className={`${icon} text-ink-hi/70 hover:text-ink-hi`} />
           )}
         </span>
-        {/* like-burst overlay — green check disc + expanding ring + green
-            confetti squares; purely visual (pointer-transparent) */}
+        {/* Monochrome like-burst overlay; purely visual (pointer-transparent). */}
         {likeBurst && (
           <span aria-hidden className="pointer-events-none absolute left-1/2 top-1/2 z-10 h-0 w-0">
             {LIKE_CONFETTI.map((p, i) => (
@@ -518,14 +526,14 @@ export function PipApp() {
               />
             ))}
             <span
-              className="absolute block rounded-full border-2 border-[#1d7a3c]"
+              className="absolute block rounded-full border-2 border-white/60"
               style={{ width: 28, height: 28, left: -14, top: -14, animation: "pip-like-ring 800ms ease-out both" }}
             />
             <span
-              className="absolute grid place-items-center rounded-full bg-[#1ed760]"
+              className="absolute grid place-items-center rounded-full bg-primary text-on-primary"
               style={{ width: 27, height: 27, left: -13.5, top: -13.5, animation: "pip-like-pop 850ms ease-out both" }}
             >
-              <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="#000" strokeWidth="2.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
                 <path d="M5.5 12.5l4.4 4.4L18.5 8.3" />
               </svg>
             </span>
@@ -594,7 +602,7 @@ export function PipApp() {
           </div>
 
           <div data-tauri-drag="" className="relative flex min-h-0 flex-1 items-center gap-2.5 px-2 pb-[3px]">
-            <div className="h-20 w-20 shrink-0 overflow-hidden rounded-lg bg-[#181818] shadow-[0_2px_10px_rgba(0,0,0,0.5)]">
+            <div className="h-20 w-20 shrink-0 overflow-hidden rounded-lg bg-surface shadow-[0_2px_10px_rgba(0,0,0,0.5)]">
               {thumb ? (
                 <img key={trackId ?? "none"} src={thumb} alt="" draggable={false} className="animate-art-in h-full w-full object-cover" />
               ) : (
@@ -797,7 +805,7 @@ export function PipApp() {
                       }`}
                       style={noDragRegion}
                     >
-                      <div className="w-[96px] rounded-xl bg-[#282828] px-2.5 py-2 shadow-elev">
+                      <div className="w-[96px] rounded-xl bg-panel px-2.5 py-2 shadow-elev">
                         <input
                           type="range"
                           aria-label="Volume"
@@ -910,7 +918,7 @@ export function PipApp() {
                   expanded ? "translate-y-0 opacity-100 duration-200 ease-out" : "pointer-events-none -translate-y-full opacity-0 duration-[250ms] ease-in"
                 }`}
               >
-                <SpGrip className="h-6 w-6 text-[#b3b3b3]" />
+                <SpGrip className="h-6 w-6 text-ink-dim" />
                 {/* 20px hit boxes around the 12px marks — same look, easier to hit */}
                 <button
                   type="button"

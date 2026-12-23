@@ -16,11 +16,10 @@ import { cancelDownload, startDownload } from "../lib/downloads";
 import { collectionFacts } from "../lib/collection";
 import { fmtTime, shortTitle } from "../lib/format";
 import { upgradeArtwork } from "../lib/artwork";
-import { Artwork, EmptyState, IconBtn } from "../components/primitives";
-import { FitText } from "../components/FitText";
+import { Artwork, EmptyState, IconBtn, TrackRow } from "../components/primitives";
 import { CollectionHero, HERO_PLAY } from "../components/CollectionHero";
 import { HERO_ROUND } from "../components/PlaylistHero";
-import { PlayingLight, useRowLight } from "../components/RowLight";
+import { useRowLight } from "../components/RowLight";
 import type { Track } from "../types";
 
 /** The cover: grey until the song is saved, filling with its colour from the bottom as it comes in. */
@@ -80,54 +79,45 @@ function DownloadRow({
   const drag = useDrag({ track: item.track });
   const tint = tintHoverHandlers(item.track.thumb);
   const isCurrent = usePlayer((s) => s.queue[s.index]?.id === item.track.id);
+  const playing = usePlayer((s) => s.playing);
   const busy = item.status === "downloading" || item.status === "queued";
   return (
-    <div
-      {...drag.props}
-      onMouseEnter={(e) => {
-        tint.onMouseEnter();
-        onHover(e.currentTarget, item.track.thumb);
+    <TrackRow
+      track={item.track}
+      isCurrent={isCurrent}
+      isPlaying={playing}
+      lit
+      showLike={false}
+      showDownload={false}
+      alwaysShowMore={busy}
+      leadingSlot={<DownloadCover item={item} />}
+      statusSlot={
+        <div className="w-44 shrink-0 text-[13px] tabular-nums">
+          <StatusText item={item} />
+        </div>
+      }
+      extraActions={
+        <div onClick={(e) => e.stopPropagation()} className="flex items-center justify-end gap-0.5">
+          {item.status === "failed" && (
+            <IconBtn icon={RotateCcw} title="Retry download" onClick={() => void startDownload(item.track)} size="sm" />
+          )}
+          {busy && <IconBtn icon={X} title="Cancel download" danger onClick={() => cancelDownload(item.track.id)} size="sm" />}
+          {item.status === "done" && item.path && (
+            <IconBtn icon={FolderOpen} title="Show in folder" onClick={() => window.bytune?.revealPath(item.path!)} size="sm" />
+          )}
+          {!busy && <IconBtn icon={X} title="Remove from list" danger onClick={() => onRemove(item.track.id)} size="sm" />}
+        </div>
+      }
+      onPlay={onPlay}
+      onMenu={onOpenMenu}
+      onHover={onHover}
+      rowProps={{
+        ...drag.props,
+        onMouseEnter: () => tint.onMouseEnter(),
+        onMouseLeave: tint.onMouseLeave,
+        className: drag.dragging ? "opacity-40" : undefined,
       }}
-      onMouseLeave={tint.onMouseLeave}
-      onClick={onPlay}
-      onContextMenu={(e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        onOpenMenu(e.clientX, e.clientY);
-      }}
-      className={`tl-row fit-host group flex items-center gap-3.5 h-[66px] px-3 rounded-lg select-none ${onPlay ? "cursor-pointer" : ""} ${
-        isCurrent ? "bg-ink-hi/[0.06]" : "hover:bg-ink-hi/[0.04]"
-      } ${drag.dragging ? "opacity-40" : ""}`}
-    >
-      {isCurrent && <PlayingLight thumb={item.track.thumb} />}
-      <DownloadCover item={item} />
-      <div className="flex-1 min-w-0">
-        <FitText text={shortTitle(item.track.title)} full={item.track.title} className="text-[16px] font-semibold tracking-[-0.2px] text-ink-hi" />
-        <FitText text={item.track.artist} className="text-[14px] text-ink-dim mt-0.5" />
-      </div>
-      <div className="w-44 shrink-0 text-[13px] tabular-nums">
-        <StatusText item={item} />
-      </div>
-      {/* While a song is on the way, Cancel stays in reach; otherwise the actions show on hover. */}
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className={`w-24 shrink-0 flex items-center justify-end gap-0.5 transition-opacity ${
-          busy ? "" : "opacity-0 group-hover:opacity-100 focus-within:opacity-100"
-        }`}
-      >
-        {item.status === "failed" && (
-          <IconBtn icon={RotateCcw} title="Retry download" onClick={() => void startDownload(item.track)} size="sm" />
-        )}
-        {busy && <IconBtn icon={X} title="Cancel download" danger onClick={() => cancelDownload(item.track.id)} size="sm" />}
-        {item.status === "done" && item.path && (
-          <IconBtn icon={FolderOpen} title="Show in folder" onClick={() => window.bytune?.revealPath(item.path!)} size="sm" />
-        )}
-        {!busy && <IconBtn icon={X} title="Remove from list" danger onClick={() => onRemove(item.track.id)} size="sm" />}
-      </div>
-      <div className="w-11 shrink-0 text-right text-xs text-ink-faint tabular-nums">
-        {item.track.duration > 0 ? fmtTime(item.track.duration) : "—"}
-      </div>
-    </div>
+    />
   );
 }
 

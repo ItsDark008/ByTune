@@ -203,10 +203,16 @@ export function LyricsView({
   }
 
   return (
-    <div className="flex flex-col flex-1 min-h-0">
+    <div
+      className="flex flex-col flex-1 min-h-0"
+      style={{
+        WebkitMaskImage: "linear-gradient(to bottom, transparent 0%, #000 8%, #000 92%, transparent 100%)",
+        maskImage: "linear-gradient(to bottom, transparent 0%, #000 8%, #000 92%, transparent 100%)",
+      }}
+    >
       <pre
-        className={`relative flex-1 min-h-0 overflow-y-auto whitespace-pre-wrap font-sans text-ink-dim ${
-          hero ? "h-full text-[17px] leading-8 py-2" : large ? "h-full text-[15px] leading-7 py-2" : "text-[13px] leading-6 py-2"
+        className={`scroll-host relative flex-1 min-h-0 overflow-y-auto whitespace-pre-wrap font-sans text-ink-hi/85 ${
+          hero ? "h-full text-[17px] leading-8 py-6" : large ? "h-full text-[15px] leading-7 py-6" : "text-[13px] leading-6 py-4"
         }`}
       >
         {staticText}

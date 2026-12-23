@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Mic } from "lucide-react";
-import { Artwork, PlayOverlay, ShelfScroller, ShelfSkeleton } from "../components/primitives";
+import { Artwork, ErrorState, PageHeader, PlayOverlay, ShelfScroller, ShelfSkeleton } from "../components/primitives";
 import { FitText } from "../components/FitText";
 import { requireBridge } from "../lib/bridge";
 import { trackMenuItems } from "../lib/trackActions";
@@ -78,6 +78,7 @@ function PodcastCard({
 export function PodcastsView() {
   // null while the podcasts page loads; [] when it couldn't be had.
   const [shelves, setShelves] = useState<PodcastShelf[] | null>(podcastCache?.shelves ?? null);
+  const [retryNonce, setRetryNonce] = useState(0);
   const navigate = useUI((s) => s.navigate);
   const playQueue = usePlayer((s) => s.playQueue);
 
@@ -89,15 +90,11 @@ export function PodcastsView() {
     return () => {
       alive = false;
     };
-  }, []);
+  }, [retryNonce]);
 
   return (
-    <div className="pt-2">
-      <h1 className="font-display text-[34px] font-extrabold tracking-[-0.03em] text-ink-hi flex items-center gap-3">
-        <Mic className="w-7 h-7 text-ink-hi/80" />
-        Podcasts
-      </h1>
-      <p className="text-[13px] text-ink-dim mt-1 mb-7">Popular in your region on YouTube Music</p>
+    <div>
+      <PageHeader icon={Mic} title="Podcasts" subtitle="Popular in your region on YouTube Music" className="mb-2" />
 
       {shelves === null ? (
         <div className="space-y-8">
@@ -105,7 +102,15 @@ export function PodcastsView() {
           <ShelfSkeleton />
         </div>
       ) : shelves.length === 0 ? (
-        <p className="text-[14px] text-ink-dim">Podcasts couldn't be loaded right now. Try again in a moment.</p>
+        <ErrorState
+          title="Couldn't load podcasts"
+          body="This is usually a connection hiccup. Give it another try."
+          onRetry={() => {
+            podcastCache = null;
+            setShelves(null);
+            setRetryNonce((n) => n + 1);
+          }}
+        />
       ) : (
         <div className="space-y-8">
           {shelves.map((shelf, i) => (

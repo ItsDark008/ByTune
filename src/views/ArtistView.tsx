@@ -5,11 +5,11 @@
  * YouTube's section carousels in their original order, and "About the artist".
  */
 import { useEffect, useRef, useState } from "react";
-import { ChevronRight, Heart, ListPlus, MoreHorizontal, MoreVertical, Play, Shuffle, User } from "lucide-react";
-import { Artwork, EqBars, ErrorState, ExplicitBadge, HeroSkeleton, ListSkeleton, ShelfScroller } from "../components/primitives";
+import { ChevronRight, Heart, ListPlus, MoreHorizontal, Play, Shuffle, User } from "lucide-react";
+import { Artwork, ErrorState, HeroSkeleton, ListSkeleton, ShelfScroller, TrackRow } from "../components/primitives";
 import { trackMenuItems } from "../lib/trackActions";
 import { useDrag } from "../lib/dnd";
-import { fmtTime, shortTitle, titleStep } from "../lib/format";
+import { shortTitle, titleStep } from "../lib/format";
 import { FitText } from "../components/FitText";
 import { pageColors, useArtworkPalette } from "../lib/palette";
 import { upgradeArtwork } from "../lib/artwork";
@@ -67,15 +67,21 @@ function SectionCard({ item }: { item: HomeItem }) {
   };
 
   return (
-    <button onClick={onOpen} className="fit-host group w-[172px] shrink-0 text-left cursor-pointer">
-      <Artwork
-        src={thumb}
-        className={round ? "w-[172px] h-[172px] rounded-full" : "w-[172px] h-[172px] rounded-[10px]"}
-        iconClassName="w-7 h-7"
-        alt=""
-      />
-      <FitText lines={2} text={shortTitle(title)} full={title} className="mt-2 text-[14px] font-semibold text-ink-hi leading-snug" />
-      <FitText text={subtitle} className="text-[12.5px] text-ink-dim mt-0.5" />
+    <button
+      onClick={onOpen}
+      className="fit-host group w-[184px] shrink-0 p-2 rounded-xl text-left cursor-pointer hover:bg-ink-hi/[0.08] transition-colors active:scale-[0.98]"
+    >
+      <div className={`w-[168px] h-[168px] overflow-hidden ${round ? "rounded-full" : "rounded-xl"}`}>
+        <Artwork
+          src={thumb}
+          rounded={round ? "rounded-full" : "rounded-xl"}
+          className="w-full h-full transition-transform duration-300 group-hover:scale-[1.04]"
+          iconClassName="w-7 h-7"
+          alt=""
+        />
+      </div>
+      <FitText lines={2} text={shortTitle(title)} full={title} className="mt-2.5 text-[15px] font-semibold text-ink-hi leading-snug" />
+      <FitText text={subtitle} className="text-[13px] text-ink-dim mt-0.5" />
     </button>
   );
 }
@@ -85,51 +91,22 @@ function SongRow({ song, songs, index, from }: { song: Track; songs: Track[]; in
   const openContextMenu = useUI((s) => s.openContextMenu);
   const drag = useDrag({ track: song });
   const state = useTrackPlayback(song.id);
-  const openMenu = (x: number, y: number): void => {
-    openContextMenu(x, y, trackMenuItems(song));
-  };
   return (
-    <div
-      {...drag.props}
-      onClick={() => playQueue(songs, index, from)}
-      onContextMenu={(e) => {
-        e.preventDefault();
-        openMenu(e.clientX, e.clientY);
+    <TrackRow
+      track={song}
+      isCurrent={!!state}
+      isPlaying={state === "playing"}
+      artworkEqOverlay
+      showLike={false}
+      showDownload={false}
+      alwaysShowMore
+      onPlay={() => playQueue(songs, index, from)}
+      onMenu={(x, y) => openContextMenu(x, y, trackMenuItems(song))}
+      rowProps={{
+        ...drag.props,
+        className: drag.dragging ? "opacity-40" : undefined,
       }}
-      className={`fit-host group flex items-center gap-3.5 h-[64px] px-3 rounded-lg cursor-pointer select-none ${
-        state ? "bg-ink-hi/[0.08]" : "hover:bg-ink-hi/[0.05]"
-      } ${drag.dragging ? "opacity-40" : ""}`}
-    >
-      <span className="relative shrink-0">
-        <Artwork src={song.thumb} className="w-[52px] h-[52px] rounded-lg" iconClassName="w-4 h-4" alt="" />
-        {state === "playing" && (
-          <span className="absolute inset-0 grid place-items-center rounded-lg bg-black/50">
-            <EqBars />
-          </span>
-        )}
-      </span>
-      <div className="flex-1 min-w-0">
-        <div className="flex items-center gap-1.5 text-[16px] font-semibold tracking-[-0.2px] text-ink-hi">
-          {song.explicit && <ExplicitBadge />}
-          <FitText text={shortTitle(song.title)} full={song.title} />
-        </div>
-        <FitText text={song.artist} className="text-[14px] text-ink-dim mt-0.5" />
-      </div>
-      <div className="shrink-0 text-[13px] text-ink-faint tabular-nums">
-        {song.duration > 0 ? fmtTime(song.duration) : ""}
-      </div>
-      <button
-        onClick={(e) => {
-          e.stopPropagation();
-          openMenu(e.clientX, e.clientY);
-        }}
-        title="More options"
-        aria-label={`More options for ${song.title}`}
-        className="p-1.5 rounded-md text-ink-faint hover:text-ink-hi hover:bg-ink-hi/[0.07] transition-colors"
-      >
-        <MoreVertical className="w-4 h-4" />
-      </button>
-    </div>
+    />
   );
 }
 
@@ -276,7 +253,7 @@ export function ArtistView({ artistId }: { artistId: string }) {
   }
   if (!state) {
     return (
-      <div className="px-8 pt-6">
+      <div className="pt-4">
         <HeroSkeleton />
         <ListSkeleton rows={6} />
       </div>
@@ -413,7 +390,7 @@ export function ArtistView({ artistId }: { artistId: string }) {
         </div>
       </div>
 
-      <div className="px-8 pb-12 space-y-7">
+      <div className="pb-12 space-y-7">
         {recentRelease && <RecentReleaseCard release={recentRelease} />}
 
         {top.length > 0 && (

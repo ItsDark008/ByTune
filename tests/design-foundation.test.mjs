@@ -109,3 +109,32 @@ test("Phase 2 shell invariants: unified Modal migration, CoverGlow room skip, an
   assert.match(nowPlaying, /<PlayerBar\s+embedded\s*\/>/, "NowPlaying must pass embedded to PlayerBar");
   assert.match(nowPlaying, /<LyricsTiming\b/, "NowPlaying must expose LyricsTiming control");
 });
+
+test("Phase 3 core view invariants: unified TrackRow adoption, monochrome PiP, and Replay/Settings alignment", () => {
+  const trackRowUsers = [
+    "../src/components/TrackList.tsx",
+    "../src/views/PlaylistView.tsx",
+    "../src/views/MatchedPlaylistView.tsx",
+    "../src/views/DownloadsView.tsx",
+    "../src/views/AlbumView.tsx",
+    "../src/views/RemotePlaylistView.tsx",
+    "../src/views/ArtistView.tsx",
+    "../src/views/SearchView.tsx",
+  ];
+  for (const rel of trackRowUsers) {
+    const src = readFileSync(new URL(rel, import.meta.url), "utf8");
+    assert.match(src, /<TrackRow\b/, `${rel} should render tracks via unified TrackRow`);
+    assert.equal(/MoreVertical/.test(src), false, `${rel} should use MoreHorizontal consistently`);
+  }
+
+  const pip = readFileSync(new URL("../src/pip/PipApp.tsx", import.meta.url), "utf8");
+  assert.equal(/#1ed760|#169c46/i.test(pip), false, "PipApp must not hardcode Spotify green hexes");
+  assert.match(pip, /reduce-motion/, "PipApp must sync appearance classes");
+
+  const replay = readFileSync(new URL("../src/views/ReplayView.tsx", import.meta.url), "utf8");
+  assert.match(replay, /<Modal\b/, "ReplayView ShareSheet must use unified Modal");
+  assert.match(replay, /<SegmentedControl\b/, "ReplayView PeriodSwitch must use SegmentedControl");
+
+  const settings = readFileSync(new URL("../src/views/SettingsView.tsx", import.meta.url), "utf8");
+  assert.match(settings, /<SegmentedControl\b/, "SettingsView Choice must use SegmentedControl");
+});
