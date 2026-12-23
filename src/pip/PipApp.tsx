@@ -997,7 +997,7 @@ export function PipApp() {
 
           {/* resize grip — Spotify's 9×9 double-line mark, 4px from the corner.
               Purely visual: frameless resizing is the window's native edges. */}
-          <div aria-hidden className="pointer-events-none absolute bottom-[4px] right-[4px] text-[#b3b3b3]">
+          <div aria-hidden className="pointer-events-none absolute bottom-[4px] right-[4px] text-ink-dim">
             <svg viewBox="0 0 9 9" width="9" height="9" fill="none">
               <line x1="0.823223" y1="8.82322" x2="8.82322" y2="0.823223" stroke="currentColor" strokeWidth="0.5" />
               <line x1="4.82322" y1="8.82322" x2="8.82322" y2="4.82322" stroke="currentColor" strokeWidth="0.5" />

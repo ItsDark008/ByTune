@@ -138,3 +138,34 @@ test("Phase 3 core view invariants: unified TrackRow adoption, monochrome PiP, a
   const settings = readFileSync(new URL("../src/views/SettingsView.tsx", import.meta.url), "utf8");
   assert.match(settings, /<SegmentedControl\b/, "SettingsView Choice must use SegmentedControl");
 });
+
+test("Phase 5 & 6 invariants: unified Rooms primitives, shared room clock, zero dead CSS, and motion/visibility guards", () => {
+  const roomView = readFileSync(new URL("../src/views/RoomView.tsx", import.meta.url), "utf8");
+  assert.match(roomView, /<TrackRow\b/, "RoomView queue must use unified TrackRow");
+  assert.match(roomView, /<Modal\b/, "RoomView HostSettingsModal must use unified Modal");
+  assert.match(roomView, /<SegmentedControl\b/, "RoomView social tabs must use SegmentedControl");
+  assert.match(roomView, /useRoomClock/, "RoomView must use shared useRoomClock ticker");
+
+  const roomInvite = readFileSync(new URL("../src/components/RoomInviteModal.tsx", import.meta.url), "utf8");
+  assert.match(roomInvite, /<Modal\b/, "RoomInviteModal must use unified Modal");
+
+  const roomPerms = readFileSync(new URL("../src/components/RoomPermissionsPopover.tsx", import.meta.url), "utf8");
+  assert.match(roomPerms, /<Popover\b/, "RoomPermissionsPopover must use unified Popover");
+
+  const discordModal = readFileSync(new URL("../src/components/DiscordJoinModal.tsx", import.meta.url), "utf8");
+  assert.match(discordModal, /<Modal\b/, "DiscordJoinModal must use unified Modal");
+
+  const discordBanner = readFileSync(new URL("../src/components/DiscordJoinRequestBanner.tsx", import.meta.url), "utf8");
+  assert.match(discordBanner, /z-banner/, "DiscordJoinRequestBanner must use z-banner token");
+  assert.match(discordBanner, /surface-sheet/, "DiscordJoinRequestBanner must use opaque surface-sheet");
+
+  const indexCss = readFileSync(new URL("../src/index.css", import.meta.url), "utf8");
+  const surfacesCss = readFileSync(new URL("../src/styles/surfaces.css", import.meta.url), "utf8");
+  const animationsCss = readFileSync(new URL("../src/styles/animations.css", import.meta.url), "utf8");
+  for (const dead of [".player-glass", ".glass-strong-solid", ".top-fade"]) {
+    assert.equal(indexCss.includes(dead), false, `Dead class ${dead} must not exist in src/index.css`);
+    assert.equal(surfacesCss.includes(dead), false, `Dead class ${dead} must not exist in src/styles/surfaces.css`);
+  }
+  assert.match(animationsCss, /prefers-reduced-motion/, "animations.css must honor prefers-reduced-motion");
+  assert.match(animationsCss, /reduce-motion/, "animations.css must honor html.reduce-motion");
+});

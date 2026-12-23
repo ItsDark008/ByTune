@@ -323,6 +323,7 @@ async function initSidecar(cfg: Partial<HostConfig>): Promise<{ ready: true }> {
     rooms.forgetAccount();
   });
   sync.bindRestoredNotifier((stores, seq) => {
+    if (stores.includes("library")) downloaded.noteLibrary(null);
     emitEvent("sync:restored", { stores, seq });
   });
   rooms.onRoomChange((view) => {
@@ -441,6 +442,7 @@ const signInFlow = (authenticate: () => Promise<auth.SessionInfo>) =>
     const info = await authenticate();
     const migrateGuest = previous === "guest" && info.isNewAccount === true;
     await transition.changeOwner(info.userId ?? "guest", migrateGuest);
+    downloaded.noteLibrary(null);
     rooms.forgetAccount();
     if (previous !== info.userId) {
       sync.resetSyncState(info.userId ?? undefined);
@@ -966,6 +968,7 @@ export async function dispatch(method: string, params: unknown[]): Promise<unkno
           googleDisplayName(identity.name);
         await auth.setDriveProfile({ userId, email: identity.email, displayName: name ?? undefined, avatarUrl: identity.picture });
         await transition.changeOwner(userId, migrateGuest);
+        downloaded.noteLibrary(null);
         rooms.forgetAccount();
         if (previous !== userId) {
           sync.resetSyncState(userId);
@@ -1004,6 +1007,7 @@ export async function dispatch(method: string, params: unknown[]): Promise<unkno
         const previousOwner = transition.currentOwner();
         await auth.setDriveProfile({ userId, email: identity.email, displayName: name ?? undefined, avatarUrl: identity.picture, legacyUserId: server?.userId });
         await transition.adoptOwner(userId);
+        downloaded.noteLibrary(null);
         rooms.forgetAccount();
         await spotify.moveSpotify(previousOwner, userId);
         await appleMusic.moveAppleMusic(previousOwner, userId);
@@ -1039,6 +1043,7 @@ export async function dispatch(method: string, params: unknown[]): Promise<unkno
         const problem = name ? displayNameProblem(name) : null;
         if (problem) throw new Error(problem);
         await transition.changeOwner("guest", false);
+        downloaded.noteLibrary(null);
         sync.resetSyncState();
         stats.reloadStore();
         const info = await auth.continueAsGuest(name || undefined);
@@ -1101,6 +1106,7 @@ export async function dispatch(method: string, params: unknown[]): Promise<unkno
         rooms.forgetAccount();
         const info = await auth.signOut();
         await transition.changeOwner("guest", false);
+        downloaded.noteLibrary(null);
         sync.resetSyncState();
         stats.reloadStore();
         void callHost("host:reloadMain").catch(() => undefined);

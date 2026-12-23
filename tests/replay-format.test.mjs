@@ -6,7 +6,7 @@ import { fmtTotal } from "../.test-build/format.mjs";
 test("listening time reads naturally", () => {
   assert.equal(fmtHours(42 * 60_000), "42 min");
   assert.equal(fmtHours(3_600_000), "1 hr", "not 1.0 hrs");
-  assert.equal(fmtHours(2.5 * 3_600_000), "2.5 hrs");
+  assert.equal(fmtHours(2.5 * 3_600_000), `${(2.5).toLocaleString()} hrs`);
   assert.equal(fmtHours(1204 * 3_600_000), `${(1204).toLocaleString()} hrs`);
 });
 

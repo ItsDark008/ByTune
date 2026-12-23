@@ -74,6 +74,10 @@ let retryCount = 0;
 let retriedAt = -Infinity;
 /** consecutive tracks that failed to play — stops auto-skipping eventually */
 let consecutiveFailures = 0;
+/** True only while handleFailure itself is calling state.next(false) to auto-skip. */
+let autoSkipping = false;
+/** Prevents both <audio> "error" and a.play() rejection from calling handleFailure twice for one load. */
+let failedLoadSeq = -1;
 /** the unlinked-local-folder explainer fires once per failing streak, not per skip */
 let localMissingToasted = false;
 let historyForId: string | null = null;
@@ -155,6 +159,10 @@ function standbyEl(): HTMLAudioElement {
  */
 function isAbortError(err: unknown): boolean {
   return typeof err === "object" && err !== null && (err as { name?: string }).name === "AbortError";
+}
+
+function isNotAllowedError(err: unknown): boolean {
+  return typeof err === "object" && err !== null && (err as { name?: string }).name === "NotAllowedError";
 }
 
 /* ============================ loudness normalisation ============================ */
@@ -1244,6 +1252,10 @@ export function initAudioEngine(): void {
       abortFade(false);
       stopPpRamp();
       flushAccum("stop");
+      if (!autoSkipping) {
+        consecutiveFailures = 0;
+        localMissingToasted = false;
+      }
       void loadTrack(cur, state.playing);
       return;
     }
@@ -1558,16 +1570,24 @@ async function loadUrl(track: Track, autoplay: boolean, forceRotate: boolean): P
     }
     if (trim && trim.tail > 0.05 && usePlayer.getState().playing) armSilenceTail(trim.tail);
   } catch (err) {
+    if (isAbortError(err)) return;
     const cur = usePlayer.getState().queue[usePlayer.getState().index];
     if (cur?.id !== track.id || seq !== loadSeq) return;
-    handleFailure(track, err);
+    handleFailure(track, err, seq);
   }
 }
 
-function handleFailure(track: Track, err?: unknown): void {
+function handleFailure(track: Track, err?: unknown, seq = loadSeq): void {
+  if (seq === failedLoadSeq) return;
+  failedLoadSeq = seq;
   const state = usePlayer.getState();
   if (state.queue[state.index]?.id !== track.id) return;
   usePlayer.setState({ buffering: false });
+  // Autoplay policy rejection is not a broken track — pause cleanly instead of cascade-skipping.
+  if (isNotAllowedError(err)) {
+    usePlayer.setState({ playing: false });
+    return;
+  }
   // A failure while paused must never force playback: the retry used to load
   // with autoplay=true and start audio the user had stopped (also the landing
   // spot for play() promises aborted by an immediate pause). The next play
@@ -1588,7 +1608,7 @@ function handleFailure(track: Track, err?: unknown): void {
   if (inRoom()) {
     // The room decides what plays: skipping here would skip the song for everyone. This computer sits
     // the song out and plays the room's next one (lib/rooms).
-    console.warn(`[bytune] playback failed for ${track.id} (in a room)`, err);
+    console.warn(`[bytune] playback failed for ${track.id} (in a room, mediaErr=${el().error?.code ?? "none"})`, err);
     useUI.getState().toast(`Couldn't play "${shortTitle(track.title)}" on this computer. The room plays on.`, "error");
     stopHere({ until: "next song", song: track.id }, () => usePlayer.getState().setPlaying(false));
     return;
@@ -1606,7 +1626,7 @@ function handleFailure(track: Track, err?: unknown): void {
     ? `Couldn't play "${shortTitle(track.title)}": ByTune can't play this file's format.`
     : `Couldn't play "${track.title}" — its local file can't be reached on this device. Re-add the folder in Local Music to relink your songs.`;
   if (state.playing && consecutiveFailures <= MAX_SKIPS) {
-    console.warn(`[bytune] playback failed for ${track.id}`, err);
+    console.warn(`[bytune] playback failed for ${track.id} (mediaErr=${el().error?.code ?? "none"}, streak=${consecutiveFailures})`, err);
     if (isLocal) {
       // One explainer per failing streak — a whole playlist of unlinked
       // locals must not stack five identical toasts.
@@ -1617,7 +1637,12 @@ function handleFailure(track: Track, err?: unknown): void {
     } else {
       useUI.getState().toast(`Couldn't play "${shortTitle(track.title)}" — skipping`, "error");
     }
-    state.next(false);
+    autoSkipping = true;
+    try {
+      state.next(false);
+    } finally {
+      autoSkipping = false;
+    }
   } else {
     usePlayer.setState({ playing: false, error: "Playback failed" });
     if (isLocal) {
