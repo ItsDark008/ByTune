@@ -3,6 +3,7 @@
  * and a zero-dep local SVG QR code (unmounted when closed).
  */
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Check, Copy, Link2, Lock, X } from "lucide-react";
 import { inviteLink } from "../lib/roomSync";
 import { qrSvgPath } from "../lib/qrSvg";
@@ -61,9 +62,9 @@ export function RoomInviteModal({
       .catch(() => useUI.getState().toast(`Couldn't copy the ${kind}`, "error"));
   };
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 grid place-items-center bg-black/65 p-4 animate-fade-in"
+      className="fixed inset-0 z-[120] grid place-items-center bg-black/65 p-4 animate-fade-in"
       role="dialog"
       aria-modal="true"
       aria-label="Invite to room"
@@ -137,6 +138,7 @@ export function RoomInviteModal({
           </Tooltip>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

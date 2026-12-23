@@ -7,6 +7,7 @@
  *   collaborative Queue, Participants list with RoomAvatar + RoomPermissionsPopover, and Activity/Chat/History feed.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   Activity,
   History,
@@ -299,9 +300,9 @@ function HostSettingsModal({ open, room, onClose }: { open: boolean; room: RoomS
     }
   };
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 grid place-items-center bg-black/65 p-4 animate-fade-in"
+      className="fixed inset-0 z-[120] grid place-items-center bg-black/65 p-4 animate-fade-in"
       role="dialog"
       aria-modal="true"
       aria-label="Room settings"
@@ -415,7 +416,8 @@ function HostSettingsModal({ open, room, onClose }: { open: boolean; room: RoomS
           </Btn>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 

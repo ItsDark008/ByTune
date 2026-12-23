@@ -15,15 +15,24 @@ import { useDiscord } from "../stores/discord";
 import { useRoom } from "../stores/room";
 import { useUI } from "../stores/ui";
 
+/** Keeps Settings clickable while preserving `pendingJoin` when user clicks "Sign in". */
+export function shouldShowDiscordJoinModal(mode: ReturnType<typeof resolvePendingJoinMode>, viewName: string): boolean {
+  if (mode === "expired") return false;
+  if (mode === "sign_in" && viewName === "settings") return false;
+  return true;
+}
+
 export function DiscordJoinModal() {
   const pending = useDiscord((s) => s.pendingJoin);
   const setPending = useDiscord((s) => s.setPendingJoin);
   const signedIn = useSession((s) => s.mode) === "account";
   const currentRoom = useRoom((s) => s.view.state);
+  const viewName = useUI((s) => s.view.name);
   const [joining, setJoining] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const mode = resolvePendingJoinMode(pending, { signedIn, currentRoom });
+  const visible = Boolean(pending) && shouldShowDiscordJoinModal(mode, viewName);
 
   useEffect(() => {
     setError(null);
@@ -36,15 +45,15 @@ export function DiscordJoinModal() {
   }, [pending, mode, setPending]);
 
   useEffect(() => {
-    if (!pending || mode === "expired") return;
+    if (!visible) return;
     const onKey = (e: KeyboardEvent): void => {
       if (e.key === "Escape" && !joining) setPending(null);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [pending, mode, joining, setPending]);
+  }, [visible, joining, setPending]);
 
-  if (!pending || mode === "expired") return null;
+  if (!pending || !visible) return null;
 
   const dismiss = (): void => {
     if (!joining) setPending(null);

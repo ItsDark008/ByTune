@@ -108,9 +108,16 @@ export function useSortable(opts: {
   const [drag, setDrag] = useState<Drag | null>(null);
   const live = useRef<Drag | null>(null);
   /** A press on a row; a finger's (`touch`) only drags once its hold has `armed` it. */
-  const press = useRef<{ x: number; y: number; el: HTMLElement; touch: boolean; armed: boolean; undrag: boolean; timer: number } | null>(
-    null,
-  );
+  const press = useRef<{
+    x: number;
+    y: number;
+    el: HTMLElement;
+    touch: boolean;
+    armed: boolean;
+    undrag: boolean;
+    timer: number;
+    pointerId: number | null;
+  } | null>(null);
   const pointer = useRef({ startX: 0, startY: 0, startScroll: 0, x: 0, y: 0 });
   const row = useRef<HTMLElement | null>(null);
   /** the floating copy of a natively dragged row */
@@ -126,12 +133,19 @@ export function useSortable(opts: {
     live.current = d;
     setDrag(d);
   };
-  /** The press is over: its hold stops, and a native row gets its own drag back. */
+  /** The press is over: its hold stops, pointer capture is released, and a native row gets its own drag back. */
   const release = (): void => {
     const p = press.current;
     press.current = null;
     if (!p) return;
     window.clearTimeout(p.timer);
+    if (p.pointerId !== null) {
+      try {
+        if (p.el.hasPointerCapture?.(p.pointerId)) p.el.releasePointerCapture(p.pointerId);
+      } catch {
+        /* element may already be detached or capture already released */
+      }
+    }
     if (p.undrag) p.el.draggable = true;
   };
   const end = (): void => {
@@ -141,6 +155,7 @@ export function useSortable(opts: {
     ghost.current?.el.remove();
     ghost.current = null;
     shifted.current = false;
+    suppressClick.current = false;
     release(); // the gesture is over: moving before the release must not start it again
     put(null);
   };
@@ -152,6 +167,16 @@ export function useSortable(opts: {
     if (live.current && live.current.settleTo === null) end();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [opts.signature]);
+  // Window focus loss (Alt+Tab / workspace switch) drops any in-flight press or capture
+  // so no stuck pointer capture or click suppression can lock rows when returning.
+  useEffect(() => {
+    const onBlur = (): void => {
+      if (press.current || live.current || suppressClick.current) end();
+    };
+    window.addEventListener("blur", onBlur);
+    return () => window.removeEventListener("blur", onBlur);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   useEffect(
     () => () => {
       window.cancelAnimationFrame(raf.current);
@@ -484,15 +509,21 @@ export function useSortable(opts: {
     release();
     const el = e.currentTarget;
     if (!touch) {
-      el.setPointerCapture(e.pointerId);
-      press.current = { x: e.clientX, y: e.clientY, el, touch, armed: true, undrag: false, timer: 0 };
+      let captured: number | null = null;
+      try {
+        el.setPointerCapture(e.pointerId);
+        captured = e.pointerId;
+      } catch {
+        captured = null;
+      }
+      press.current = { x: e.clientX, y: e.clientY, el, touch, armed: true, undrag: false, timer: 0, pointerId: captured };
       return;
     }
     // A finger first holds still, then the row lifts where it lies, so the finger knows it has it. The
     // row's own native drag (carrying the song to a playlist) is off meanwhile: a long press can't start it.
     const undrag = el.draggable;
     if (undrag) el.draggable = false;
-    const p = { x: e.clientX, y: e.clientY, el, touch, armed: false, undrag, timer: 0 };
+    const p = { x: e.clientX, y: e.clientY, el, touch, armed: false, undrag, timer: 0, pointerId: null as number | null };
     p.timer = window.setTimeout(() => {
       p.armed = true;
       if (press.current !== p || live.current) return;

@@ -37,6 +37,26 @@ const OLD_MAX_QUEUE = 25;
 /** Unheard from for this long, a member has been let go (0004: after 3 minutes without a check-in). */
 const AWAY_MS = 2 * 60_000;
 const CTRL_RE = /[\u0000-\u001f\u007f]/;
+const CLOCK_RPC_TIMEOUT_MS = 1_500;
+const CLOCK_BUDGET_MS = 2_500;
+const REALTIME_AUTH_TIMEOUT_MS = 4_000;
+const CHANNEL_CLEANUP_TIMEOUT_MS = 2_500;
+
+function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`${label} timed out`)), ms);
+    promise.then(
+      (val) => {
+        clearTimeout(timer);
+        resolve(val);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
 
 /** Outgoing / incoming sliding-window rate limits for ephemeral broadcasts on `room-social:<id>`. */
 const OUT_LIMITS = {
@@ -150,13 +170,25 @@ function addSample(sentAt: number, receivedAt: number, serverMs: unknown): void 
   offsetMs = clockOffset(samples) ?? offsetMs;
 }
 
-/** Five readings of the server's clock, one after another; the quickest round trip wins. */
+/** Up to five readings of the server's clock, bounded by a per-RPC timeout and total
+ * budget so slow/stalled networks never hang room entry while fast connections get full accuracy. */
 async function measureClock(): Promise<void> {
   samples = [];
+  const deadline = Date.now() + CLOCK_BUDGET_MS;
   for (let i = 0; i < 5; i++) {
+    const remaining = deadline - Date.now();
+    if (i > 0 && remaining <= 200) break;
     const sentAt = Date.now();
-    const serverMs = await rpc("room_clock");
-    addSample(sentAt, Date.now(), serverMs);
+    try {
+      const serverMs = await withTimeout(
+        rpc("room_clock"),
+        Math.min(CLOCK_RPC_TIMEOUT_MS, Math.max(remaining, 250)),
+        "room_clock"
+      );
+      addSample(sentAt, Date.now(), serverMs);
+    } catch {
+      break;
+    }
   }
 }
 
@@ -210,7 +242,8 @@ async function listen(roomId: string): Promise<void> {
   const c = (await signedIn()).client;
   await stopListening();
   // Private channels authorize with the signed-in user's token (the realtime.messages policy).
-  await c.realtime.setAuth();
+  await withTimeout(c.realtime.setAuth(), REALTIME_AUTH_TIMEOUT_MS, "realtime.setAuth");
+  if (state?.id !== roomId) return;
   // Authoritative server-only state topic: members have SELECT-only policy, never INSERT.
   const ch = c.channel(`room:${roomId}`, { config: { private: true } });
   ch.on("broadcast", { event: "state" }, (msg) => take(msg.payload));
@@ -249,8 +282,8 @@ async function stopListening(): Promise<void> {
   channel = null;
   socialChannel = null;
   const client = account?.client ?? auth.getClient();
-  if (ch) await client?.removeChannel(ch).catch(() => undefined);
-  if (sch) await client?.removeChannel(sch).catch(() => undefined);
+  if (ch && client) await withTimeout(client.removeChannel(ch), CHANNEL_CLEANUP_TIMEOUT_MS, "removeChannel").catch(() => undefined);
+  if (sch && client) await withTimeout(client.removeChannel(sch), CHANNEL_CLEANUP_TIMEOUT_MS, "removeChannel").catch(() => undefined);
 }
 
 async function ping(): Promise<void> {
@@ -286,7 +319,10 @@ async function enter(raw: unknown): Promise<RoomView> {
   lastHeard = Date.now();
   await persist.writeData(STASH, { ...((persist.readData(STASH) as object | null) ?? {}), roomId: next.id }).catch(() => undefined);
   await measureClock().catch(() => undefined);
-  await listen(next.id).catch((err) => console.warn("[bytune] room channel:", message(err)));
+  await listen(next.id).catch((err) => {
+    console.warn("[bytune] room channel:", message(err));
+    reconnect();
+  });
   pingTimer = setInterval(() => void ping(), PING_MS);
   publish(roomView());
   return roomView();

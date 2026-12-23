@@ -11,6 +11,7 @@
  */
 import { useArtworkPalette as usePageArtworkPalette } from "../lib/palette";
 import { upgradeArtwork } from "../lib/artwork";
+import { isLinux } from "../lib/platform";
 import { useSettings } from "../stores/settings";
 
 export function MeshBackdrop({
@@ -47,7 +48,7 @@ export function MeshBackdrop({
           <img
             src={upgradeArtwork(artwork)}
             alt=""
-            className="absolute inset-0 w-full h-full object-cover scale-[1.6] blur-[90px] opacity-40"
+            className={`absolute inset-0 w-full h-full object-cover scale-[1.6] opacity-40 ${isLinux ? "blur-[24px]" : "blur-[90px]"}`}
           />
         </div>
       )}

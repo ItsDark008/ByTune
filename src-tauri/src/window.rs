@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -169,6 +169,48 @@ fn activity_state(visible: bool, focused: bool, minimized: bool) -> &'static str
     }
 }
 
+const FOCUS_SYNC_COOLDOWN_MS: u64 = 5_000;
+#[cfg(target_os = "linux")]
+const FOCUS_LOG_COOLDOWN_MS: u64 = 2_000;
+
+fn now_epoch_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+/// Lock-free monotonic cooldown check. Returns `true` and records `now_ms` if at least
+/// `min_interval_ms` have elapsed since the previous accepted event (or if never run).
+pub fn try_pass_cooldown(last_ms: &AtomicU64, now_ms: u64, min_interval_ms: u64) -> bool {
+    let mut prev = last_ms.load(Ordering::Relaxed);
+    loop {
+        if prev != 0 && now_ms.saturating_sub(prev) < min_interval_ms {
+            return false;
+        }
+        match last_ms.compare_exchange_weak(prev, now_ms, Ordering::AcqRel, Ordering::Relaxed) {
+            Ok(_) => return true,
+            Err(actual) => prev = actual,
+        }
+    }
+}
+
+/// Combines polled OS window flags with authoritative event overrides (e.g. `WindowEvent::Focused`
+/// or an immediate post-`show()` override on GTK3/Wayland where `is_visible()`/`is_focused()` lag
+/// behind asynchronous window requests).
+pub fn resolve_activity_flags(
+    raw_visible: bool,
+    raw_focused: bool,
+    raw_minimized: bool,
+    visible_override: Option<bool>,
+    focused_override: Option<bool>,
+) -> (bool, bool, bool) {
+    let focused = focused_override.unwrap_or(raw_focused);
+    let visible = visible_override.unwrap_or(raw_visible) || focused;
+    let minimized = if focused { false } else { raw_minimized };
+    (visible, focused, minimized)
+}
+
 pub struct WindowManager {
     pub quitting: AtomicBool,
     pub tray_created: AtomicBool,
@@ -176,6 +218,9 @@ pub struct WindowManager {
     last_maximized: AtomicBool,
     last_fullscreen: AtomicBool,
     save_seq: AtomicU64,
+    last_focus_sync_ms: AtomicU64,
+    #[cfg(target_os = "linux")]
+    last_focus_log_ms: AtomicU64,
 }
 
 impl Default for WindowManager {
@@ -187,15 +232,32 @@ impl Default for WindowManager {
             last_maximized: AtomicBool::new(false),
             last_fullscreen: AtomicBool::new(false),
             save_seq: AtomicU64::new(0),
+            last_focus_sync_ms: AtomicU64::new(0),
+            #[cfg(target_os = "linux")]
+            last_focus_log_ms: AtomicU64::new(0),
         }
     }
 }
 
 impl WindowManager {
-    fn snapshot_for(&self, label: &str, win: &WebviewWindow, window_id: u32) -> WindowActivity {
-        let visible = win.is_visible().unwrap_or(true);
-        let focused = win.is_focused().unwrap_or(false);
-        let minimized = win.is_minimized().unwrap_or(false);
+    fn snapshot_with_overrides(
+        &self,
+        label: &str,
+        win: &WebviewWindow,
+        window_id: u32,
+        visible_override: Option<bool>,
+        focused_override: Option<bool>,
+    ) -> WindowActivity {
+        let raw_visible = win.is_visible().unwrap_or(true);
+        let raw_focused = win.is_focused().unwrap_or(false);
+        let raw_minimized = win.is_minimized().unwrap_or(false);
+        let (visible, focused, minimized) = resolve_activity_flags(
+            raw_visible,
+            raw_focused,
+            raw_minimized,
+            visible_override,
+            focused_override,
+        );
         let mut map = self.activities.lock().unwrap();
         let entry = map.entry(label.to_string()).or_insert_with(|| WindowActivity {
             window_id,
@@ -215,7 +277,19 @@ impl WindowManager {
         entry.clone()
     }
 
-    fn emit_activity(&self, app: &AppHandle, label: &str, win: &WebviewWindow, window_id: u32) {
+    fn snapshot_for(&self, label: &str, win: &WebviewWindow, window_id: u32) -> WindowActivity {
+        self.snapshot_with_overrides(label, win, window_id, None, None)
+    }
+
+    fn emit_activity_with_overrides(
+        &self,
+        app: &AppHandle,
+        label: &str,
+        win: &WebviewWindow,
+        window_id: u32,
+        visible_override: Option<bool>,
+        focused_override: Option<bool>,
+    ) {
         let prev_rev = self
             .activities
             .lock()
@@ -223,10 +297,14 @@ impl WindowManager {
             .get(label)
             .map(|a| a.revision)
             .unwrap_or(u64::MAX);
-        let snap = self.snapshot_for(label, win, window_id);
+        let snap = self.snapshot_with_overrides(label, win, window_id, visible_override, focused_override);
         if snap.revision != prev_rev {
             let _ = app.emit_to(label, "window:activity", snap);
         }
+    }
+
+    fn emit_activity(&self, app: &AppHandle, label: &str, win: &WebviewWindow, window_id: u32) {
+        self.emit_activity_with_overrides(app, label, win, window_id, None, None);
     }
 
     fn mark_hidden(&self, app: &AppHandle, label: &str, window_id: u32) {
@@ -255,6 +333,18 @@ pub fn register_window_activity(app: &AppHandle, win: &WebviewWindow, window_id:
     let st = app.state::<AppState>();
     let label = win.label().to_string();
     let _ = st.window.snapshot_for(&label, win, window_id);
+}
+
+pub fn emit_window_activity_focus(
+    app: &AppHandle,
+    win: &WebviewWindow,
+    window_id: u32,
+    focused: bool,
+) {
+    let st = app.state::<AppState>();
+    let label = win.label();
+    st.window
+        .emit_activity_with_overrides(app, label, win, window_id, None, Some(focused));
 }
 
 pub fn unregister_window_activity(app: &AppHandle, label: &str) {
@@ -328,8 +418,28 @@ pub fn create_main_window(app: &AppHandle) -> tauri::Result<()> {
         let st = handle_evt.state::<AppState>();
         match event {
             WindowEvent::Focused(focused) => {
-                st.window.emit_activity(&handle_evt, "main", &win, 1);
-                if *focused {
+                // Trust GTK/Win32/Cocoa's focus event flag directly rather than re-polling
+                // `is_focused()`, which lags behind GTK3 Wayland focus-in/focus-out events.
+                st.window
+                    .emit_activity_with_overrides(&handle_evt, "main", &win, 1, None, Some(*focused));
+                #[cfg(target_os = "linux")]
+                if try_pass_cooldown(&st.window.last_focus_log_ms, now_epoch_ms(), FOCUS_LOG_COOLDOWN_MS) {
+                    crate::linux_log::log_line(
+                        "window",
+                        &format!(
+                            "focus changed: focused={} visible={}",
+                            focused,
+                            win.is_visible().unwrap_or(true)
+                        ),
+                    );
+                }
+                if *focused
+                    && try_pass_cooldown(
+                        &st.window.last_focus_sync_ms,
+                        now_epoch_ms(),
+                        FOCUS_SYNC_COOLDOWN_MS,
+                    )
+                {
                     let h = handle_evt.clone();
                     tauri::async_runtime::spawn(async move {
                         let _ = h.state::<AppState>().sidecar.call("sync:checkSoon", vec![]).await;
@@ -483,19 +593,48 @@ async fn restore_saved_window_bounds(app: &AppHandle) {
         }
         want_maximize = ws.maximized;
     } else if !cfg!(target_os = "macos") {
-        // First launch on Windows/Linux opens maximized (matches Electron main.ts).
-        want_maximize = true;
+        // First launch on Windows and X11 opens maximized (matches Electron main.ts).
+        // On Linux Wayland, tiling compositors (MangoWC, Hyprland, Sway) manage window
+        // geometry directly; issuing a forced maximize on first map triggers tao's
+        // 3-step maximize sequence and configure storms.
+        #[cfg(target_os = "linux")]
+        {
+            want_maximize = !on_wayland;
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            want_maximize = true;
+        }
     }
 
     #[cfg(target_os = "linux")]
     {
-        // On GTK3/Wayland, mapping the window before maximizing prevents compositors
-        // from ignoring maximize requests issued while the window is hidden.
+        // On GTK3/Wayland, `win.show()` dispatches `WindowRequest::Visible(true)`
+        // asynchronously over tao's event channel, so `win.is_visible()` is still `false`
+        // right here and an immediate `win.set_focus()` is silently dropped by tao.
+        // Emit an explicit visible override now, then reconcile focus/activity once mapped.
         let _ = win.show();
         if want_maximize {
             let _ = win.maximize();
         }
-        let _ = win.set_focus();
+        st.window
+            .emit_activity_with_overrides(app, "main", &win, 1, Some(true), None);
+        crate::linux_log::log_line("window", "main window shown");
+        let app_post = app.clone();
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(150)).await;
+            if let Some(w) = app_post.get_webview_window("main") {
+                let _ = w.set_focus();
+                app_post.state::<AppState>().window.emit_activity_with_overrides(
+                    &app_post,
+                    "main",
+                    &w,
+                    1,
+                    Some(true),
+                    None,
+                );
+            }
+        });
     }
     #[cfg(not(target_os = "linux"))]
     {
@@ -504,8 +643,8 @@ async fn restore_saved_window_bounds(app: &AppHandle) {
         }
         let _ = win.show();
         let _ = win.set_focus();
+        st.window.emit_activity(app, "main", &win, 1);
     }
-    st.window.emit_activity(app, "main", &win, 1);
     apply_windows_thumbar(app, st.menu.get().playing);
 }
 
@@ -598,8 +737,31 @@ pub fn show_main_window(app: &AppHandle) {
     if let Some(win) = app.get_webview_window("main") {
         let _ = win.unminimize();
         let _ = win.show();
-        let _ = win.set_focus();
-        st.window.emit_activity(app, "main", &win, 1);
+        #[cfg(target_os = "linux")]
+        {
+            st.window
+                .emit_activity_with_overrides(app, "main", &win, 1, Some(true), None);
+            let app_post = app.clone();
+            tauri::async_runtime::spawn(async move {
+                tokio::time::sleep(Duration::from_millis(120)).await;
+                if let Some(w) = app_post.get_webview_window("main") {
+                    let _ = w.set_focus();
+                    app_post.state::<AppState>().window.emit_activity_with_overrides(
+                        &app_post,
+                        "main",
+                        &w,
+                        1,
+                        Some(true),
+                        None,
+                    );
+                }
+            });
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            let _ = win.set_focus();
+            st.window.emit_activity(app, "main", &win, 1);
+        }
         apply_windows_thumbar(app, st.menu.get().playing);
     } else {
         let _ = create_main_window(app);
@@ -1063,12 +1225,42 @@ pub fn install_power_monitor(_app: &AppHandle) {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::AtomicU64;
+
     use serde_json::json;
 
     use super::{
-        close_action, mac_natural, place_on_screen, read_window_state, windows_natural,
-        CloseAction, CloseContext, Rect, WindowState,
+        close_action, mac_natural, place_on_screen, read_window_state, resolve_activity_flags,
+        try_pass_cooldown, windows_natural, CloseAction, CloseContext, Rect, WindowState,
     };
+
+    #[test]
+    fn resolves_authoritative_focus_and_visibility_overrides() {
+        // Focused override wins over lagging `is_focused() == false` and forces visible & unminimized.
+        assert_eq!(
+            resolve_activity_flags(false, false, true, None, Some(true)),
+            (true, true, false)
+        );
+        // Unfocused override drops focus while preserving visible flag.
+        assert_eq!(
+            resolve_activity_flags(true, true, false, None, Some(false)),
+            (true, false, false)
+        );
+        // Post-show visible override marks window visible even while GTK still reports false.
+        assert_eq!(
+            resolve_activity_flags(false, false, false, Some(true), None),
+            (true, false, false)
+        );
+    }
+
+    #[test]
+    fn cooldown_throttles_rapid_focus_syncs() {
+        let last = AtomicU64::new(0);
+        assert!(try_pass_cooldown(&last, 10_000, 5_000));
+        assert!(!try_pass_cooldown(&last, 12_000, 5_000));
+        assert!(!try_pass_cooldown(&last, 14_999, 5_000));
+        assert!(try_pass_cooldown(&last, 15_000, 5_000));
+    }
 
     #[test]
     fn reads_and_validates_window_state() {

@@ -22,6 +22,7 @@ import { listenForOpenedFiles } from "./lib/openedFiles";
 import { watchSpotify } from "./lib/spotify";
 import { listenForRooms } from "./lib/rooms";
 import { listenForDiscordRpc } from "./lib/discordRpc";
+import { isLinux } from "./lib/platform";
 import { DiscordJoinModal } from "./components/DiscordJoinModal";
 import { DiscordJoinRequestBanner } from "./components/DiscordJoinRequestBanner";
 import { FileDropOverlay } from "./components/FileDropOverlay";
@@ -385,14 +386,26 @@ export default function App() {
   // The class removes itself on animationend so no transform lingers over the
   // fixed overlays.
   useEffect(() => {
+    // On Linux tiling/Wayland compositors, maximize/configure toggles fire often and
+    // a shell-wide scale transform can linger or disrupt fixed overlays.
+    if (isLinux) return;
+    let clearTimer: number | null = null;
     const off = window.bytune?.onMaximizeChange(() => {
       const el = shellRef.current;
       if (!el || document.documentElement.classList.contains("reduce-motion")) return;
       el.classList.remove("win-settle");
       void el.offsetWidth; // restart the animation on rapid toggles
       el.classList.add("win-settle");
+      if (clearTimer !== null) window.clearTimeout(clearTimer);
+      clearTimer = window.setTimeout(() => {
+        clearTimer = null;
+        el.classList.remove("win-settle");
+      }, 350);
     });
-    return off;
+    return () => {
+      if (clearTimer !== null) window.clearTimeout(clearTimer);
+      off?.();
+    };
   }, []);
 
   // Plain OS fullscreen (F11, handled in main): mirror the window state so

@@ -92,9 +92,16 @@ pub struct SidecarManager {
     app: AppHandle,
     next_id: AtomicU64,
     quitting: AtomicBool,
+    initialized: AtomicBool,
     start_lock: Mutex<()>,
     process: Mutex<Option<RunningProcess>>,
     pending: Arc<Mutex<PendingMap>>,
+}
+
+/// Pure gate predicate: concurrent RPC callers may only bypass `start_lock` once both the
+/// process handle is live AND the `init` handshake (paths, master key, bindings) has succeeded.
+pub fn sidecar_ready_for_rpc(has_process: bool, initialized: bool) -> bool {
+    has_process && initialized
 }
 
 impl SidecarManager {
@@ -103,25 +110,28 @@ impl SidecarManager {
             app,
             next_id: AtomicU64::new(1),
             quitting: AtomicBool::new(false),
+            initialized: AtomicBool::new(false),
             start_lock: Mutex::new(()),
             process: Mutex::new(None),
             pending: Arc::new(Mutex::new(HashMap::new())),
         })
     }
 
-    /// Starts the sidecar (if not already running) and performs the `init` handshake.
-    /// Serialized by `start_lock` so concurrent boot callers never spawn duplicate processes.
+    /// Starts the sidecar (if not already running and initialized) and completes the `init`
+    /// handshake before releasing any concurrent callers. Serialized by `start_lock` so boot
+    /// RPCs (`window-state`, `auth:getSession`, `data:read`, `room:current`) can never overtake
+    /// `init` and execute against uninitialized paths or a null master key.
     pub async fn ensure_started(self: &Arc<Self>) -> Result<(), String> {
-        {
+        if self.initialized.load(Ordering::Acquire) {
             let guard = self.process.lock().await;
-            if guard.is_some() {
+            if sidecar_ready_for_rpc(guard.is_some(), true) {
                 return Ok(());
             }
         }
         let _start_guard = self.start_lock.lock().await;
         {
             let guard = self.process.lock().await;
-            if guard.is_some() {
+            if sidecar_ready_for_rpc(guard.is_some(), self.initialized.load(Ordering::Acquire)) {
                 return Ok(());
             }
         }
@@ -129,6 +139,12 @@ impl SidecarManager {
     }
 
     async fn spawn_and_init(self: &Arc<Self>) -> Result<(), String> {
+        self.initialized.store(false, Ordering::SeqCst);
+        {
+            // Drop any stale half-initialized handle before spawning a fresh child.
+            let mut guard = self.process.lock().await;
+            *guard = None;
+        }
         let mut cmd = build_sidecar_command(&self.app)?;
         cmd.stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -251,7 +267,8 @@ impl SidecarManager {
                 }
             }
 
-            // Sidecar exited: fail all in-flight RPCs and clear handle.
+            // Sidecar exited: mark uninitialized, fail all in-flight RPCs, and clear handle.
+            manager.initialized.store(false, Ordering::SeqCst);
             if !manager.quitting.load(Ordering::SeqCst) {
                 crate::linux_log::log_line("sidecar", "sidecar process exited unexpectedly");
             }
@@ -266,7 +283,15 @@ impl SidecarManager {
         });
 
         let init_cfg = build_init_payload(&self.app).await;
-        let _ = self.call_raw("init", vec![init_cfg]).await?;
+        if let Err(err) = self.call_raw("init", vec![init_cfg]).await {
+            self.initialized.store(false, Ordering::SeqCst);
+            let mut guard = self.process.lock().await;
+            *guard = None;
+            crate::linux_log::log_line("sidecar", &format!("sidecar init failed: {err}"));
+            return Err(err);
+        }
+        self.initialized.store(true, Ordering::Release);
+        crate::linux_log::log_line("sidecar", "sidecar initialized");
         Ok(())
     }
 
@@ -441,11 +466,14 @@ impl SidecarManager {
     /// Graceful shutdown: tells sidecar to flush/drain, then closes stdin so it exits.
     pub async fn shutdown(self: &Arc<Self>) {
         self.quitting.store(true, Ordering::SeqCst);
-        let _ = tokio::time::timeout(
-            Duration::from_secs(3),
-            self.call("app:shutdown", vec![]),
-        )
-        .await;
+        if self.initialized.load(Ordering::Acquire) {
+            let _ = tokio::time::timeout(
+                Duration::from_secs(3),
+                self.call_raw("app:shutdown", vec![]),
+            )
+            .await;
+        }
+        self.initialized.store(false, Ordering::SeqCst);
         // Dropping RunningProcess closes stdin (EOF -> sidecar exits) and drops
         // the Windows Job Object (kernel terminates child if still alive).
         let mut guard = self.process.lock().await;
@@ -780,4 +808,17 @@ fn load_or_create_master_key(user_data: &std::path::Path) -> Option<String> {
 
 fn fill_random_bytes(dest: &mut [u8]) -> Result<(), ()> {
     getrandom::getrandom(dest).map_err(|_| ())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::sidecar_ready_for_rpc;
+
+    #[test]
+    fn sidecar_rpc_gate_requires_both_live_process_and_completed_init() {
+        assert!(!sidecar_ready_for_rpc(false, false));
+        assert!(!sidecar_ready_for_rpc(true, false));
+        assert!(!sidecar_ready_for_rpc(false, true));
+        assert!(sidecar_ready_for_rpc(true, true));
+    }
 }

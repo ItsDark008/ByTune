@@ -4,7 +4,7 @@
  * there's no streak. It counts what Replay counts (this device's stats), and
  * music playing now counts today straight away. Clicking it opens Replay.
  */
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { isoDay, streakNow } from "../lib/replayFormat";
 import { usePlayer } from "../stores/player";
 import { useUI } from "../stores/ui";
@@ -55,11 +55,17 @@ export function FireMark({ lit }: { lit: boolean }) {
   );
 }
 
-/** Your streak now, read again when music starts or stops, when the window comes back, and when the day turns. */
+/** Minimum interval between focus-triggered streak stats reloads. */
+const FOCUS_REFRESH_COOLDOWN_MS = 30_000;
+
+/** Your streak now, read again when music starts or stops, when the window comes back (throttled), and when the day turns. */
 function useStreak(): { current: number; best: number } | null {
   const listeningNow = usePlayer((s) => s.playing && !s.queue[s.index]?.episode);
   const [days, setDays] = useState<{ date: string; ms: number }[] | null>(null);
   const [tick, setTick] = useState(0);
+  const [dayTick, setDayTick] = useState(0);
+  const lastFocusRefresh = useRef(0);
+
   useEffect(() => {
     let alive = true;
     window.bytune
@@ -73,19 +79,26 @@ function useStreak(): { current: number; best: number } | null {
     return () => {
       alive = false;
     };
-  }, [listeningNow, tick]);
+  }, [listeningNow, tick, dayTick]);
+
   useEffect(() => {
-    const again = (): void => setTick((n) => n + 1);
-    window.addEventListener("focus", again);
+    const onFocus = (): void => {
+      const now = Date.now();
+      if (now - lastFocusRefresh.current < FOCUS_REFRESH_COOLDOWN_MS) return;
+      lastFocusRefresh.current = now;
+      setTick((n) => n + 1);
+    };
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, []);
+
+  useEffect(() => {
     // A new day can start a streak or end one.
     const now = new Date();
     const toMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 5).getTime() - now.getTime();
-    const timer = window.setTimeout(again, toMidnight);
-    return () => {
-      window.removeEventListener("focus", again);
-      window.clearTimeout(timer);
-    };
-  }, [tick]);
+    const timer = window.setTimeout(() => setDayTick((n) => n + 1), toMidnight);
+    return () => window.clearTimeout(timer);
+  }, [dayTick]);
   if (!days) return null;
   const now = new Date();
   // Music playing now counts today straight away; the stats catch up as it plays.

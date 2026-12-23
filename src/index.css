@@ -559,6 +559,39 @@ body {
   pointer-events: none;
 }
 
+/* Linux WebKitGTK: live `backdrop-filter: blur(...)` triggers full-surface compositor
+   readbacks on every repaint/scroll/focus switch (and creates fixed containing blocks when
+   GlassBackdrop's WebGL2 path is disabled). Use crisp dark layered glass fills matching
+   `.glass-drawn` while leaving Windows & macOS untouched. */
+html.platform-linux .glass,
+html.platform-linux .glass-strong,
+html.platform-linux .glass-pill,
+html.platform-linux .player-glass,
+html.platform-linux .chrome-glass,
+html.platform-linux .by-tooltip,
+html.platform-linux [class*="backdrop-blur"] {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+html.platform-linux .glass {
+  background:
+    linear-gradient(165deg, rgba(255, 255, 255, 0.035), rgba(255, 255, 255, 0.012) 60%),
+    rgba(16, 16, 19, 0.94);
+}
+html.platform-linux .glass-pill {
+  background:
+    linear-gradient(165deg, rgba(255, 255, 255, 0.04), rgba(255, 255, 255, 0.012) 55%),
+    #0e0e11;
+}
+html.platform-linux .chrome-glass {
+  background: rgba(10, 10, 12, 0.96);
+}
+html.platform-linux .player-glass {
+  background:
+    linear-gradient(180deg, rgb(var(--ambient-0) / 0.045), rgb(var(--ambient-1) / 0.015) 55%, transparent),
+    rgba(10, 10, 12, 0.97);
+}
+
 /* iOS 26-style fade under the top bar: content dissolves into chrome */
 .top-fade {
   background: linear-gradient(180deg, rgba(0, 0, 0, 0.92), rgba(0, 0, 0, 0.55) 45%, transparent);
@@ -1862,8 +1895,8 @@ html[data-visual-visible="false"] .fs-viz-bar {
 }
 
 /* When the window is completely hidden/minimized to tray, drop heavy backdrop
-   blur compositor surfaces to release GPU/VRAM until the window is shown again. */
-html[data-visual-visible="false"] * {
+   blur compositor surfaces to release GPU/VRAM without a universal `*` recalc. */
+html[data-visual-visible="false"] :is(.glass, .glass-strong, .glass-pill, .player-glass, .chrome-glass, .by-tooltip) {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
 }

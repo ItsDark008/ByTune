@@ -9,6 +9,7 @@
  */
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { build } from "esbuild";
 import { fileURLToPath } from "node:url";
 
@@ -17,8 +18,9 @@ const { outputFiles } = await build({
   stdin: {
     contents: `
       export { ditherGlowSupported, SURFACE } from "./src/lib/ditherGlow";
-      export { buildFadeMask, buildFallbackLayers } from "./src/components/DitherGlow";
-      export { resizeEdgeAt, isInDragRegion } from "./src/lib/tauri-bridge";
+      export { buildFadeMask, buildFallbackLayers, LINUX_MAX_CSS_BLUR_PX } from "./src/components/DitherGlow";
+      export { resizeEdgeAt, isInDragRegion, isInteractiveTarget, shouldStartLinuxDrag, LINUX_DRAG_THRESHOLD_PX } from "./src/lib/tauri-bridge";
+      export { shouldShowDiscordJoinModal } from "./src/components/DiscordJoinModal";
     `,
     resolveDir: root,
     loader: "tsx",
@@ -30,7 +32,19 @@ const { outputFiles } = await build({
   logLevel: "silent",
 });
 const url = `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`;
-const { ditherGlowSupported, SURFACE, buildFadeMask, buildFallbackLayers, resizeEdgeAt, isInDragRegion } = await import(url);
+const {
+  ditherGlowSupported,
+  SURFACE,
+  buildFadeMask,
+  buildFallbackLayers,
+  LINUX_MAX_CSS_BLUR_PX,
+  resizeEdgeAt,
+  isInDragRegion,
+  isInteractiveTarget,
+  shouldStartLinuxDrag,
+  LINUX_DRAG_THRESHOLD_PX,
+  shouldShowDiscordJoinModal,
+} = await import(url);
 
 test("ditherGlowSupported disables WebGL2 pipeline on Linux and keeps Windows/macOS enabled", () => {
   assert.equal(ditherGlowSupported("linux", true), false);
@@ -187,7 +201,52 @@ test("isInDragRegion handles data-tauri-drag and data-tauri-no-drag for Linux Pi
     assert.equal(isInDragRegion(seek), false);
     assert.equal(isInDragRegion(slider), false);
     assert.equal(isInDragRegion(outside), false);
+    assert.equal(isInteractiveTarget(slider), true);
+    assert.equal(isInteractiveTarget(seek), true);
+    assert.equal(isInteractiveTarget(cover), false);
   } finally {
     globalThis.Element = origElement;
   }
+});
+
+test("shouldStartLinuxDrag enforces primary button and >= 5px threshold before Wayland drag/resize", () => {
+  assert.equal(LINUX_DRAG_THRESHOLD_PX, 5);
+  // Plain click or micro-jitter (< 5px) must never start a Wayland pointer grab.
+  assert.equal(shouldStartLinuxDrag(100, 100, 100, 100, 1), false);
+  assert.equal(shouldStartLinuxDrag(100, 100, 103, 103, 1), false);
+  // Released button (buttons === 0) must never start a drag even if far away.
+  assert.equal(shouldStartLinuxDrag(100, 100, 130, 130, 0), false);
+  // Dragging >= 5px while primary button held starts move/resize cleanly.
+  assert.equal(shouldStartLinuxDrag(100, 100, 105, 100, 1), true);
+  assert.equal(shouldStartLinuxDrag(100, 100, 103, 104, 1), true);
+});
+
+test("buildFallbackLayers caps extreme CSS blur on Linux while preserving defaults", () => {
+  const capped = buildFallbackLayers(
+    { src: "https://example.com/cover.jpg", blur: 140, fit: "cover", opacity: 0.48 },
+    { maxBlur: LINUX_MAX_CSS_BLUR_PX }
+  );
+  assert.ok(capped.outer.filter?.includes(`blur(${LINUX_MAX_CSS_BLUR_PX}px)`));
+  assert.ok(!capped.outer.filter?.includes("blur(140px)"));
+
+  const small = buildFallbackLayers(
+    { src: "https://example.com/cover.jpg", blur: 12, fit: "cover", opacity: 0.9 },
+    { maxBlur: LINUX_MAX_CSS_BLUR_PX }
+  );
+  assert.ok(small.outer.filter?.includes("blur(12px)"));
+});
+
+test("shouldShowDiscordJoinModal yields to Settings while signing in and hides when expired", () => {
+  assert.equal(shouldShowDiscordJoinModal("sign_in", "settings"), false);
+  assert.equal(shouldShowDiscordJoinModal("sign_in", "home"), true);
+  assert.equal(shouldShowDiscordJoinModal("join_idle", "settings"), true);
+  assert.equal(shouldShowDiscordJoinModal("switch_room", "room"), true);
+  assert.equal(shouldShowDiscordJoinModal("expired", "home"), false);
+});
+
+test("index.css disables live backdrop-filter on Linux and avoids universal hidden selector", () => {
+  const css = fs.readFileSync(new URL("../src/index.css", import.meta.url), "utf8");
+  assert.match(css, /html\.platform-linux\s+\.glass-pill/);
+  assert.match(css, /html\.platform-linux[\s\S]*backdrop-filter:\s*none\s*!important/);
+  assert.doesNotMatch(css, /html\[data-visual-visible="false"\]\s*\*/);
 });

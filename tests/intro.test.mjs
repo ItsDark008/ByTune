@@ -417,3 +417,39 @@ test("with the system's reduced motion, or nowhere to land, the intro fades inst
     }
   }
 });
+
+test("aborted WAAPI animations or throwing Element Timing never trap the fullscreen intro overlay", async () => {
+  const p = boot();
+  const realObserver = globalThis.PerformanceObserver;
+  const origAnimate = window.Element.prototype.animate;
+  // Make the breathing animation target exist with opacity < 1 so settle() animates it and rejects.
+  p.breathe.effect = {
+    getTiming: () => ({ iterations: Infinity }),
+    target: p.doc.querySelector(".intro-tile"),
+  };
+  p.doc.querySelector(".intro-tile").style.opacity = "0.5";
+  window.Element.prototype.animate = () => ({ finished: Promise.reject(new Error("AbortError")) });
+  globalThis.PerformanceObserver = Object.assign(
+    class {
+      observe() {
+        throw new Error("element timing unsupported");
+      }
+      disconnect() {}
+    },
+    { supportedEntryTypes: ["element"] },
+  );
+  try {
+    endIntro();
+    p.ready();
+    p.finishPlayed();
+    await flush();
+    assert.equal(p.intro(), null, "intro overlay is still removed after AbortError");
+    assert.equal(p.html.className, "", "all intro* classes are cleaned up");
+    assert.equal(p.doc.querySelector("[data-intro-target]").style.visibility, "");
+    assert.equal(p.glass.lightStopped, 1);
+  } finally {
+    window.Element.prototype.animate = origAnimate;
+    globalThis.PerformanceObserver = realObserver;
+    p.close();
+  }
+});

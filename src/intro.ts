@@ -61,26 +61,31 @@ async function play(intro: HTMLElement, ready: Promise<boolean>): Promise<void> 
   const html = document.documentElement;
   // A fresh copy starts its CSS animations from zero when it goes back in.
   const replay = LOOP && (intro.cloneNode(true) as HTMLElement);
-  const all = intro.getAnimations({ subtree: true });
-  const played = all.filter((a) => a.effect?.getTiming().iterations !== Infinity);
-  const breathing = all.filter((a) => !played.includes(a));
-  // A hidden window never runs its animations, so a timer makes sure the app still appears.
-  const done = Promise.race([Promise.allSettled(played.map((a) => a.finished)), wait(4000)]);
-  const reduce = (await ready) || matchMedia("(prefers-reduced-motion: reduce)").matches;
-  // With Reduce animation on, the app shows as soon as it's ready.
-  if (reduce) for (const a of breathing) void settle(a);
-  else {
-    await done;
-    // The logo is still before the app is drawn under it, so nothing moves while that first picture is made.
-    await Promise.all(breathing.map(settle));
-    await warmUp(intro);
+  try {
+    const all = typeof intro.getAnimations === "function" ? intro.getAnimations({ subtree: true }) : [];
+    const played = all.filter((a) => a.effect?.getTiming().iterations !== Infinity);
+    const breathing = all.filter((a) => !played.includes(a));
+    // A hidden window never runs its animations, so a timer makes sure the app still appears.
+    const done = Promise.race([Promise.allSettled(played.map((a) => a.finished)), wait(4000)]);
+    const reduce = (await ready) || matchMedia("(prefers-reduced-motion: reduce)").matches;
+    // With Reduce animation on, the app shows as soon as it's ready.
+    if (reduce) for (const a of breathing) void settle(a);
+    else {
+      await done;
+      // The logo is still before the app is drawn under it, so nothing moves while that first picture is made.
+      await Promise.allSettled(breathing.map(settle));
+      await warmUp(intro).catch(() => undefined);
+    }
+    html.classList.remove("intro-wait", "intro-glass");
+    await Promise.race([handOver(intro, reduce).catch(() => undefined), wait(1500)]);
+  } finally {
+    // Guarantee the fullscreen z-index overlay is ALWAYS removed even if WebKitGTK cancels
+    // a WAAPI animation (AbortError on tiling compositor resize) or Element Timing throws.
+    document.querySelector<HTMLElement>("[data-intro-target]")?.style.removeProperty("visibility");
+    intro.remove();
+    html.classList.remove("intro", "intro-wait", "intro-glass", "intro-lit", "intro-warm");
+    window.bytuneIntroLight?.stop();
   }
-  html.classList.remove("intro-wait", "intro-glass");
-  await Promise.race([handOver(intro, reduce).catch(() => undefined), wait(1500)]);
-  document.querySelector<HTMLElement>("[data-intro-target]")?.style.removeProperty("visibility");
-  intro.remove();
-  html.classList.remove("intro", "intro-lit", "intro-warm");
-  window.bytuneIntroLight?.stop();
   if (!replay) {
     window.bytune?.introDone?.();
     return;
@@ -111,14 +116,20 @@ async function handOver(intro: HTMLElement, reduce: boolean): Promise<void> {
   target.style.visibility = "hidden";
   tile.style.transformOrigin = word.style.transformOrigin = "0 0";
   const glide = tile.animate({ transform: ["none", flight(t, centre(t), centre(to), to.height / (t.height * MARK_SPAN))] }, GLIDE);
-  word.animate({ transform: ["none", flight(w, { x: w.left, y: w.top + w.height / 2 }, { x: tw.left, y: tw.top + tw.height / 2 }, tw.height / w.height)] }, GLIDE);
-  tile.animate({ opacity: [1, 0] }, { pseudoElement: "::before", duration: 300, easing: "ease-out", fill: "forwards" });
+  word
+    .animate({ transform: ["none", flight(w, { x: w.left, y: w.top + w.height / 2 }, { x: tw.left, y: tw.top + tw.height / 2 }, tw.height / w.height)] }, GLIDE)
+    .finished.catch(() => undefined);
+  tile
+    .animate({ opacity: [1, 0] }, { pseudoElement: "::before", duration: 300, easing: "ease-out", fill: "forwards" })
+    .finished.catch(() => undefined);
   // The dark ground fades by opacity on its own layer, so nothing is redrawn while the logo flies.
   const ground = getComputedStyle(intro, "::before").opacity;
-  intro.animate({ opacity: [ground, "0"] }, { pseudoElement: "::before", duration: 500, easing: "ease-in-out", fill: "forwards" });
-  await glide.finished;
+  intro
+    .animate({ opacity: [ground, "0"] }, { pseudoElement: "::before", duration: 500, easing: "ease-in-out", fill: "forwards" })
+    .finished.catch(() => undefined);
+  await glide.finished.catch(() => undefined);
   target.style.removeProperty("visibility");
-  await intro.animate({ opacity: [1, 0] }, 150).finished;
+  await intro.animate({ opacity: [1, 0] }, 150).finished.catch(() => undefined);
 }
 
 /**
@@ -158,10 +169,14 @@ function presented(intro: HTMLElement, cap: Promise<void>): Promise<void> {
   probe.setAttribute("elementtiming", "intro-probe");
   let observer: PerformanceObserver | undefined;
   const shown = new Promise<void>((resolve) => {
-    observer = new PerformanceObserver((list) => {
-      if (list.getEntries().some((e) => (e as PerformanceEntry & { identifier?: string }).identifier === "intro-probe")) resolve();
-    });
-    observer.observe({ type: "element" });
+    try {
+      observer = new PerformanceObserver((list) => {
+        if (list.getEntries().some((e) => (e as PerformanceEntry & { identifier?: string }).identifier === "intro-probe")) resolve();
+      });
+      observer.observe({ type: "element" });
+    } catch {
+      resolve();
+    }
   });
   intro.append(probe);
   return Promise.race([shown, cap]).finally(() => {
@@ -173,9 +188,20 @@ function presented(intro: HTMLElement, cap: Promise<void>): Promise<void> {
 /** Ends the breathing where it is, easing back to full rather than jumping; resolves once it's full. */
 function settle(a: Animation): Promise<unknown> {
   const el = (a.effect as KeyframeEffect | null)?.target;
-  const from = el ? Number(getComputedStyle(el).opacity) : 1;
-  a.cancel();
+  const parsed = el ? Number(getComputedStyle(el).opacity) : 1;
+  const from = Number.isFinite(parsed) ? parsed : 1;
+  try {
+    a.cancel();
+  } catch {
+    /* already idle or detached */
+  }
   if (!el || from >= 0.99) return Promise.resolve();
   // A hidden window runs no animations, so never wait on this one longer than it lasts.
-  return Promise.race([el.animate({ opacity: [from, 1] }, { duration: 240, easing: "ease-out" }).finished, wait(300)]);
+  let finished: Promise<unknown>;
+  try {
+    finished = el.animate({ opacity: [from, 1] }, { duration: 240, easing: "ease-out" }).finished.catch(() => undefined);
+  } catch {
+    return Promise.resolve();
+  }
+  return Promise.race([finished, wait(300)]);
 }

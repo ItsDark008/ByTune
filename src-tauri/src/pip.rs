@@ -293,6 +293,11 @@ impl PipManager {
 
         let app_evt = app.clone();
         win.on_window_event(move |event| match event {
+            WindowEvent::Focused(focused) => {
+                if let Some(w) = app_evt.get_webview_window("pip") {
+                    crate::window::emit_window_activity_focus(&app_evt, &w, 2, *focused);
+                }
+            }
             WindowEvent::Moved(_) | WindowEvent::Resized(_) => {
                 let st = app_evt.state::<AppState>();
                 let seq = st.pip.save_seq.fetch_add(1, Ordering::SeqCst) + 1;

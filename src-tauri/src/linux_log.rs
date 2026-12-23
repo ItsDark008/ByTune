@@ -30,6 +30,95 @@ const MAX_MESSAGE_CHARS: usize = 512;
 static LOG_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
 #[cfg(target_os = "linux")]
 static LOG_PATH: OnceLock<PathBuf> = OnceLock::new();
+#[cfg(target_os = "linux")]
+static APPLIED_GUARDS: OnceLock<String> = OnceLock::new();
+
+/// Environment snapshot for deciding Linux WebKitGTK / Wayland startup guards.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct LinuxEnvSnapshot<'a> {
+    pub wayland_display: Option<&'a str>,
+    pub session_type: Option<&'a str>,
+    pub webkit_disable_dmabuf: Option<&'a str>,
+    pub allow_dmabuf: Option<&'a str>,
+    pub allow_mangohud: Option<&'a str>,
+    pub disable_mangohud: Option<&'a str>,
+    pub mangohud: Option<&'a str>,
+}
+
+fn is_truthy_env(v: Option<&str>) -> bool {
+    matches!(
+        v.map(str::trim).map(str::to_ascii_lowercase).as_deref(),
+        Some("1" | "true" | "yes" | "on")
+    )
+}
+
+fn is_non_empty_env(v: Option<&str>) -> bool {
+    v.map(str::trim).filter(|s| !s.is_empty()).is_some()
+}
+
+/// Pure decision helper computing safe, user-overridable Linux startup env guards
+/// (unit-tested cross-platform).
+///
+/// - Prevents inherited `MANGOHUD=1` overlay injection into `WebKitWebProcess` unless
+///   the user explicitly sets `BYTUNE_ALLOW_MANGOHUD=1`.
+/// - Disables WebKitGTK's Wayland DMA-BUF renderer when running on Wayland unless the
+///   user explicitly set `WEBKIT_DISABLE_DMABUF_RENDERER` or opted in via `BYTUNE_LINUX_DMABUF=1`.
+pub fn compute_linux_env_guards(env: LinuxEnvSnapshot<'_>) -> Vec<(&'static str, &'static str)> {
+    let mut guards = Vec::new();
+    if !is_truthy_env(env.allow_mangohud) {
+        if !is_non_empty_env(env.disable_mangohud) {
+            guards.push(("DISABLE_MANGOHUD", "1"));
+        }
+        if !is_non_empty_env(env.mangohud) || is_truthy_env(env.mangohud) {
+            guards.push(("MANGOHUD", "0"));
+        }
+    }
+    if crate::pip::is_wayland_env(env.wayland_display, env.session_type)
+        && !is_non_empty_env(env.webkit_disable_dmabuf)
+        && !is_truthy_env(env.allow_dmabuf)
+    {
+        guards.push(("WEBKIT_DISABLE_DMABUF_RENDERER", "1"));
+    }
+    guards
+}
+
+/// Must be called from `main()` before `bytune_lib::run()` (before GTK/WebKitGTK
+/// initializes and before worker threads spawn). Strictly no-op on Windows and macOS.
+#[cfg(target_os = "linux")]
+pub fn apply_startup_env_guards() {
+    let wayland_display = std::env::var("WAYLAND_DISPLAY").ok();
+    let session_type = std::env::var("XDG_SESSION_TYPE").ok();
+    let webkit_disable_dmabuf = std::env::var("WEBKIT_DISABLE_DMABUF_RENDERER").ok();
+    let allow_dmabuf = std::env::var("BYTUNE_LINUX_DMABUF").ok();
+    let allow_mangohud = std::env::var("BYTUNE_ALLOW_MANGOHUD").ok();
+    let disable_mangohud = std::env::var("DISABLE_MANGOHUD").ok();
+    let mangohud = std::env::var("MANGOHUD").ok();
+
+    let guards = compute_linux_env_guards(LinuxEnvSnapshot {
+        wayland_display: wayland_display.as_deref(),
+        session_type: session_type.as_deref(),
+        webkit_disable_dmabuf: webkit_disable_dmabuf.as_deref(),
+        allow_dmabuf: allow_dmabuf.as_deref(),
+        allow_mangohud: allow_mangohud.as_deref(),
+        disable_mangohud: disable_mangohud.as_deref(),
+        mangohud: mangohud.as_deref(),
+    });
+
+    let mut applied = Vec::with_capacity(guards.len());
+    for (k, v) in guards {
+        std::env::set_var(k, v);
+        applied.push(format!("{k}={v}"));
+    }
+    let summary = if applied.is_empty() {
+        "none".to_string()
+    } else {
+        applied.join(",")
+    };
+    let _ = APPLIED_GUARDS.set(summary);
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn apply_startup_env_guards() {}
 
 /// Pure path resolver for the Linux diagnostic log file (unit-tested cross-platform).
 pub fn log_file_path_from(
@@ -132,24 +221,32 @@ fn resolve_log_path() -> &'static PathBuf {
 #[cfg(target_os = "linux")]
 pub fn init(app_version: &str) {
     let session_type = std::env::var("XDG_SESSION_TYPE").unwrap_or_else(|_| "unknown".to_string());
+    let desktop = std::env::var("XDG_CURRENT_DESKTOP")
+        .or_else(|_| std::env::var("XDG_SESSION_DESKTOP"))
+        .unwrap_or_else(|_| "unknown".to_string());
     let has_wayland = std::env::var_os("WAYLAND_DISPLAY").is_some();
     let has_x11 = std::env::var_os("DISPLAY").is_some();
     let has_appimage = std::env::var_os("APPIMAGE").is_some();
     let dmabuf_disabled = std::env::var("WEBKIT_DISABLE_DMABUF_RENDERER").ok();
     let compositing_disabled = std::env::var("WEBKIT_DISABLE_COMPOSITING_MODE").ok();
     let gdk_backend = std::env::var("GDK_BACKEND").ok();
+    let mangohud = std::env::var("MANGOHUD").ok();
+    let guards = APPLIED_GUARDS.get().map(String::as_str).unwrap_or("none");
 
     log_line(
         "boot",
         &format!(
-            "ByTune v{app_version} starting on Linux (session={}, wayland={}, x11={}, appimage={}, dmabuf_disabled={}, compositing_disabled={}, gdk_backend={})",
+            "ByTune v{app_version} starting on Linux (session={}, desktop={}, wayland={}, x11={}, appimage={}, dmabuf_disabled={}, compositing_disabled={}, gdk_backend={}, mangohud={}, guards={})",
             sanitize_log_message(&session_type),
+            sanitize_log_message(&desktop),
             has_wayland,
             has_x11,
             has_appimage,
             dmabuf_disabled.as_deref().unwrap_or("unset"),
             compositing_disabled.as_deref().unwrap_or("unset"),
             gdk_backend.as_deref().unwrap_or("unset"),
+            mangohud.as_deref().unwrap_or("unset"),
+            guards,
         ),
     );
 
@@ -220,7 +317,54 @@ pub fn linux_log_error(window: Window, source: String, message: String) -> Resul
 mod tests {
     use std::path::PathBuf;
 
-    use super::{log_file_path_from, sanitize_log_message};
+    use super::{compute_linux_env_guards, log_file_path_from, sanitize_log_message, LinuxEnvSnapshot};
+
+    #[test]
+    fn computes_wayland_and_mangohud_guards_respecting_overrides() {
+        // Default Wayland session with inherited MANGOHUD=1: disables MangoHud + Wayland DMA-BUF.
+        let guards = compute_linux_env_guards(LinuxEnvSnapshot {
+            wayland_display: Some("wayland-0"),
+            session_type: Some("wayland"),
+            mangohud: Some("1"),
+            ..Default::default()
+        });
+        assert_eq!(
+            guards,
+            vec![
+                ("DISABLE_MANGOHUD", "1"),
+                ("MANGOHUD", "0"),
+                ("WEBKIT_DISABLE_DMABUF_RENDERER", "1"),
+            ]
+        );
+
+        // User explicitly opted into DMA-BUF and MangoHud: respect both overrides.
+        let opted_in = compute_linux_env_guards(LinuxEnvSnapshot {
+            wayland_display: Some("wayland-0"),
+            session_type: Some("wayland"),
+            allow_dmabuf: Some("1"),
+            allow_mangohud: Some("1"),
+            ..Default::default()
+        });
+        assert!(opted_in.is_empty());
+
+        // User explicitly set WEBKIT_DISABLE_DMABUF_RENDERER=0: do not override.
+        let explicit_dmabuf = compute_linux_env_guards(LinuxEnvSnapshot {
+            wayland_display: Some("wayland-0"),
+            webkit_disable_dmabuf: Some("0"),
+            ..Default::default()
+        });
+        assert_eq!(
+            explicit_dmabuf,
+            vec![("DISABLE_MANGOHUD", "1"), ("MANGOHUD", "0")]
+        );
+
+        // X11 session: does not touch DMA-BUF renderer, still guards MangoHud.
+        let x11 = compute_linux_env_guards(LinuxEnvSnapshot {
+            session_type: Some("x11"),
+            ..Default::default()
+        });
+        assert_eq!(x11, vec![("DISABLE_MANGOHUD", "1"), ("MANGOHUD", "0")]);
+    }
 
     #[test]
     fn resolves_xdg_state_then_data_then_home_log_path() {

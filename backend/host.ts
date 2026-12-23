@@ -39,7 +39,7 @@ function defaultPaths(): HostPaths {
       ? process.env.APPDATA || path.join(home, "AppData", "Roaming")
       : process.platform === "darwin"
         ? path.join(home, "Library", "Application Support")
-        : process.env.XDG_CONFIG_HOME || path.join(home, ".config");
+        : process.env.XDG_DATA_HOME || path.join(home, ".local", "share");
   const userData = path.join(appData, "ByTune");
   return {
     userData,
