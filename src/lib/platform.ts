@@ -81,7 +81,9 @@ export function resolvePlatformInfo(opts: ResolvePlatformOptions = {}): Platform
   const maxTouchPoints = opts.maxTouchPoints ?? 0;
   const fromUA = detectPlatformFromUA(opts.userAgent ?? "", maxTouchPoints);
 
-  const resolved: AppPlatform = fromQuery ?? fromRuntime ?? fromUA ?? "win32";
+  // The native side says "ios" on iPads too; only the web view tells them apart.
+  const native = fromRuntime === "ios" && fromUA === "ipados" ? fromUA : fromRuntime;
+  const resolved: AppPlatform = fromQuery ?? native ?? fromUA ?? "win32";
 
   const isWindows = resolved === "win32";
   const isMac = resolved === "darwin";

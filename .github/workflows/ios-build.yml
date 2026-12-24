@@ -115,7 +115,8 @@ jobs:
               unzip -qo "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP/xcodegen-extract"
               XCG_BIN=$(find "$RUNNER_TEMP/xcodegen-extract" -name "xcodegen" -type f | head -n 1)
               if [ -n "$XCG_BIN" ]; then
-                cp "$XCG_BIN" "$BIN_DIR/xcodegen"
+                # With its resource bundle: without the presets in it the app is built for iPhone only.
+                cp -R "$(dirname "$XCG_BIN")/." "$BIN_DIR/"
                 chmod +x "$BIN_DIR/xcodegen"
                 "$BIN_DIR/xcodegen" --version
               fi
@@ -241,6 +242,13 @@ jobs:
           echo "Bundle Info.plist icon keys present: $PLIST_ICON_OK"
           if [ "$PLIST_ICON_OK" != "true" ]; then
             echo "::error::Missing CFBundleIconName/CFBundleIcons in $APP_DIR/Info.plist"
+            exit 1
+          fi
+
+          FAMILY=$(plutil -extract UIDeviceFamily json -o - "$APP_DIR/Info.plist" || true)
+          echo "Bundle UIDeviceFamily: $FAMILY"
+          if [ "$FAMILY" != "[1,2]" ]; then
+            echo "::error::Expected an iPhone and iPad app (UIDeviceFamily [1,2]), got: $FAMILY"
             exit 1
           fi
 

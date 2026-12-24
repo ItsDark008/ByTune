@@ -122,6 +122,13 @@ describe("resolvePlatformInfo", () => {
     assert.equal(uaInfo.isIOS, true);
   });
 
+  it("tells an iPad from an iPhone when the native side says ios for both", () => {
+    const ipad = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)";
+    const iphone = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko)";
+    assert.equal(resolvePlatformInfo({ runtimePlatform: "ios", userAgent: ipad, maxTouchPoints: 5 }).platform, "ipados");
+    assert.equal(resolvePlatformInfo({ runtimePlatform: "ios", userAgent: iphone, maxTouchPoints: 5 }).platform, "ios");
+  });
+
   it("detects iPadOS including Safari desktop-mode Macintosh UA", () => {
     const direct = resolvePlatformInfo({ queryPlatform: "ipados" });
     assert.equal(direct.platform, "ipados");
