@@ -10,6 +10,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as nodeCrypto from "node:crypto";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 
@@ -907,6 +908,264 @@ test("auth:signInDrive avoids serializeData deadlock (ok and sync-fail) and rebo
     assert.notEqual(status.state, "error", `expected DriveCloud bound on reboot, got error: ${status.lastError}`);
     await second.dispatch("sync:now", []);
     await second.dispatch("auth:signOut", []);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("Rooms Google sign-in persists rooms-auth, upserts display_names, cleans up on signOut/resetData, logs safe Supabase errors, and retries once on expired id_token", async () => {
+  const SUPABASE_URL = "https://mock-proj.supabase.co";
+  const SUPABASE_KEY = "sb_publishable_mock_key";
+  const IOS_CLIENT = "ios-rooms-client.apps.googleusercontent.com";
+  const IOS_REVERSED = "com.googleusercontent.apps.ios-rooms-client";
+
+  // Verify CSP allows Supabase Realtime WebSockets (wss:)
+  const html = readFileSync(fileURLToPath(new URL("../index.html", import.meta.url)), "utf8");
+  const connectSrc = /connect-src\s+([^;"]+)/.exec(html)?.[1] ?? "";
+  assert.ok(/\bwss:/.test(connectSrc), `index.html connect-src must include wss:, got: ${connectSrc}`);
+
+  const backendBuild = await build({
+    entryPoints: [fileURLToPath(new URL("../backend/runtime/ios-backend.ts", import.meta.url))],
+    bundle: true,
+    platform: "browser",
+    format: "esm",
+    write: false,
+    logLevel: "silent",
+    define: {
+      "process.env.BYTUNE_SUPABASE_URL": JSON.stringify(SUPABASE_URL),
+      "process.env.BYTUNE_SUPABASE_KEY": JSON.stringify(SUPABASE_KEY),
+      "process.env.BYTUNE_GOOGLE_CLIENT_ID": JSON.stringify(""),
+      "process.env.BYTUNE_GOOGLE_CLIENT_SECRET": JSON.stringify(""),
+      "process.env.BYTUNE_GOOGLE_IOS_CLIENT_ID": JSON.stringify(IOS_CLIENT),
+      "process.env.BYTUNE_GOOGLE_IOS_REVERSED_CLIENT_ID": JSON.stringify(IOS_REVERSED),
+      __BYTUNE_SUPABASE_URL__: JSON.stringify(SUPABASE_URL),
+      __BYTUNE_SUPABASE_KEY__: JSON.stringify(SUPABASE_KEY),
+      __BYTUNE_GOOGLE_IOS_CLIENT_ID__: JSON.stringify(IOS_CLIENT),
+      __BYTUNE_GOOGLE_IOS_REVERSED_CLIENT_ID__: JSON.stringify(IOS_REVERSED),
+    },
+  });
+  const modUrl = `data:text/javascript;base64,${Buffer.from(backendBuild.outputFiles[0].text).toString("base64")}`;
+  const { createIosBackendHost } = await import(modUrl);
+
+  const makeJwt = (payload) => {
+    const b64u = (obj) => Buffer.from(JSON.stringify(obj)).toString("base64url");
+    return `${b64u({ alg: "none", typ: "JWT" })}.${b64u(payload)}.sig`;
+  };
+  const makeSessionJson = (userId = "11111111-1111-4111-8111-111111111111") => {
+    const accessToken = makeJwt({ sub: userId, role: "authenticated", exp: Math.floor(Date.now() / 1000) + 3600 });
+    return {
+      access_token: accessToken,
+      refresh_token: "sb-refresh-token",
+      expires_in: 3600,
+      expires_at: Math.floor(Date.now() / 1000) + 3600,
+      token_type: "bearer",
+      user: { id: userId, aud: "authenticated", role: "authenticated", email: "rocco@example.com" },
+    };
+  };
+
+  async function createHarness(mode) {
+    const disk = new Map();
+    const idTokenCalls = [];
+    const displayNameCalls = [];
+    let googleTokenCount = 0;
+    const latestTokens = [];
+    const warnings = [];
+    const origWarn = console.warn;
+    console.warn = (...args) => warnings.push(args.join(" "));
+
+    const host = createIosBackendHost({
+      invoke: async (cmd, args) => {
+        if (cmd === "mobile_runtime_init") {
+          return {
+            paths: { userData: "/data", appData: "/data", downloads: "/data/dl", music: "/data/music", appPath: "" },
+            locale: "it-IT",
+            countryCode: "IT",
+            version: "1.5.0",
+            isPackaged: true,
+            masterKeyHex: "44".repeat(32),
+          };
+        }
+        if (cmd === "mobile_store_snapshot") return Object.fromEntries(disk);
+        if (cmd === "mobile_store_write_atomic") {
+          disk.set(`${args.name}.json`, args.json);
+          return true;
+        }
+        if (cmd === "mobile_store_delete") {
+          disk.delete(`${args.name}.json`);
+          return true;
+        }
+        if (cmd === "mobile_store_reset") {
+          disk.clear();
+          return true;
+        }
+        if (cmd === "plugin:bytune-auth|oauth_authorize") {
+          return { code: "auth-code-rooms", redirect: `${IOS_REVERSED}:/oauth2redirect` };
+        }
+        if (cmd === "mobile_net_fetch") {
+          const { url, method, bodyBase64 } = args.req;
+          const bodyStr = bodyBase64 ? Buffer.from(bodyBase64, "base64").toString("utf8") : "";
+          if (url.startsWith("https://oauth2.googleapis.com/token")) {
+            googleTokenCount++;
+            const idToken = makeJwt({
+              iss: "https://accounts.google.com",
+              aud: IOS_CLIENT,
+              sub: "sub-rooms-1",
+              email: "rocco@example.com",
+              name: "Rocco",
+              jti: `tok-${googleTokenCount}`,
+              exp: Math.floor(Date.now() / 1000) + 3600,
+            });
+            latestTokens.push(idToken);
+            return {
+              status: 200,
+              statusText: "OK",
+              headers: { "content-type": "application/json" },
+              bodyBase64: Buffer.from(
+                JSON.stringify({
+                  access_token: `ya29.rooms-${googleTokenCount}`,
+                  refresh_token: "1//refresh-rooms",
+                  expires_in: 3600,
+                  scope: "openid email profile https://www.googleapis.com/auth/drive.appdata",
+                  id_token: idToken,
+                })
+              ).toString("base64"),
+            };
+          }
+          if (url.includes("www.googleapis.com/drive/")) {
+            return {
+              status: 200,
+              statusText: "OK",
+              headers: { "content-type": "application/json" },
+              bodyBase64: Buffer.from(JSON.stringify({ files: [] })).toString("base64"),
+            };
+          }
+          if (url.startsWith(`${SUPABASE_URL}/auth/v1/token?grant_type=id_token`)) {
+            const parsed = JSON.parse(bodyStr);
+            idTokenCalls.push(parsed);
+            if (mode === "bad-audience") {
+              return {
+                status: 400,
+                statusText: "Bad Request",
+                headers: { "content-type": "application/json" },
+                bodyBase64: Buffer.from(
+                  JSON.stringify({
+                    error_code: "bad_jwt",
+                    msg: `Unacceptable audience in id_token: ${parsed.id_token}`,
+                  })
+                ).toString("base64"),
+              };
+            }
+            if (mode === "expired-once" && idTokenCalls.length === 1) {
+              return {
+                status: 401,
+                statusText: "Unauthorized",
+                headers: { "content-type": "application/json" },
+                bodyBase64: Buffer.from(JSON.stringify({ error_code: "bad_jwt", msg: "Token is expired" })).toString("base64"),
+              };
+            }
+            return {
+              status: 200,
+              statusText: "OK",
+              headers: { "content-type": "application/json" },
+              bodyBase64: Buffer.from(JSON.stringify(makeSessionJson())).toString("base64"),
+            };
+          }
+          if (url.startsWith(`${SUPABASE_URL}/auth/v1/logout`)) {
+            return { status: 204, statusText: "No Content", headers: {}, bodyBase64: "" };
+          }
+          if (url.startsWith(`${SUPABASE_URL}/rest/v1/display_names`)) {
+            displayNameCalls.push({ method, body: bodyStr ? JSON.parse(bodyStr) : null });
+            return { status: 201, statusText: "Created", headers: {}, bodyBase64: "" };
+          }
+          if (url.startsWith(`${SUPABASE_URL}/rest/v1/rpc/room_create`)) {
+            return {
+              status: 200,
+              statusText: "OK",
+              headers: { "content-type": "application/json" },
+              bodyBase64: Buffer.from(JSON.stringify({ message: "stop after auth" })).toString("base64"),
+            };
+          }
+          return { status: 404, statusText: "Not Found", headers: {}, bodyBase64: "" };
+        }
+        return null;
+      },
+      emitEvent: () => {},
+      target: "ios",
+    });
+
+    return {
+      host,
+      disk,
+      idTokenCalls,
+      displayNameCalls,
+      warnings,
+      latestTokens,
+      restoreWarn: () => {
+        console.warn = origWarn;
+      },
+    };
+  }
+
+  const origFetch = globalThis.fetch;
+  try {
+    // Case 1: Successful sign-in persists rooms-auth.json, upserts display_names, and clears on signOut + resetData
+    {
+      const h = await createHarness("ok");
+      try {
+        await h.host.dispatch("auth:signInDrive", []);
+        await h.host.dispatch("room:create", []).catch(() => undefined);
+        assert.equal(h.idTokenCalls.length, 1);
+        assert.equal(h.idTokenCalls[0].provider, "google");
+        assert.ok(h.idTokenCalls[0].id_token);
+        assert.ok(h.disk.has("rooms-auth.json"), "rooms-auth.json must be flushed to disk");
+        assert.equal(h.displayNameCalls.length, 1, "display_names upsert must run when binding Rooms account");
+
+        await h.host.dispatch("auth:signOut", []);
+        assert.equal(JSON.parse(h.disk.get("rooms-auth.json") ?? "null"), null, "auth:signOut must clear rooms-auth.json");
+
+        await h.host.dispatch("auth:signInDrive", []);
+        await h.host.dispatch("room:create", []).catch(() => undefined);
+        assert.ok(JSON.parse(h.disk.get("rooms-auth.json") ?? "null")?.sealed);
+        await h.host.dispatch("app:resetData", []);
+        assert.equal(JSON.parse(h.disk.get("rooms-auth.json") ?? "null"), null, "app:resetData must clear rooms-auth.json");
+      } finally {
+        h.restoreWarn();
+      }
+    }
+
+    // Case 2: HTTP 400 bad audience logs safe status + message WITHOUT leaking raw JWT
+    {
+      const h = await createHarness("bad-audience");
+      try {
+        await h.host.dispatch("auth:signInDrive", []);
+        await assert.rejects(
+          () => h.host.dispatch("room:create", []),
+          /Rooms couldn't sign in with your Google account right now\. Please try again later\./
+        );
+        const signInWarn = h.warnings.find((w) => w.includes("[bytune] rooms sign-in failed:"));
+        assert.ok(signInWarn, `expected safe rooms sign-in warning, got: ${JSON.stringify(h.warnings)}`);
+        assert.match(signInWarn, /status=400/);
+        assert.match(signInWarn, /Unacceptable audience/);
+        assert.ok(!signInWarn.includes(h.latestTokens[0]), "warning must NEVER leak the raw Google id_token");
+        assert.match(signInWarn, /\[JWT_REDACTED\]/);
+      } finally {
+        h.restoreWarn();
+      }
+    }
+
+    // Case 3: HTTP 401 expired id_token refreshes Google token once and succeeds
+    {
+      const h = await createHarness("expired-once");
+      try {
+        await h.host.dispatch("auth:signInDrive", []);
+        await h.host.dispatch("room:create", []).catch(() => undefined);
+        assert.equal(h.idTokenCalls.length, 2, "must retry signInWithIdToken once on expired id_token");
+        assert.notEqual(h.idTokenCalls[0].id_token, h.idTokenCalls[1].id_token, "retry must use a freshly refreshed id_token");
+        assert.ok(h.disk.has("rooms-auth.json"), "retried Rooms sign-in must persist rooms-auth.json");
+      } finally {
+        h.restoreWarn();
+      }
+    }
   } finally {
     globalThis.fetch = origFetch;
   }

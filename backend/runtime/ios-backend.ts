@@ -7,6 +7,7 @@
  *
  * MUST contain ZERO `node:*` imports and ZERO Node-only packages.
  */
+import { normalizeRoomAvatarUrl } from "../../src/lib/avatar";
 import { configureHost } from "../host";
 import { bytesToBase64, pathJoin } from "./iso";
 import { installIosRuntime, type MobileInvokeFn } from "./ios-runtime";
@@ -212,17 +213,59 @@ export function createIosBackendHost(opts: IosBackendHostOptions) {
     return cloudFor(s, info.userId);
   }
 
+  function roomAvatarPrivacyOn(s: BootedServices): boolean {
+    const raw = s.persist.readData("settings") as { state?: { shareGoogleAvatarInRooms?: unknown } } | null;
+    return raw?.state?.shareGoogleAvatarInRooms !== false;
+  }
+
+  function currentGoogleAvatarUrl(s: BootedServices): string | null {
+    return normalizeRoomAvatarUrl(s.auth.sessionInfo().avatarUrl ?? s.google.identity()?.picture ?? null);
+  }
+
+  async function shareProfileWithRooms(
+    s: BootedServices,
+    account: { client: NonNullable<ReturnType<BootedServices["auth"]["getClient"]>>; userId: string },
+    name: string | null | undefined,
+    opts?: { showAvatar?: boolean; avatarUrl?: string | null; strict?: boolean }
+  ): Promise<void> {
+    const info = s.auth.sessionInfo();
+    const cleanName = s.validators.normalizeDisplayName(name ?? info.displayName ?? info.username ?? "") || "Listener";
+    const showAvatar = opts?.showAvatar ?? roomAvatarPrivacyOn(s);
+    const avatarUrl = showAvatar
+      ? normalizeRoomAvatarUrl(opts?.avatarUrl !== undefined ? opts.avatarUrl : currentGoogleAvatarUrl(s))
+      : null;
+    const { error } = await account.client
+      .from("display_names")
+      .upsert({ user_id: account.userId, name: cleanName, avatar_url: avatarUrl, show_avatar: showAvatar });
+    if (!error) return;
+    // Older server (pre-0008): display_names has only user_id + name.
+    if (!opts?.strict && /column .* does not exist|schema cache/i.test(error.message)) {
+      if (!name) return;
+      const { error: fallbackErr } = await account.client
+        .from("display_names")
+        .upsert({ user_id: account.userId, name: cleanName });
+      if (fallbackErr) console.warn("[ios-backend] rooms name:", fallbackErr.message);
+      return;
+    }
+    if (opts?.strict) throw new Error(error.message);
+    console.warn("[ios-backend] rooms profile:", error.message);
+  }
+
   async function roomsAccountNow(s: BootedServices) {
     const info = s.auth.sessionInfo();
     if (info.mode !== "account" || !info.userId) {
       throw new Error("Rooms need an account: sign in first.");
     }
     if (info.kind === "drive") {
-      return s.roomsAuth.roomsAccount(info.userId);
+      const account = await s.roomsAuth.roomsAccount(info.userId);
+      await shareProfileWithRooms(s, account, info.displayName);
+      return account;
     }
     const client = s.auth.getClient();
     if (!client) throw new Error("Rooms need an account: sign in first.");
-    return { client, userId: info.userId };
+    const account = { client, userId: info.userId };
+    await shareProfileWithRooms(s, account, info.displayName ?? info.username);
+    return account;
   }
 
   async function flushAndReload(s: BootedServices): Promise<void> {
@@ -604,6 +647,7 @@ export function createIosBackendHost(opts: IosBackendHostOptions) {
         try {
           s.sync.stopWatching();
           driveCloud = null;
+          await s.roomsAuth.signOut().catch(() => undefined);
           await s.persist.resetAppData();
           await getPlatformRuntime().flushPendingWrites?.();
           await invokeRust("mobile_store_reset").catch(() => undefined);
@@ -860,6 +904,7 @@ export function createIosBackendHost(opts: IosBackendHostOptions) {
           await s.transition.changeOwner(info.userId ?? "guest", false);
           s.downloaded.noteLibrary(null);
           s.rooms.forgetAccount();
+          s.rooms.bindRoomsAccount(() => roomsAccountNow(s));
           if (previous !== info.userId) {
             s.sync.resetSyncState(info.userId ?? undefined);
             s.stats.reloadStore();
@@ -898,6 +943,7 @@ export function createIosBackendHost(opts: IosBackendHostOptions) {
           await s.transition.changeOwner(userId, migrateGuest);
           s.downloaded.noteLibrary(null);
           s.rooms.forgetAccount();
+          s.rooms.bindRoomsAccount(() => roomsAccountNow(s));
           if (previous !== userId) {
             s.sync.resetSyncState(userId);
             s.stats.reloadStore();
@@ -946,6 +992,7 @@ export function createIosBackendHost(opts: IosBackendHostOptions) {
           await s.transition.adoptOwner(userId);
           s.downloaded.noteLibrary(null);
           s.rooms.forgetAccount();
+          s.rooms.bindRoomsAccount(() => roomsAccountNow(s));
           await s.spotify.moveSpotify(previousOwner, userId);
           await s.appleMusic.moveAppleMusic(previousOwner, userId);
           s.sync.resetSyncState(userId);
@@ -965,10 +1012,33 @@ export function createIosBackendHost(opts: IosBackendHostOptions) {
       case "auth:cancelGoogle":
         s.google.cancelSignIn();
         return null;
-      case "auth:setDisplayName":
-        return s.auth.setDisplayName(strArg(params[0]));
+      case "auth:setDisplayName": {
+        const info = await s.auth.setDisplayName(textArg(params[0]) ?? "");
+        if (info.kind === "drive" && info.userId && info.displayName) {
+          await currentDrive(s)?.setName(info.displayName).catch(() => undefined);
+          const room = await s.roomsAuth.currentRoomsAccount(info.userId).catch(() => null);
+          if (room) await shareProfileWithRooms(s, room, info.displayName);
+        }
+        return sessionView(s);
+      }
       case "auth:setRoomAvatarPrivacy": {
         if (typeof params[0] !== "boolean") throw new Error("Invalid avatar privacy setting.");
+        const show = params[0];
+        const info = s.auth.sessionInfo();
+        if (info.mode !== "account" || !info.userId) return sessionView(s);
+        if (info.kind === "drive") {
+          const existing = await s.roomsAuth.currentRoomsAccount(info.userId).catch(() => null);
+          const account = existing ?? (s.rooms.roomView().state ? await s.roomsAuth.roomsAccount(info.userId) : null);
+          if (account) await shareProfileWithRooms(s, account, info.displayName, { showAvatar: show, strict: true });
+        } else {
+          const c = s.auth.getClient();
+          if (c) {
+            await shareProfileWithRooms(s, { client: c, userId: info.userId }, info.displayName ?? info.username, {
+              showAvatar: show,
+              strict: true,
+            });
+          }
+        }
         return sessionView(s);
       }
       case "auth:signOut":

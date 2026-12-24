@@ -58,6 +58,7 @@ function notify(): void {
 
 export function sanitizeDiagnosticText(raw: string): string {
   return raw
+    .replace(/eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g, "[JWT_REDACTED]")
     .replace(/Bearer\s+[A-Za-z0-9._\-~+/=]+/gi, "Bearer [REDACTED]")
     .replace(/([?&](?:access_token|refresh_token|id_token|code|token|key|api_key)=)[^&\s]+/gi, "$1[REDACTED]")
     .replace(/sp_dc=[^;\s]+/gi, "sp_dc=[REDACTED]")

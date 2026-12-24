@@ -286,6 +286,9 @@ function refresh(): Promise<void> {
     try {
       const body = await tokenRequest({ refresh_token: s.refreshToken, grant_type: "refresh_token" });
       keepAccess(body);
+      if (typeof body.id_token !== "string") {
+        console.warn("[google-auth] refresh response omitted id_token");
+      }
       const refreshedIdentity = keepIdToken(body);
       expired = false;
       const nextRefresh = typeof body.refresh_token === "string" && body.refresh_token !== s.refreshToken ? body.refresh_token : s.refreshToken;
@@ -313,6 +316,11 @@ export async function accessToken(): Promise<string> {
 /** Drops the access token in memory (Google said it no longer works): the next call refreshes. */
 export function forgetAccessToken(): void {
   access = null;
+}
+
+/** Drops the ID token in memory so the next `currentIdToken()` call refreshes once from Google. */
+export function forgetIdToken(): void {
+  idToken = null;
 }
 
 /** A Google ID token good for at least another minute (Rooms signs in to ByTune's server with it). */
