@@ -290,10 +290,12 @@ function authorNames(item: any): string {
     const names = listed.map((a: any) => a?.name ?? text(a)).filter(Boolean);
     if (names.length) return names.join(", ");
   }
-  // Fall back to the "Artist • Album • Year" subtitle column.
+  // Fall back to the subtitle: "Artist • Plays" on a song row, but "Album • Artist • Year"
+  // on albums and song cards, whose kind word is in the user's language.
+  const kindFirst = itemKind(item) === "album" || (item?.type === "MusicTwoRowItem" && itemKind(item) === "song");
   const runs = item?.flex_columns?.[1]?.title?.runs;
   const joined = Array.isArray(runs) ? runs.map((r: any) => r?.text ?? "").join("") : text(item?.subtitle);
-  return (joined.split(" • ")[0] ?? "").trim();
+  return (joined.split(" • ")[kindFirst ? 1 : 0] ?? "").trim();
 }
 
 function parseTrackItem(item: any, kinds: string[] = ["song", "video"]): Track | null {
@@ -482,14 +484,14 @@ export async function searchPage(query: string, filter: SearchFilter): Promise<S
   if (!q) return { rows: [], continuation: null };
   const yt = await getYT();
   const response = await withRetry(() => callSearch(yt, q, SEARCH_FILTER_PARAMS[filter] ?? null));
-  return parseSearchPage(response, filter === "videos");
+  return parseSearchPage(response, filter);
 }
 
 /** The next page of the same search, via its continuation token. */
 export async function searchMore(token: string, filter: SearchFilter): Promise<SearchPageResult> {
   const yt = await getYT();
   const response = await withRetry(() => callSearchContinuation(yt, token));
-  return parseSearchPage(response, filter === "videos");
+  return parseSearchPage(response, filter);
 }
 
 function emptySearch(): SearchResults {

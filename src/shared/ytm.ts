@@ -25,6 +25,7 @@ import type {
   RadioPage,
   RadioTrack,
   RemotePlaylistPage,
+  SearchFilter,
   SearchPageResult,
   SearchRow,
   SearchSuggestion,
@@ -459,9 +460,10 @@ export interface ParsedSong extends Track {
 
 /**
  * One track row. `fallback` is what the page it came from is billed to — used
- * only where the row itself says nothing.
+ * only where the row itself says nothing. `kindFirst`: the row comes from a mixed list
+ * (the "All" tab, the typeahead), whose lines open with a kind word.
  */
-export function parseResponsiveListItem(renderer: any, fallback: Credits = {}): ParsedSong | null {
+export function parseResponsiveListItem(renderer: any, fallback: Credits = {}, kindFirst = false): ParsedSong | null {
   if (!renderer || typeof renderer !== "object") return null;
   // playlistItemData carries the id on playlist/library rows; on search and
   // album rows it hides in the overlay's play endpoint instead.
@@ -498,10 +500,14 @@ export function parseResponsiveListItem(renderer: any, fallback: Credits = {}): 
       }
     }
   }
-  // On the "All" tab the first segment is the row type ("Song", "Video"), not
-  // the artist; a tally segment is a play count, not a credit either.
+  // In a mixed list the first segment is the row type ("Song", "Brano", "曲"), not
+  // the artist: it is in the user's language, so its place tells, not its word. Rows
+  // under a song's card skip it and open with the artist, which is a link.
+  // A tally segment is a play count, not a credit either.
   const rowType = parts.find((p) => TYPE_WORDS.has(p.toLowerCase()));
-  const artist = parts.find((p) => !DURATION.test(p) && !TYPE_WORDS.has(p.toLowerCase()) && !TALLY.test(p)) ?? "";
+  const firstRun = a(o(o(columns[1], "musicResponsiveListItemFlexColumnRenderer"), "text"), "runs")?.[0];
+  const named = kindFirst && !o(firstRun, "navigationEndpoint") ? parts.slice(1) : parts;
+  const artist = named.find((p) => !DURATION.test(p) && !TYPE_WORDS.has(p.toLowerCase()) && !TALLY.test(p)) ?? "";
 
   // The artist/album names in the subtitle carry browse endpoints; pull them
   // out so rows can link to those pages. The runs live under the column's
@@ -593,7 +599,8 @@ function parseCardShelfSong(renderer: any): ParsedSong | null {
   const duration = DURATION.test(lastPart) ? lastPart : "";
   const rowType = parts.find((p) => TYPE_WORDS.has(p.toLowerCase()));
   const credits = creditsOf(subtitleRuns);
-  const artist = parts.find((p) => !DURATION.test(p) && !TYPE_WORDS.has(p.toLowerCase()) && !TALLY.test(p)) ?? "";
+  // The card's line always opens with the kind word, in the user's language.
+  const artist = parts.slice(1).find((p) => !DURATION.test(p) && !TYPE_WORDS.has(p.toLowerCase()) && !TALLY.test(p)) ?? "";
   const thumbnails =
     o(o(o(renderer, "thumbnail"), "musicThumbnailRenderer"), "thumbnail")?.thumbnails ?? null;
 
@@ -648,10 +655,11 @@ function parseCardShelfBrowse(renderer: any): BrowseItem | null {
  * card shelf (not in a responsive row), so it is read first; then every
  * ordinary row is classified, browse rows before track rows (an album row also
  * carries a "play album" videoId in its overlay, so the track check would
- * misread every album as a song). `includeVideos` is true only for the Videos
- * filter — the mixed page stays music-only.
+ * misread every album as a song). Only the Videos filter includes videos — the
+ * mixed page stays music-only.
  */
-export function parseSearchPage(response: any, includeVideos: boolean): SearchPageResult {
+export function parseSearchPage(response: any, filter: SearchFilter): SearchPageResult {
+  const includeVideos = filter === "videos";
   // Songs listed under an artist card print only "Song • 3:51" — the card
   // itself says who they are by.
   const billedTo = new Map<any, Credits>();
@@ -689,7 +697,7 @@ export function parseSearchPage(response: any, includeVideos: boolean): SearchPa
     if (browse) {
       if (seenAdd(seen, `b:${browse.browseId}`)) parsed.push({ kind: "browse", item: browse });
     } else {
-      const song = parseResponsiveListItem(renderer, billedTo.get(renderer));
+      const song = parseResponsiveListItem(renderer, billedTo.get(renderer), filter === "all");
       if (song && song.isVideo === includeVideos && seenAdd(seen, `v:${song.id}`)) {
         parsed.push({ kind: "track", song });
       }
@@ -725,7 +733,7 @@ function suggestionRow(renderer: any): SearchSuggestion | null {
     const bare = browse.type === "artist" && !TYPE_WORDS.has(browse.subtitle.split(" • ")[0].trim().toLowerCase());
     return browseSuggestion(bare ? { ...browse, subtitle: ["Artist", browse.subtitle].filter(Boolean).join(" • ") } : browse);
   }
-  const song = parseResponsiveListItem(renderer);
+  const song = parseResponsiveListItem(renderer, {}, true);
   if (!song) return null;
   const subtitle = text(o(o((a(renderer, "flexColumns") ?? [])[1], "musicResponsiveListItemFlexColumnRenderer"), "text"));
   if (radioVideoType(renderer, rowThumbnails(renderer)) === "episode") {

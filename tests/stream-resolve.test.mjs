@@ -25,7 +25,7 @@ const FORMATS = {
 };
 
 let code = null;
-async function load({ offered = [251, 140], localTracks = {}, playerFails = false } = {}) {
+async function load({ offered = [251, 140], localTracks = {}, playerFails = false, home = [] } = {}) {
   code ??= build({
     stdin: {
       contents: `export * as music from "./backend/services/music-service"; export * as downloads from "./backend/services/downloads";`,
@@ -38,6 +38,7 @@ async function load({ offered = [251, 140], localTracks = {}, playerFails = fals
   }).then((r) => r.outputFiles[0].text);
   const s = { offered, calls: [], fetched: [], n: 0, downloadRanges: [], breakAt: 0, hang: false, creates: [] };
   const yt = {
+    music: { getHomeFeed: async () => ({ sections: home }) },
     session: { context: { client: { visitorData: "visitor", gl: "US", hl: "en" } } },
     // One InnerTube answer per call; every URL is new, so a body fetched shows which answer it came from.
     getBasicInfo: async (videoId, { client }) => {
@@ -101,6 +102,20 @@ async function load({ offered = [251, 140], localTracks = {}, playerFails = fals
   });
   return { ...module.exports, s };
 }
+
+test("home cards name the artist, not YouTube's localized kind word", async () => {
+  // youtubei.js items for hl=ar: an artist without a page leaves `artists` empty.
+  const album = (id, artists, subtitle) => ({ type: "MusicTwoRowItem", item_type: "album", id, title: id, artists, subtitle: { text: subtitle } });
+  const song = { type: "MusicResponsiveListItem", item_type: "song", id: ID, title: "Song", authors: [], flex_columns: [{}, { title: { runs: [{ text: "Omar Kamal" }, { text: " • " }, { text: "768 ألف عملية تشغيل" }] } }] };
+  const { music } = await load({ home: [{ title: "Home", contents: [
+    album("MPREb_unlinked", [], "أغنية منفردة • رعد الناصري"),
+    album("MPREb_linked", [{ name: "Daft Punk" }], "ألبوم • Daft Punk • 2013"),
+    album("MPREb_bare", [], "ألبوم"),
+    song,
+  ] }] });
+  const [shelf] = await music.getHome();
+  assert.equal(shelf.items.map((i) => (i.album ?? i.track).artist).join("|"), "رعد الناصري|Daft Punk|Unknown artist|Omar Kamal");
+});
 
 test("a player script that can't be fetched doesn't stop songs from resolving", async () => {
   const { music, s } = await load({ playerFails: true });
