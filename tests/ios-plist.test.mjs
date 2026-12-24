@@ -127,6 +127,8 @@ test("ios-build.yml workflow satisfies pinned runner, caching, and unsigned IPA 
   assert.match(yml, /default:\s*"macos-15"/);
   assert.match(yml, /-\s*"macos-15"/);
   assert.match(yml, /-\s*"macos-26"/);
+  assert.match(yml, /-\s*"xcode-27"/);
+  assert.match(yml, /-\s*"macos-26-intel"/);
   assert.match(yml, /-\s*"macos-15-intel"/);
   assert.ok(!yml.includes("macos-14"), "should no longer list deprecated macos-14");
   assert.match(yml, /-\s*"unsigned"/);

@@ -10,6 +10,8 @@ on:
         options:
           - "macos-15"
           - "macos-26"
+          - "xcode-27"
+          - "macos-26-intel"
           - "macos-15-intel"
       build_mode:
         description: "Packaging mode (unsigned for AltStore/SideStore/TrollStore, signed or testflight with Apple secrets)"
