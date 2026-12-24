@@ -1,6 +1,7 @@
 //! Filesystem helpers, `localart://` protocol, dialogs, playlist/Replay export,
 //! clipboard PNG copy, and OS audio-file opening ("Open with" / drag-and-drop).
 
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -260,33 +261,39 @@ pub fn files_take(window: Window, state: State<'_, AppState>) -> Result<Vec<Valu
 
 #[tauri::command]
 pub async fn app_pick_folder(
-    app: AppHandle,
+    #[cfg_attr(any(target_os = "android", target_os = "ios"), allow(unused_variables))] app: AppHandle,
     window: Window,
-    state: State<'_, AppState>,
+    #[cfg_attr(any(target_os = "android", target_os = "ios"), allow(unused_variables))] state: State<'_, AppState>,
 ) -> Result<Option<String>, String> {
     crate::require_main_window(&window)?;
-    let picked = tokio::task::spawn_blocking(move || {
-        app.dialog()
-            .file()
-            .set_title("Choose download folder")
-            .blocking_pick_folder()
-    })
-    .await
-    .map_err(|e| e.to_string())?;
-
-    let Some(file_path) = picked else {
-        return Ok(None);
-    };
-    let dir = file_path.into_path().map_err(|e| e.to_string())?;
-    let dir_str = dir.to_string_lossy().into_owned();
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
-    let _ = state
-        .sidecar
-        .call("app:approveDir", vec![Value::String(dir_str.clone())])
-        .await;
+    {
+        let picked = tokio::task::spawn_blocking(move || {
+            app.dialog()
+                .file()
+                .set_title("Choose download folder")
+                .blocking_pick_folder()
+        })
+        .await
+        .map_err(|e| e.to_string())?;
+
+        let Some(file_path) = picked else {
+            return Ok(None);
+        };
+        let dir = file_path.into_path().map_err(|e| e.to_string())?;
+        let dir_str = dir.to_string_lossy().into_owned();
+        let _ = state
+            .sidecar
+            .call("app:approveDir", vec![Value::String(dir_str.clone())])
+            .await;
+        return Ok(Some(dir_str));
+    }
     #[cfg(any(target_os = "android", target_os = "ios"))]
-    state.mobile.queue_cache.approve_dir(dir);
-    Ok(Some(dir_str))
+    {
+        // On iOS/iPadOS `tauri-bridge.ts` calls `plugin:bytune-files|pick_folder`
+        // (`UIDocumentPickerViewController` + security-scoped bookmarks) directly.
+        Ok(None)
+    }
 }
 
 #[tauri::command]
