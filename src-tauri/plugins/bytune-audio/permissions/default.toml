@@ -1,0 +1,17 @@
+[default]
+description = "Default permissions for the ByTune native audio plugin"
+permissions = [
+  "allow-load-deck",
+  "allow-play-deck",
+  "allow-pause-deck",
+  "allow-seek-deck",
+  "allow-set-deck-volume",
+  "allow-set-deck-rate",
+  "allow-clear-deck",
+  "allow-set-eq",
+  "allow-set-headroom",
+  "allow-set-now-playing",
+  "allow-pre-arm-next",
+  "allow-set-queue-window",
+  "allow-open-route-picker",
+]

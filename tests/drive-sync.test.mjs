@@ -148,9 +148,12 @@ function computer(google, server, label) {
     const { code } = transformSync(source, { loader: "ts", format: "cjs" });
     vm.runInNewContext(code, {
       module, exports: module.exports, console, Buffer, URL, URLSearchParams, setTimeout, clearTimeout, fetch, AbortSignal,
+      crypto: globalThis.crypto, TextEncoder, TextDecoder,
       process: { env: { BYTUNE_SUPABASE_URL: "https://bytune-test.invalid", BYTUNE_SUPABASE_KEY: "sb_publishable_test", BYTUNE_SIDECAR_TEST: "1" }, on() {}, version: process.version, pid: process.pid, stderr: process.stderr, stdout: process.stdout, stdin: process.stdin },
       require(name) {
         if (name === "../host" || name === "./host") return host;
+        if (name === "#runtime-default") return load(path.join(root, "backend", "runtime", "node-runtime.ts"));
+        if (name === "#runtime-oauth") return load(path.join(root, "backend", "runtime", "node-oauth.ts"));
         if (name === "@supabase/supabase-js") return { createClient: () => server.client() };
         if (isMain && name.startsWith("./services/") && !REAL.includes(name)) {
           if (name === "./services/downloads") return { addDownloadListener() {}, resetDownloads: async () => {}, defaultDownloadDir: async () => path.join(dir, "downloads"), exportDownloadDir: () => path.join(dir, "exports"), abandonDownloads() {} };

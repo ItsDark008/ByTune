@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-set-deck-volume"
+description = "Enables the set_deck_volume command without any pre-configured scope."
+commands.allow = ["set_deck_volume"]
+
+[[permission]]
+identifier = "deny-set-deck-volume"
+description = "Denies the set_deck_volume command without any pre-configured scope."
+commands.deny = ["set_deck_volume"]

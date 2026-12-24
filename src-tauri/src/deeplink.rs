@@ -107,17 +107,24 @@ pub fn handle_deep_link_url(app: &AppHandle, url: &str) {
     }
 
     if let Some(valid_oauth) = validate_oauth_callback_url(url) {
-        let handle = app.clone();
-        tauri::async_runtime::spawn(async move {
-            let state = handle.state::<AppState>();
-            if let Err(err) = state
-                .sidecar
-                .call("auth:oauthCallback", vec![Value::String(valid_oauth)])
-                .await
-            {
-                eprintln!("[bytune] oauth callback failed: {err}");
-            }
-        });
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        {
+            let handle = app.clone();
+            tauri::async_runtime::spawn(async move {
+                let state = handle.state::<AppState>();
+                if let Err(err) = state
+                    .sidecar
+                    .call("auth:oauthCallback", vec![Value::String(valid_oauth)])
+                    .await
+                {
+                    eprintln!("[bytune] oauth callback failed: {err}");
+                }
+            });
+        }
+        #[cfg(any(target_os = "android", target_os = "ios"))]
+        {
+            let _ = app.emit_to("main", "auth:oauthCallback", Value::String(valid_oauth));
+        }
     }
 }
 

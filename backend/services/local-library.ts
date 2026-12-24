@@ -23,6 +23,7 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import * as persist from "./persist";
+import { registerLocalTrackLookup } from "./local-index";
 import { folderHolds, isUnderPath } from "../../src/shared/local-paths";
 import { isKnownAudio, isPlayableAudio, unplayableFormat } from "./audio-types";
 
@@ -523,7 +524,7 @@ function storeArt(data: Buffer): string | undefined {
     } else {
       const k = Math.min(1, ART_SIDE / side);
       const sized = k < 1 ? img.resize({ width: Math.max(1, Math.round(width * k)), height: Math.max(1, Math.round(height * k)), quality: "best" }) : img;
-      out = sized.toJPEG(ART_QUALITY);
+      out = Buffer.from(sized.toJPEG(ART_QUALITY));
     }
   } else if (data.length <= KEEP_AS_IS_BYTES && (isJpeg(data) || isPng(data))) {
     // One the host decoder can't read here: a small JPEG or PNG still shows as it came.
@@ -826,6 +827,7 @@ export function readLocalArtThumb(thumb: string): { data: Buffer; mime: string }
 export function localTrackById(id: string): LocalTrack | null {
   return readLocalLibrary().tracks.find((t) => t.id === id) ?? openedFiles().find((t) => t.id === id) ?? null;
 }
+registerLocalTrackLookup((id) => localTrackById(id) ?? undefined);
 
 /* ------------------------- files opened with ByTune ------------------------- */
 

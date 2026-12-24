@@ -23,7 +23,10 @@
  *    / miniplayer / fullscreen — 16px icons white @70% → white on hover
  */
 import { useEffect, useRef, useState } from "react";
-import { Heart, ListMusic, ListPlus, Loader2, Moon, Play, Users } from "lucide-react";
+import { Cast, Heart, ListMusic, ListPlus, Loader2, Moon, Play, Users } from "lucide-react";
+import { openNativeRoutePicker } from "../lib/audio";
+import { capabilities, isAppleMobile } from "../lib/platform";
+import { useViewport } from "../lib/viewport";
 import { getMyRoomCapabilities, useRoom } from "../stores/room";
 import { rejoinRoomPlayback } from "../lib/rooms";
 import {
@@ -207,7 +210,14 @@ function SleepTimerButton() {
   );
 }
 
-export function PlayerBar({ embedded = false }: { embedded?: boolean } = {}) {
+export function PlayerBar({
+  embedded = false,
+  onOpenRightDrawer,
+}: {
+  embedded?: boolean;
+  onOpenRightDrawer?: () => void;
+} = {}) {
+  const { isMedium } = useViewport();
   const track = usePlayer(shownTrack);
   const playing = usePlayer((s) => s.playing);
   const buffering = usePlayer((s) => s.buffering);
@@ -353,9 +363,22 @@ export function PlayerBar({ embedded = false }: { embedded?: boolean } = {}) {
   const Wrapper = embedded ? "div" : "footer";
 
   return (
-    <Wrapper className="shrink-0 z-player bg-base px-2">
+    <Wrapper
+      className="shrink-0 z-player bg-base px-2"
+      style={
+        !embedded && isAppleMobile
+          ? {
+              paddingBottom: "var(--safe-bottom)",
+              paddingLeft: "calc(8px + var(--safe-left))",
+              paddingRight: "calc(8px + var(--safe-right))",
+            }
+          : undefined
+      }
+    >
       <div
-        className="h-[88px] grid grid-cols-[3fr_4fr_3fr] items-center"
+        className={`h-[88px] grid items-center ${
+          isMedium ? "grid-cols-[minmax(0,2.5fr)_minmax(0,4fr)_minmax(0,2.5fr)] gap-2" : "grid-cols-[3fr_4fr_3fr]"
+        }`}
         role={embedded ? undefined : "contentinfo"}
         aria-label={embedded ? undefined : "Now playing bar"}
       >
@@ -505,7 +528,14 @@ export function PlayerBar({ embedded = false }: { embedded?: boolean } = {}) {
           <BarButton onClick={toggleLyrics} title="Lyrics" active={lyricsCenter}>
             <SpLyrics />
           </BarButton>
-          <BarButton onClick={toggleQueue} title="Queue" active={rightPanel === "queue"}>
+          <BarButton
+            onClick={() => {
+              toggleQueue();
+              if (isMedium && onOpenRightDrawer) onOpenRightDrawer();
+            }}
+            title="Queue"
+            active={rightPanel === "queue"}
+          >
             <SpQueue />
           </BarButton>
           {/* Sitting out quick-rejoin pill */}
@@ -537,7 +567,10 @@ export function PlayerBar({ embedded = false }: { embedded?: boolean } = {}) {
             </button>
           )}
           <BarButton
-            onClick={toggleRoom}
+            onClick={() => {
+              toggleRoom();
+              if (isMedium && onOpenRightDrawer) onOpenRightDrawer();
+            }}
             title={
               viewName === "room"
                 ? "Viewing Room"
@@ -549,15 +582,25 @@ export function PlayerBar({ embedded = false }: { embedded?: boolean } = {}) {
           >
             <Users size={16} strokeWidth={2} />
           </BarButton>
-          {!hideVolumeBar && <VolumeControl VolIcon={VolIcon} />}
-          <BarButton
-            onClick={toggleMiniPlayer}
-            active={pipOpen}
-            title={pipOpen ? "Close Miniplayer" : "Open Miniplayer"}
-            className="ml-2"
-          >
-            <SpMiniplayer />
-          </BarButton>
+          {!hideVolumeBar && !isAppleMobile && !isMedium && <VolumeControl VolIcon={VolIcon} />}
+          {isAppleMobile && (
+            <BarButton
+              onClick={() => void openNativeRoutePicker()}
+              title="AirPlay & Audio Output"
+            >
+              <Cast size={16} strokeWidth={2} />
+            </BarButton>
+          )}
+          {capabilities.supportsPipWindow && (
+            <BarButton
+              onClick={toggleMiniPlayer}
+              active={pipOpen}
+              title={pipOpen ? "Close Miniplayer" : "Open Miniplayer"}
+              className="ml-2"
+            >
+              <SpMiniplayer />
+            </BarButton>
+          )}
           <BarButton
             onClick={toggleNowPlaying}
             title={nowPlayingOpen ? "Exit Full screen" : "Enter Full screen"}

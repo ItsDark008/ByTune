@@ -1,4 +1,5 @@
 import { SYNCED_STORES } from "../../src/lib/config";
+import { utf8ByteLength } from "../runtime/iso";
 import { artworkUrlOk } from "../../src/lib/artwork";
 import { eqGainsOk, eqPresetsOk, hiddenShortcutsOk, matchLanguageOk, profilePhotoOk } from "./backup-transfer";
 import { DEVICE_SETTINGS_FIELDS } from "./sync-merge";
@@ -28,7 +29,7 @@ function boundedJson(value: unknown): void {
     else if (typeof v === "number") { if (!Number.isFinite(v)) invalid(); bytes += 24; }
     else if (typeof v === "string") {
       if (v.length > MAX_CLOUD_PAYLOAD_BYTES) invalid();
-      bytes += Buffer.byteLength(JSON.stringify(v), "utf8");
+      bytes += utf8ByteLength(JSON.stringify(v));
     } else if (Array.isArray(v)) {
       if (v.length > 50_000) invalid();
       bytes += v.length + 2;
@@ -37,7 +38,7 @@ function boundedJson(value: unknown): void {
       bytes += 2;
       for (const [key, item] of Object.entries(v)) {
         if (forbidden.has(key) || key.length > 1024) invalid();
-        bytes += Buffer.byteLength(JSON.stringify(key), "utf8") + 2;
+        bytes += utf8ByteLength(JSON.stringify(key)) + 2;
         visit(item, depth + 1);
       }
     } else invalid();

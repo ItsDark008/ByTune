@@ -108,7 +108,7 @@ export function TrackList({
   return (
     <div className="tl">
       {showHeader && (
-        <div className="flex items-center gap-3 px-3 pb-2.5 mb-1 border-b border-ink-hi/[0.06] text-[10.5px] font-semibold uppercase tracking-[0.14em] text-ink-ghost">
+        <div className="tl-header flex items-center gap-3 px-3 pb-2.5 mb-1 border-b border-ink-hi/[0.06] text-[10.5px] font-semibold uppercase tracking-[0.14em] text-ink-ghost">
           <div className="w-7 shrink-0">#</div>
           <div className="w-[52px] shrink-0" />
           <div className="flex-1 min-w-0">Title</div>

@@ -878,6 +878,30 @@ body.bytune-dragging * {
   z-index: -1;
   pointer-events: none;
 }
+.cover-wall-shade {
+  bottom: -2px;
+}
+.collection-hero::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -2px;
+  height: 64px;
+  z-index: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    to bottom,
+    rgb(var(--surface) / 0) 0%,
+    rgb(var(--surface) / 0.85) 68%,
+    rgb(var(--surface)) 92%,
+    rgb(var(--surface)) 100%
+  );
+}
+.collection-hero-text {
+  position: relative;
+  z-index: 1;
+}
 .collection-light.is-over-wall {
   mix-blend-mode: screen;
 }
@@ -5672,4 +5696,209 @@ html.reduce-motion .mv-path span {
   .room-lobby-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
+
+/* ============================================================
+   Adaptive Mobile & Tablet Rules (Milestone 2)
+   Strictly scoped to `vp-compact`, `vp-medium`, and `platform-touch`
+   so Desktop Windows (>= 1000px, pointer: fine) is 100% untouched.
+   ============================================================ */
+
+#view-scroll {
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Prevent horizontal overflow inside compact & medium content panes */
+html.vp-compact .view-page,
+html.vp-medium .view-page {
+  max-width: 100%;
+  overflow-x: clip;
+}
+
+/* Compact track rows & lists (320px Slide Over -> 699px) */
+html.vp-compact .tl-header,
+html.vp-compact .tl-album {
+  display: none !important;
+}
+
+html.vp-compact .tl-row {
+  padding-inline: 8px;
+  gap: 10px;
+}
+
+html.vp-compact .dl-status-col {
+  width: auto !important;
+  max-width: 96px;
+  font-size: 11.5px;
+}
+
+@media (max-width: 430px) {
+  html.vp-compact .tl-index {
+    display: none !important;
+  }
+  html.vp-compact .tl-duration {
+    display: none !important;
+  }
+}
+
+/* Ensure touch devices always see action menu affordance without hover */
+html.platform-touch .tl-actions {
+  opacity: 1 !important;
+}
+html.platform-touch .tl-more {
+  opacity: 1 !important;
+  min-width: 36px;
+  min-height: 36px;
+  display: grid;
+  place-items: center;
+}
+@media (hover: none) {
+  .tl-actions {
+    opacity: 1 !important;
+  }
+  .tl-more {
+    opacity: 1 !important;
+    min-width: 36px;
+    min-height: 36px;
+    display: grid;
+    place-items: center;
+  }
+}
+
+/* Compact: ensure Settings, Replay, Heroes, and Onboarding fit cleanly down to 320px */
+html.vp-compact .tile-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+html.vp-compact .st-wrap,
+html.vp-compact .st-layout,
+html.vp-compact .st-main,
+html.vp-compact .st-card {
+  max-width: 100%;
+  min-width: 0;
+}
+
+html.vp-compact .st-row {
+  column-gap: 12px;
+}
+
+html.vp-compact .st-row-body {
+  grid-column: 1 / -1;
+}
+
+html.vp-compact .st-choice {
+  max-width: 100%;
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+}
+
+html.vp-compact .st-choice-option {
+  padding: 0 3px;
+  font-size: 11.5px;
+  min-width: 0;
+}
+
+@media (max-width: 350px) {
+  html.vp-compact .st-choice-option {
+    font-size: 11px;
+    padding: 0 2px;
+  }
+}
+
+html.vp-compact .st-eq {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  max-width: 100%;
+}
+
+html.vp-compact .rp-page,
+html.vp-compact .rp-hero,
+html.vp-compact .rp-hero-main {
+  max-width: 100%;
+  min-width: 0;
+}
+
+html.vp-compact .rp-hero-main {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 20px;
+}
+
+html.vp-compact .rp-yr,
+html.vp-compact .rp-cal-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+html.vp-compact .ob-stage {
+  grid-template-columns: minmax(0, 1fr) !important;
+  padding-top: var(--safe-top);
+  padding-bottom: var(--safe-bottom);
+  overflow-y: auto;
+}
+
+html.vp-compact .ob-drum,
+html.vp-compact .ob-right {
+  display: none !important;
+}
+
+html.vp-compact .ob-left {
+  padding: 20px !important;
+  max-width: 100%;
+}
+
+/* Medium: tighten view spacing & allow Replay year grid scroll inside card */
+html.vp-medium .rp-yr {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+/* Horizontal library/playlist card grids on compact (1 col) and medium (2 cols) */
+html.vp-compact .stack-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+html.vp-medium .stack-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+html.vp-compact .view-page section:has(> .stack-grid) {
+  margin-top: 24px;
+}
+
+/* Collection hero edge-to-edge margins and compact/medium spacing */
+html.vp-compact .collection-hero {
+  margin-inline: -16px;
+  margin-top: -12px;
+}
+html.vp-compact .collection-hero-text {
+  padding-inline: 16px;
+  padding-top: 120px;
+  padding-bottom: 24px;
+}
+html.vp-medium .collection-hero {
+  margin-inline: -24px;
+  margin-top: -16px;
+}
+html.vp-medium .collection-hero-text {
+  padding-inline: 24px;
+  padding-top: 148px;
+  padding-bottom: 28px;
+}
+
+/* RoomLobby safe top-alignment on compact viewports so headings never clip */
+html.vp-compact .room-lobby-scroll {
+  justify-content: flex-start;
+  align-items: stretch;
+  padding: 16px 16px 28px;
+}
+html.vp-compact .room-lobby-inner {
+  margin-top: 0;
+  margin-bottom: 0;
 }

@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-set-headroom"
+description = "Enables the set_headroom command without any pre-configured scope."
+commands.allow = ["set_headroom"]
+
+[[permission]]
+identifier = "deny-set-headroom"
+description = "Denies the set_headroom command without any pre-configured scope."
+commands.deny = ["set_headroom"]

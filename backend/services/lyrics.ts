@@ -35,7 +35,9 @@
  * convert at the parse boundary, which is exactly where the classic "lyrics
  * don't match" bug hides.
  */
-import { createHmac, randomUUID } from "node:crypto";
+import { extractGeniusLyricsHtml } from "#runtime-html-parser";
+import { base64ToUtf8, bytesToBase64 } from "../runtime/iso";
+import { hmacSha256, randomUuid } from "../runtime/iso-crypto";
 import type { LyricsResult, SyncedLyricLine, SyncedLyricWord } from "../../src/types";
 import { visibleLyricLines } from "../../src/lib/lyricsLines";
 import { foldHan } from "./hanFold";
@@ -1403,7 +1405,7 @@ async function fetchKuGou(q: LyricQuery): Promise<ProviderResult | null> {
     try {
       const json = JSON.parse(body);
       if (typeof json?.content !== "string") return null;
-      return Buffer.from(json.content, "base64").toString("utf-8");
+      return base64ToUtf8(json.content);
     } catch {
       return null;
     }
@@ -2045,13 +2047,13 @@ const MUSIXMATCH_FALLBACK_SECRET = "f09016176ba43a1cfd1031fbd6b3d26c";
 
 let mxSecret: string | null = null;
 let mxToken: string | null = null;
-const mxGuid = randomUUID();
+const mxGuid = randomUuid();
 
 /** Signs `<url><UTC yyyyMMdd>` with HMAC-SHA256, matching the web client. */
 function mxSign(url: string, secret: string): string {
   const normalized = url.replace(/%20/g, "+").replace(/ /g, "+");
   const date = new Date().toISOString().slice(0, 10).replace(/-/g, "");
-  const signature = createHmac("sha256", secret).update(`${normalized}${date}`).digest("base64");
+  const signature = bytesToBase64(hmacSha256(secret, `${normalized}${date}`));
   return `${normalized}&signature=${encodeURIComponent(signature)}&signature_protocol=sha256`;
 }
 
@@ -2077,7 +2079,7 @@ async function mxGetSecret(): Promise<string> {
         if (js) {
           const encoded = /from\(\s*["']([^"']+)["']\s*\.split/.exec(js)?.[1];
           if (encoded) {
-            const secret = Buffer.from(encoded.split("").reverse().join(""), "base64").toString("utf-8");
+            const secret = base64ToUtf8(encoded.split("").reverse().join(""));
             if (secret.trim()) {
               mxSecret = secret;
               return secret;
@@ -2435,38 +2437,7 @@ function geniusBestMatch(
 }
 
 async function geniusExtractLyrics(html: string): Promise<string | null> {
-  const { JSDOM } = await import("jsdom");
-  const dom = new JSDOM(html);
-  try {
-    const doc = dom.window.document;
-    let containers = [...doc.querySelectorAll('div[data-lyrics-container="true"]')];
-    if (!containers.length) containers = [...doc.querySelectorAll("div.lyrics")];
-    if (!containers.length) return null;
-    const parts: string[] = [];
-    for (const container of containers) {
-      container
-        .querySelectorAll(
-          '[data-exclude-from-selection="true"], .LyricsHeader__Container, .SongBioPreview__Container, .InreadAd__Container, button, script, style'
-        )
-        .forEach((node) => node.remove());
-      container.querySelectorAll("br").forEach((br) => br.replaceWith(doc.createTextNode("\n")));
-      container.querySelectorAll("p").forEach((p) => p.before("\n"));
-      const text = container.textContent ?? "";
-      if (text.trim()) parts.push(text);
-    }
-    const cleaned = parts
-      .join("\n")
-      .replace(/\u00A0/g, " ")
-      .replace(/\u200B/g, " ")
-      .replace(/\uFEFF/g, " ")
-      .replace(/\d*You might also like/gi, "")
-      .trim()
-      .replace(/\d*Embed\s*$/i, "")
-      .trim();
-    return cleaned || null;
-  } finally {
-    dom.window.close();
-  }
+  return extractGeniusLyricsHtml(html);
 }
 
 async function fetchGenius(q: LyricQuery): Promise<ProviderResult | null> {

@@ -63,6 +63,13 @@ export function isTauriRuntime(): boolean {
 }
 
 function detectPlatformFallback(): string {
+  if (typeof navigator !== "undefined") {
+    const ua = navigator.userAgent || "";
+    const isIPad = /iPad/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    if (isIPad) return "ipados";
+    if (/iPhone|iPod/i.test(ua)) return "ios";
+    if (/Android/i.test(ua)) return "android";
+  }
   return "win32";
 }
 
@@ -116,16 +123,92 @@ function invoke<T = unknown>(cmd: string, args?: Record<string, unknown>): Promi
   });
 }
 
-function sidecar<T = unknown>(method: string, ...params: unknown[]): Promise<T> {
+function sidecarFallbackRemoved<T = unknown>(method: string, ...params: unknown[]): Promise<T> {
   return invoke<T>("sidecar_call", { method, params });
 }
+void sidecarFallbackRemoved;
 
 function fireAndForget(promise: Promise<unknown>): void {
   void promise.catch(() => undefined);
 }
 
+function createMobileWorkerClient() {
+  let worker: Worker | null = null;
+  let seq = 0;
+  const pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>();
+  const listeners = new Map<string, Set<(payload: unknown) => void>>();
+
+  const ensureWorker = (): Worker => {
+    if (worker) return worker;
+    worker = new Worker(new URL("../../backend/runtime/ios-worker.ts", import.meta.url), { type: "module" });
+    worker.addEventListener("message", (event: MessageEvent<any>) => {
+      const msg = event.data;
+      if (!msg || typeof msg !== "object") return;
+      if (msg.kind === "rpc-res") {
+        const entry = pending.get(msg.id);
+        if (!entry) return;
+        pending.delete(msg.id);
+        if (msg.ok) entry.resolve(msg.result);
+        else entry.reject(new Error(msg.error ?? "Worker RPC failed"));
+      } else if (msg.kind === "invoke") {
+        void rawInvoke(msg.cmd, msg.args ?? {})
+          .then((result) => worker?.postMessage({ kind: "invoke-res", callId: msg.callId, ok: true, result }))
+          .catch((err: unknown) =>
+            worker?.postMessage({
+              kind: "invoke-res",
+              callId: msg.callId,
+              ok: false,
+              error: err instanceof Error ? err.message : String(err ?? "invoke failed"),
+            })
+          );
+      } else if (msg.kind === "event") {
+        const set = listeners.get(msg.event);
+        if (set) {
+          for (const cb of [...set]) cb(msg.payload);
+        }
+      }
+    });
+    return worker;
+  };
+
+  return {
+    call<T = unknown>(method: string, params: unknown[]): Promise<T> {
+      const id = ++seq;
+      const w = ensureWorker();
+      return new Promise<T>((resolve, reject) => {
+        pending.set(id, { resolve: (v) => resolve(v as T), reject });
+        w.postMessage({ kind: "rpc", id, method, params });
+      });
+    },
+    on<T = unknown>(eventName: string, cb: (payload: T) => void): () => void {
+      let set = listeners.get(eventName);
+      if (!set) {
+        set = new Set();
+        listeners.set(eventName, set);
+      }
+      const wrapped = (payload: unknown): void => cb(payload as T);
+      set.add(wrapped);
+      return () => {
+        set?.delete(wrapped);
+      };
+    },
+  };
+}
+
 export function createTauriApi(runtime?: InjectedRuntime): ByTuneApi {
   const platform = runtime?.platform || detectPlatformFallback();
+  const isMobilePlatform = platform === "ios" || platform === "ipados" || platform === "android";
+  const mobileWorker = isMobilePlatform ? createMobileWorkerClient() : null;
+  const sidecar = <T = unknown>(method: string, ...params: unknown[]): Promise<T> =>
+    mobileWorker ? mobileWorker.call<T>(method, params) : invoke<T>("sidecar_call", { method, params });
+  const subscribeEvent = <T>(eventName: string, cb: (payload: T) => void): (() => void) => {
+    const offNative = subscribe<T>(eventName, cb);
+    const offWorker = mobileWorker ? mobileWorker.on<T>(eventName, cb) : null;
+    return () => {
+      offNative();
+      offWorker?.();
+    };
+  };
   const versions = {
     app: runtime?.versions?.app ?? "",
     chrome: runtime?.versions?.chrome ?? "",
@@ -197,24 +280,41 @@ export function createTauriApi(runtime?: InjectedRuntime): ByTuneApi {
     checkForUpdates: (): Promise<void> => invoke("updates_check"),
     installUpdate: (): Promise<void> => invoke("updates_install"),
     restartToUpdate: (): Promise<void> => invoke("updates_restart"),
-    onUpdateState: (cb: (state: UpdateState) => void) => subscribe("updates:changed", cb),
+    onUpdateState: (cb: (state: UpdateState) => void) => subscribeEvent("updates:changed", cb),
 
     // Window controls & activity (full OS wiring in Phase 3, core controls active now)
-    getWindowActivity: (): Promise<WindowActivity> => invoke("window_activity_get"),
-    onWindowActivity: (cb: (state: WindowActivity) => void) => subscribe("window:activity", cb),
-    windowMinimize: () => fireAndForget(getCurrentWindow().minimize()),
-    windowMaximizeToggle: () => fireAndForget(getCurrentWindow().toggleMaximize()),
-    windowClose: () => fireAndForget(getCurrentWindow().close()),
-    isMaximized: () => getCurrentWindow().isMaximized(),
-    introDone: () => fireAndForget(invoke("window_intro_done")),
-    naturalScrolling: (): Promise<boolean | null> => invoke("input_natural_scrolling"),
-    setOverlayChrome: (visible: boolean) => invoke("window_set_overlay_chrome", { visible }),
+    getWindowActivity: (): Promise<WindowActivity> =>
+      isMobilePlatform
+        ? Promise.resolve({
+            windowId: 0,
+            revision: 0,
+            visible: true,
+            focused: true,
+            minimized: false,
+            state: "focused",
+          })
+        : invoke("window_activity_get"),
+    onWindowActivity: (cb: (state: WindowActivity) => void) =>
+      isMobilePlatform ? () => undefined : subscribe("window:activity", cb),
+    windowMinimize: () => (isMobilePlatform ? undefined : fireAndForget(getCurrentWindow().minimize())),
+    windowMaximizeToggle: () => (isMobilePlatform ? undefined : fireAndForget(getCurrentWindow().toggleMaximize())),
+    windowClose: () => (isMobilePlatform ? undefined : fireAndForget(getCurrentWindow().close())),
+    isMaximized: () => (isMobilePlatform ? Promise.resolve(false) : getCurrentWindow().isMaximized()),
+    introDone: () => (isMobilePlatform ? undefined : fireAndForget(invoke("window_intro_done"))),
+    naturalScrolling: (): Promise<boolean | null> =>
+      isMobilePlatform ? Promise.resolve(true) : invoke("input_natural_scrolling"),
+    setOverlayChrome: (visible: boolean) =>
+      isMobilePlatform ? Promise.resolve(true) : invoke("window_set_overlay_chrome", { visible }),
     setFullScreen: (fs: boolean) =>
-      getCurrentWindow()
-        .setFullscreen(fs === true)
-        .then(() => true),
-    onMaximizeChange: (cb: (maximized: boolean) => void) => subscribe("window:maximized", cb),
-    onFullScreenChange: (cb: (fullscreen: boolean) => void) => subscribe("window:fullscreen", cb),
+      isMobilePlatform
+        ? Promise.resolve(false)
+        : getCurrentWindow()
+            .setFullscreen(fs === true)
+            .then(() => true),
+    onMaximizeChange: (cb: (maximized: boolean) => void) =>
+      isMobilePlatform ? () => undefined : subscribe("window:maximized", cb),
+    onFullScreenChange: (cb: (fullscreen: boolean) => void) =>
+      isMobilePlatform ? () => undefined : subscribe("window:fullscreen", cb),
 
     // Miniplayer (PiP)
     pipToggle: () => invoke("pip_toggle"),
@@ -256,12 +356,22 @@ export function createTauriApi(runtime?: InjectedRuntime): ByTuneApi {
     spotifyPublicPlaylist: (link: string): Promise<ImportedPlaylist> => sidecar("spotify:publicPlaylist", link),
     applePublicPlaylist: (link: string): Promise<ImportedPlaylist> => sidecar("apple:publicPlaylist", link),
     appleStatus: (): Promise<AppleStatus> => sidecar("apple:status"),
-    appleConnect: (): Promise<AppleStatus> => invoke("apple_connect"),
+    appleConnect: async (): Promise<AppleStatus> => {
+      if (!isMobilePlatform) return invoke("apple_connect");
+      const res = await invoke<{ token?: string; cancelled?: boolean }>("plugin:bytune-auth|apple_connect");
+      if (res?.token) await sidecar("apple:adoptToken", res.token);
+      return sidecar("apple:status");
+    },
     appleDisconnect: (): Promise<AppleStatus> => sidecar("apple:disconnect"),
     applePlaylists: (): Promise<ApplePlaylistInfo[]> => sidecar("apple:playlists"),
     applePlaylist: (id: string): Promise<ImportedPlaylist> => sidecar("apple:playlist", id),
     spotifyStatus: (): Promise<SpotifyStatus> => sidecar("spotify:status"),
-    spotifyConnect: (): Promise<SpotifyStatus> => invoke("spotify_connect"),
+    spotifyConnect: async (): Promise<SpotifyStatus> => {
+      if (!isMobilePlatform) return invoke("spotify_connect");
+      const res = await invoke<{ cookie?: string; cancelled?: boolean }>("plugin:bytune-auth|spotify_connect");
+      if (res?.cookie) await sidecar("spotify:adoptCookie", res.cookie);
+      return sidecar("spotify:status");
+    },
     spotifyDisconnect: (): Promise<SpotifyStatus> => sidecar("spotify:disconnect"),
     spotifyPlaylists: (): Promise<SpotifyPlaylistInfo[]> => sidecar("spotify:playlists"),
     spotifyPlaylist: (id: string): Promise<ImportedPlaylist> => sidecar("spotify:playlist", id),
@@ -285,32 +395,45 @@ export function createTauriApi(runtime?: InjectedRuntime): ByTuneApi {
     roomStash: (snapshot: unknown): Promise<void> => sidecar("room:stash", snapshot),
     roomUnstash: (): Promise<unknown> => sidecar("room:unstash"),
     roomTakeInvite: (): Promise<string | null> => invoke("room_take_invite"),
-    onRoomState: (cb: (view: RoomView) => void) => subscribe("room:state", cb),
-    onRoomEphemeral: (cb: (event: RoomEphemeralEvent) => void) => subscribe("room:ephemeral", cb),
-    onRoomInvite: (cb: () => void) => subscribe("room:invite", () => cb()),
+    onRoomState: (cb: (view: RoomView) => void) => subscribeEvent("room:state", cb),
+    onRoomEphemeral: (cb: (event: RoomEphemeralEvent) => void) => subscribeEvent("room:ephemeral", cb),
+    onRoomInvite: (cb: () => void) => subscribeEvent("room:invite", () => cb()),
 
-    // Discord Rich Presence (native Rust IPC)
+    // Discord Rich Presence (native Rust IPC on Desktop; unsupported on iOS/iPadOS)
     discordRpcUpdateConfig: (enabled: boolean): Promise<DiscordRpcStatus> =>
-      invoke("discord_rpc_update_config", { enabled }),
+      isMobilePlatform
+        ? Promise.resolve({ status: "disabled", hasClientId: false })
+        : invoke("discord_rpc_update_config", { enabled }),
     discordRpcSetActivity: (activity: DiscordActivityPayload | null): Promise<void> =>
-      invoke("discord_rpc_set_activity", { activity }),
-    discordRpcClearActivity: (): Promise<void> => invoke("discord_rpc_clear_activity"),
-    discordRpcGetStatus: (): Promise<DiscordRpcStatus> => invoke("discord_rpc_get_status"),
-    discordRpcReconnect: (): Promise<void> => invoke("discord_rpc_reconnect"),
+      isMobilePlatform ? Promise.resolve() : invoke("discord_rpc_set_activity", { activity }),
+    discordRpcClearActivity: (): Promise<void> =>
+      isMobilePlatform ? Promise.resolve() : invoke("discord_rpc_clear_activity"),
+    discordRpcGetStatus: (): Promise<DiscordRpcStatus> =>
+      isMobilePlatform
+        ? Promise.resolve({ status: "disabled", hasClientId: false })
+        : invoke("discord_rpc_get_status"),
+    discordRpcReconnect: (): Promise<void> =>
+      isMobilePlatform ? Promise.resolve() : invoke("discord_rpc_reconnect"),
     discordRpcReplyJoinRequest: (userId: string, accept: boolean): Promise<void> =>
-      invoke("discord_rpc_reply_join_request", { userId, accept }),
+      isMobilePlatform ? Promise.resolve() : invoke("discord_rpc_reply_join_request", { userId, accept }),
     discordRpcTakePendingJoin: (): Promise<string | null> =>
-      invoke("discord_rpc_take_pending_join"),
-    onDiscordRpcStatus: (cb: (status: DiscordRpcStatus) => void) => subscribe("discord-rpc://status", cb),
-    onDiscordRpcJoin: (cb: (payload: { code: string }) => void) => subscribe("discord-rpc://join", cb),
+      isMobilePlatform ? Promise.resolve(null) : invoke("discord_rpc_take_pending_join"),
+    onDiscordRpcStatus: (cb: (status: DiscordRpcStatus) => void) =>
+      isMobilePlatform ? () => undefined : subscribe("discord-rpc://status", cb),
+    onDiscordRpcJoin: (cb: (payload: { code: string }) => void) =>
+      isMobilePlatform ? () => undefined : subscribe("discord-rpc://join", cb),
     onDiscordRpcJoinRequest: (cb: (req: Omit<DiscordJoinRequest, "receivedAt">) => void) =>
-      subscribe("discord-rpc://join-request", cb),
+      isMobilePlatform ? () => undefined : subscribe("discord-rpc://join-request", cb),
 
     // Replay image export/copy
     saveReplayImage: (png: Uint8Array, name: string): Promise<{ path?: string; cancelled?: boolean }> =>
-      invoke("replay_save_image", { pngBase64: bytesToBase64(png), name }),
+      isMobilePlatform
+        ? invoke("plugin:bytune-files|save_image_to_photos", { pngBase64: bytesToBase64(png), name })
+        : invoke("replay_save_image", { pngBase64: bytesToBase64(png), name }),
     copyReplayImage: (png: Uint8Array): Promise<boolean> =>
-      invoke("replay_copy_image", { pngBase64: bytesToBase64(png) }),
+      isMobilePlatform
+        ? invoke("plugin:bytune-files|copy_image", { pngBase64: bytesToBase64(png) })
+        : invoke("replay_copy_image", { pngBase64: bytesToBase64(png) }),
 
     // Local ReplayGain & Podcasts
     localGainDb: (id: string): Promise<number | null> => sidecar("local:gainDb", id),
@@ -334,22 +457,24 @@ export function createTauriApi(runtime?: InjectedRuntime): ByTuneApi {
     authSetDisplayName: (name: string) => sidecar("auth:setDisplayName", name),
     authSetRoomAvatarPrivacy: (show: boolean) => sidecar("auth:setRoomAvatarPrivacy", show),
     authSignOut: () => sidecar("auth:signOut"),
-    onAuthChanged: (cb) => subscribe("auth:changed", cb),
+    onAuthChanged: (cb) => subscribeEvent("auth:changed", cb),
     syncStatus: () => sidecar("sync:status"),
     syncNow: () => sidecar("sync:now"),
     syncBackupNow: () => sidecar("sync:backupNow"),
     syncRestoreNow: () => sidecar("sync:restoreNow"),
-    onSyncRestored: (cb) => subscribe("sync:restored", cb),
+    onSyncRestored: (cb) => subscribeEvent("sync:restored", cb),
 
-    // Native menus & Windows media flyout
-    onMenuCommand: (cb: (command: string) => void) => subscribe("menu:command", cb),
+    // Native menus & Windows media flyout (iOS uses plugin:bytune-audio directly)
+    onMenuCommand: (cb: (command: string) => void) =>
+      isMobilePlatform ? () => undefined : subscribe("menu:command", cb),
     menuPushState: (state: { playing: boolean; shuffle: boolean; repeat: "off" | "all" | "one" }) =>
-      fireAndForget(invoke("menu_push_state", { state })),
+      isMobilePlatform ? undefined : fireAndForget(invoke("menu_push_state", { state })),
     mediaSetMetadata: (track: { title: string; artist: string; album: string; thumb: string } | null) =>
-      fireAndForget(invoke("media_set_metadata", { track })),
+      isMobilePlatform ? undefined : fireAndForget(invoke("media_set_metadata", { track })),
     mediaSetPosition: (position: number, duration: number) =>
-      fireAndForget(invoke("media_set_position", { position, duration })),
-    onMediaAction: (cb: (a: { action: string; seekTime?: number }) => void) => subscribe("media:action", cb),
+      isMobilePlatform ? undefined : fireAndForget(invoke("media_set_position", { position, duration })),
+    onMediaAction: (cb: (a: { action: string; seekTime?: number }) => void) =>
+      isMobilePlatform ? () => undefined : subscribe("media:action", cb),
 
     // Audio files opened with ByTune
     takeOpenedFiles: (): Promise<{ tracks: LocalTrack[]; unplayable: string[] }[]> => invoke("files_take"),
@@ -359,7 +484,11 @@ export function createTauriApi(runtime?: InjectedRuntime): ByTuneApi {
 
     // Filesystem helpers
     defaultDownloadDir: () => sidecar("app:defaultDownloadDir"),
-    pickFolder: () => invoke("app_pick_folder"),
+    pickFolder: async () => {
+      if (!isMobilePlatform) return invoke("app_pick_folder");
+      const res = await invoke<{ path?: string | null } | null>("plugin:bytune-files|pick_folder");
+      return res?.path ?? null;
+    },
     revealPath: (p: string) => invoke("app_reveal_path", { path: p }),
     openPath: (p: string) => invoke("app_open_path", { path: p }),
 
@@ -368,8 +497,8 @@ export function createTauriApi(runtime?: InjectedRuntime): ByTuneApi {
       sidecar("download:start", track, dir, quality, exportCompat),
     cancelDownload: (id: string) => sidecar("download:cancel", id),
     downloadQueue: () => sidecar("download:queue"),
-    onDownloadEvent: (cb) => subscribe("download:event", cb),
-    onDownloadProgress: (cb: (p: DownloadProgress) => void) => subscribe("download:progress", cb),
+    onDownloadEvent: (cb) => subscribeEvent("download:event", cb),
+    onDownloadProgress: (cb: (p: DownloadProgress) => void) => subscribeEvent("download:progress", cb),
   };
 
   return api;
@@ -472,8 +601,11 @@ export function installTauriBridge(): void {
   if (window.bytune) return;
   const api = createTauriApi(window.__BYTUNE_RUNTIME__);
   window.bytune = api;
-  installLocalArtWindowsHook(api.platform);
-  installDragRegionAdapter();
+  const isMobile = api.platform === ("ios" as string) || api.platform === ("ipados" as string) || api.platform === ("android" as string);
+  if (!isMobile) {
+    installLocalArtWindowsHook(api.platform);
+    installDragRegionAdapter();
+  }
 
   // Refresh version metadata asynchronously if initialization_script wasn't present.
   if (!window.__BYTUNE_RUNTIME__?.versions?.app) {

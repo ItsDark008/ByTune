@@ -1,7 +1,7 @@
 [package]
 name = "bytune"
 version = "1.5.0"
-description = "ByTune — Tauri v2 desktop music player for Windows"
+description = "ByTune — Tauri v2 cross-platform music player"
 authors = ["ByTune"]
 homepage = "https://github.com/ItsDark008/ByTune"
 repository = "https://github.com/ItsDark008/ByTune"
@@ -11,23 +11,24 @@ rust-version = "1.77.2"
 
 [lib]
 name = "bytune_lib"
-crate-type = ["rlib"]
+crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = ["tray-icon", "image-png", "unstable"] }
+tauri = { version = "2", features = ["image-png", "unstable"] }
 tauri-plugin-dialog = "2"
 tauri-plugin-fs = "2"
 tauri-plugin-opener = "2"
 tauri-plugin-deep-link = "2"
 tauri-plugin-notification = "2"
-tauri-plugin-updater = "2"
-tauri-plugin-shell = "2"
+tauri-plugin-bytune-audio = { path = "plugins/bytune-audio" }
+tauri-plugin-bytune-auth = { path = "plugins/bytune-auth" }
+tauri-plugin-bytune-files = { path = "plugins/bytune-files" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "time", "sync", "process", "fs"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "time", "sync", "fs"] }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream", "json"] }
 hyper = { version = "1", features = ["server", "http1"] }
 hyper-util = { version = "0.1", features = ["tokio", "http1"] }
@@ -38,10 +39,20 @@ url = "2"
 getrandom = "0.2"
 base64 = "0.22"
 png = "0.17"
-arboard = { version = "3", default-features = false, features = ["image-data"] }
+aes-gcm = "0.10"
+flate2 = "1"
+sha2 = "0.10"
+hex = "0.4"
+lofty = "0.21"
+symphonia = { version = "0.5", default-features = false, features = ["ogg", "vorbis", "mkv", "pcm", "mp3", "aac", "isomp4", "flac", "wav"] }
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri = { version = "2", features = ["tray-icon", "image-png", "unstable"] }
+tokio = { version = "1", features = ["process"] }
 tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
+tauri-plugin-updater = "2"
+tauri-plugin-shell = "2"
+arboard = { version = "3", default-features = false, features = ["image-data"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 keyring = { version = "3", features = ["windows-native"] }

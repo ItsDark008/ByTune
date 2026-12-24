@@ -8,14 +8,17 @@
  */
 (function () {
   "use strict";
-  if (new URLSearchParams(window.location.search).get("window") === "pip") return;
+  var params = new URLSearchParams(window.location.search);
+  if (params.get("window") === "pip" || params.get("preview") === "ios") return;
   var html = document.documentElement;
-  var isLinux = !!(window.__BYTUNE_RUNTIME__ && window.__BYTUNE_RUNTIME__.platform === "linux");
+  var rtPlatform = (window.__BYTUNE_RUNTIME__ && window.__BYTUNE_RUNTIME__.platform) || params.get("platform") || "";
+  var isLinux = rtPlatform === "linux";
+  var noAcrylicGlass = isLinux || rtPlatform === "ios" || rtPlatform === "ipados" || params.get("preview-app") === "1";
   // intro: the intro shows. intro-wait: the app stays hidden under it until src/intro.ts hands over.
   // intro-glass: the page is see-through, for the window's glass (Windows Acrylic), until the intro has played.
-  // On Linux there is no Acrylic backdrop, so keep the solid #0a0a0a ground from frame 0.
+  // On Linux / iOS / iPadOS / browser preview there is no Acrylic backdrop, so keep the solid #0a0a0a ground from frame 0.
   html.classList.add("intro", "intro-wait");
-  if (!isLinux) html.classList.add("intro-glass");
+  if (!noAcrylicGlass) html.classList.add("intro-glass");
 
   // The mark's light show runs in a worker (public/intro-light.js) on the intro's canvas, so the app starting
   // up on this thread can't stall it. intro-lit hides the SVG mark meanwhile; with reduced motion, without

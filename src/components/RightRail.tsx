@@ -757,7 +757,7 @@ export function RightRail() {
   return (
     <aside
       id="now-playing-panel"
-      className={`min-w-0 min-h-0 flex flex-col glass-pill rounded-2xl overflow-hidden${glassDrawn ? " glass-drawn" : ""}`}
+      className={`min-w-0 min-h-0 flex-1 h-full flex flex-col glass-pill rounded-2xl overflow-hidden${glassDrawn ? " glass-drawn" : ""}`}
       aria-label="Now playing panel"
     >
       <GlassBackdrop recipe="pill" />

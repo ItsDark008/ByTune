@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "crypto";
+import { randomUuid, sha256Hex } from "../runtime/iso-crypto";
 import * as persist from "./persist";
 import { SYNCED_STORES } from "../../src/lib/config";
 import { DEVICE_SETTINGS_FIELDS } from "./sync-merge";
@@ -6,7 +6,7 @@ import { DEVICE_SETTINGS_FIELDS } from "./sync-merge";
 // The listening journal and Home engagement are personal but device-only: they switch with the account, never sync.
 const accountStores = new Set<string>([...SYNCED_STORES, "player", "artist-meta-cache", "listen-journal", "home-engagement"]);
 let owner = "guest";
-let generation = randomUUID();
+let generation = randomUuid();
 const documents = new Map<string, string>();
 let tail: Promise<unknown> = Promise.resolve();
 
@@ -27,7 +27,7 @@ export async function drainData(): Promise<void> {
 }
 
 function archive(identity: string, name: string): string {
-  return `owner-${createHash("sha256").update(identity).digest("hex")}-${name}`;
+  return `owner-${sha256Hex(identity)}-${name}`;
 }
 
 export function initializeOwner(): void {
@@ -38,7 +38,7 @@ export function initializeOwner(): void {
 }
 
 export function documentScope(): string {
-  const token = `${generation}:${randomUUID()}`;
+  const token = `${generation}:${randomUuid()}`;
   documents.set(token, owner);
   return token;
 }
@@ -104,7 +104,7 @@ export async function adoptOwner(next: string): Promise<void> {
 }
 
 export function invalidateResetDocuments(): void {
-  generation = randomUUID();
+  generation = randomUuid();
   documents.clear();
   owner = "guest";
 }

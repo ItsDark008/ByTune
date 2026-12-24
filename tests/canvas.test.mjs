@@ -18,7 +18,7 @@ async function load() {
     entryPoints: [fileURLToPath(new URL("../backend/services/canvas.ts", import.meta.url))],
     bundle: true, platform: "node", format: "cjs", write: false,
     plugins: [{ name: "stub", setup(b) {
-      b.onResolve({ filter: /^\.\.?\// }, (a) => ({ path: a.path, namespace: "stub" }));
+      b.onResolve({ filter: /^\.\.?\// }, (a) => (a.path.includes("runtime/iso") ? undefined : { path: a.path, namespace: "stub" }));
       b.onLoad({ filter: /.*/, namespace: "stub" }, () => ({ contents: "exports.evictOldest = () => {};", loader: "js" }));
     } }],
   });

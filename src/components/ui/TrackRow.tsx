@@ -144,7 +144,7 @@ export function TrackRow({
       {typeof index === "number" && (
         <div
           data-ghost-hide
-          className={`${isCompact ? "w-5 text-[11.5px]" : "w-7 text-[13px]"} shrink-0 grid place-items-center text-ink-faint tabular-nums`}
+          className={`tl-index ${isCompact ? "w-5 text-[11.5px]" : "w-7 text-[13px]"} shrink-0 grid place-items-center text-ink-faint tabular-nums`}
         >
           {isCurrent && isPlaying ? (
             <>
@@ -209,7 +209,7 @@ export function TrackRow({
       ) : null}
 
       {/* Title + Artist */}
-      <div className="flex-1 min-w-[110px]">
+      <div className="flex-1 min-w-0">
         <div className={`flex items-center gap-1.5 text-ink-hi ${titleCls}`}>
           {track.explicit && <ExplicitBadge />}
           <FitText text={displayTitle} full={track.title} />
@@ -241,13 +241,13 @@ export function TrackRow({
       )}
 
       {/* Optional Status slot */}
-      {statusSlot && <div className="shrink-0">{statusSlot}</div>}
+      {statusSlot && <div className="tl-status shrink-0">{statusSlot}</div>}
 
       {/* Row Actions */}
       {(showLike || showDownload || extraActions || onRemove || onMenu) && (
         <div
           data-ghost-hide
-          className={`shrink-0 flex items-center justify-end gap-0.5 ${
+          className={`tl-actions shrink-0 flex items-center justify-end gap-0.5 ${
             alwaysShowMore ? "" : "opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity"
           }`}
         >
@@ -296,7 +296,7 @@ export function TrackRow({
               }}
               title="More options"
               aria-label={`More options for ${track.title}`}
-              className="p-1.5 rounded-md text-ink-faint hover:text-ink-hi hover:bg-ink-hi/[0.07] transition-colors"
+              className="tl-more p-1.5 rounded-md text-ink-faint hover:text-ink-hi hover:bg-ink-hi/[0.07] transition-colors"
             >
               <MoreHorizontal className="w-4 h-4" />
             </button>
@@ -305,7 +305,7 @@ export function TrackRow({
       )}
 
       {/* Duration */}
-      <div className={`${isCompact ? "w-10 text-[11.5px]" : "w-11 text-xs"} shrink-0 text-right text-ink-faint tabular-nums`}>
+      <div className={`tl-duration ${isCompact ? "w-10 text-[11.5px]" : "w-11 text-xs"} shrink-0 text-right text-ink-faint tabular-nums`}>
         {track.duration > 0 ? fmtTime(track.duration) : "—"}
       </div>
     </div>

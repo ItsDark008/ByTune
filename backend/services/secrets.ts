@@ -7,18 +7,29 @@
  * window and re-sealed on their next save.
  */
 import { hostSafeStorage as safeStorage } from "../host";
+import { base64ToBytes, bytesToBase64 } from "../runtime/iso";
+import { getPlatformRuntime, hasPlatformRuntime } from "../runtime/types";
+
+function activeSecrets() {
+  if (hasPlatformRuntime() && getPlatformRuntime().capabilities.target !== "node") {
+    return getPlatformRuntime().secrets;
+  }
+  return safeStorage;
+}
 
 export function sealSecret(value: string): string {
   if (!value) return "";
-  if (!safeStorage.isEncryptionAvailable()) return `plain:${value}`;
-  return `enc:${safeStorage.encryptString(value).toString("base64")}`;
+  const store = activeSecrets();
+  const available = "isAvailable" in store ? store.isAvailable() : (store as { isEncryptionAvailable: () => boolean }).isEncryptionAvailable();
+  if (!available) return `plain:${value}`;
+  return `enc:${bytesToBase64(store.encryptString(value))}`;
 }
 
 export function openSecret(sealed: string | null | undefined): string {
   if (!sealed) return "";
   if (sealed.startsWith("enc:")) {
     try {
-      return safeStorage.decryptString(Buffer.from(sealed.slice(4), "base64"));
+      return activeSecrets().decryptString(base64ToBytes(sealed.slice(4)));
     } catch {
       // Undecryptable (OS user change, moved profile) — treat as gone rather
       // than crash; the user re-authenticates.

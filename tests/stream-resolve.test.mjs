@@ -34,7 +34,7 @@ async function load({ offered = [251, 140], localTracks = {}, playerFails = fals
       loader: "ts",
     },
     bundle: true, platform: "node", format: "cjs", write: false,
-    external: ["../host", "youtubei.js", "./po-token", "./market", "./local-library", "./lyrics", "./artwork", "./ytm"],
+    external: ["../host", "youtubei.js", "./po-token", "./market", "./local-library", "./local-index", "./lyrics", "./artwork", "./ytm"],
   }).then((r) => r.outputFiles[0].text);
   const s = { offered, calls: [], fetched: [], n: 0, downloadRanges: [], breakAt: 0, hang: false, creates: [] };
   const yt = {
@@ -66,6 +66,7 @@ async function load({ offered = [251, 140], localTracks = {}, playerFails = fals
     "./po-token": { getPoToken: async () => "po", invalidatePoToken() {} },
     "./market": { resolveMarket: () => ({ country: "US", source: "test" }), DEFAULT_MARKET: "US", rejectsMarket: () => false },
     "./local-library": { localTrackById: (id) => localTracks[id] ?? null },
+    "./local-index": { localTrackById: (id) => localTracks[id] ?? null },
     "./lyrics": {},
     "./artwork": {},
     "./ytm": {},

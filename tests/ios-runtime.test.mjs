@@ -1,0 +1,245 @@
+/**
+ * Milestone 3 unit & integration tests for the isomorphic iOS/iPadOS backend runtime:
+ *   - Pure JS/Web crypto (`iso-crypto.ts`) vs Node `node:crypto`
+ *   - Pure JS AES-256-GCM (`iso-aes-gcm.ts`) cross-compatible byte-for-byte with Node (`node-runtime.ts`)
+ *   - `PlatformRuntimeIos` (`ios-runtime.ts`) with mock Rust invoke transport
+ *   - `pickAudio` with `mp4Only = true` (iOS default)
+ *   - Pure JS Genius HTML lyrics extractor (`ios-genius-html.ts`, zero `jsdom`)
+ *   - Strict zero-`node:*` bundle gate on `backend/runtime/ios-worker.ts`
+ */
+import test from "node:test";
+import assert from "node:assert/strict";
+import * as nodeCrypto from "node:crypto";
+import { fileURLToPath } from "node:url";
+import { build } from "esbuild";
+
+import { sha1Hex, sha256Hex, sha256Base64Url, hmacSha1, hmacSha256, randomBytes, randomUuid } from "../.test-build/iso-crypto.mjs";
+import { aesGcmOpen, aesGcmSeal } from "../.test-build/iso-aes-gcm.mjs";
+import { createIosRuntime } from "../.test-build/ios-runtime.mjs";
+import { createNodeRuntime } from "../.test-build/node-runtime.mjs";
+import { pickAudio } from "../.test-build/audio-format.mjs";
+import { extractGeniusLyricsHtml } from "../.test-build/ios-genius-html.mjs";
+
+const toHex = (bytes) => Buffer.from(bytes).toString("hex");
+
+test("iso-crypto matches node:crypto for SHA-1, SHA-256, HMAC-SHA1, and HMAC-SHA256", () => {
+  const inputs = ["", "abc", "ByTune cross-platform audio 🎵", "x".repeat(1000)];
+  for (const s of inputs) {
+    assert.equal(sha1Hex(s), nodeCrypto.createHash("sha1").update(s).digest("hex"));
+    assert.equal(sha256Hex(s), nodeCrypto.createHash("sha256").update(s).digest("hex"));
+    assert.equal(
+      sha256Base64Url(s),
+      nodeCrypto.createHash("sha256").update(s).digest("base64url")
+    );
+  }
+
+  const key = "secret-signing-key-2026";
+  for (const s of inputs) {
+    assert.equal(
+      toHex(hmacSha1(key, s)),
+      nodeCrypto.createHmac("sha1", key).update(s).digest("hex")
+    );
+    assert.equal(
+      toHex(hmacSha256(key, s)),
+      nodeCrypto.createHmac("sha256", key).update(s).digest("hex")
+    );
+  }
+
+  const rb = randomBytes(32);
+  assert.equal(rb.byteLength, 32);
+  assert.match(randomUuid(), /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
+});
+
+test("iso-aes-gcm is byte-for-byte cross-compatible with node-runtime AES-256-GCM", () => {
+  const nodeRt = createNodeRuntime();
+  const key = nodeCrypto.randomBytes(32);
+  const plaintexts = [
+    "",
+    "hello-bytune-ios",
+    JSON.stringify({ sub: "google-123", refreshToken: "1//0g_test_token_🎵" }),
+    "A".repeat(4096),
+  ];
+
+  for (const msg of plaintexts) {
+    // Node -> iOS pure JS
+    const sealedByNode = nodeRt.crypto.aesGcmSeal(key, msg);
+    assert.equal(sealedByNode[0], 1);
+    assert.equal(aesGcmOpen(key, sealedByNode), msg);
+
+    // iOS pure JS -> Node
+    const sealedByIos = aesGcmSeal(key, msg);
+    assert.equal(sealedByIos[0], 1);
+    assert.equal(nodeRt.crypto.aesGcmOpen(key, sealedByIos), msg);
+  }
+
+  // Reject tampered tag/ciphertext/version
+  const sealed = aesGcmSeal(key, "tamper-test");
+  const badTag = new Uint8Array(sealed);
+  badTag[15] ^= 0xff;
+  assert.throws(() => aesGcmOpen(key, badTag));
+
+  const badCt = new Uint8Array(sealed);
+  badCt[badCt.length - 1] ^= 0x01;
+  assert.throws(() => aesGcmOpen(key, badCt));
+
+  const badVer = new Uint8Array(sealed);
+  badVer[0] = 2;
+  assert.throws(() => aesGcmOpen(key, badVer));
+});
+
+test("PlatformRuntimeIos bridges fetch, atomic store, gzip, and secrets with mock invoke", async () => {
+  const invokes = [];
+  const masterKeyHex = "ab".repeat(32);
+  const rt = createIosRuntime({
+    invoke: async (cmd, args) => {
+      invokes.push({ cmd, args });
+      if (cmd === "mobile_net_fetch") {
+        const url = args.req.url;
+        if (url.endsWith("/204")) {
+          return { status: 204, statusText: "No Content", headers: {}, bodyBase64: "" };
+        }
+        return {
+          status: 200,
+          statusText: "OK",
+          headers: { "content-type": "application/json" },
+          bodyBase64: Buffer.from(JSON.stringify({ ok: true, method: args.req.method })).toString("base64"),
+        };
+      }
+      return null;
+    },
+    paths: {
+      userData: "/data",
+      appData: "/data",
+      downloads: "/data/downloads",
+      music: "/data/music",
+      appPath: "/app",
+    },
+    locale: "it-IT",
+    countryCode: "IT",
+    version: "1.5.0",
+    isPackaged: true,
+    masterKeyHex,
+    initialFiles: {
+      "settings.json": JSON.stringify({ state: { audioQuality: "high" } }),
+    },
+  });
+
+  assert.equal(rt.capabilities.target, "ios");
+  assert.equal(rt.capabilities.supportsSidecar, false);
+  assert.equal(rt.capabilities.supportsDiscordRpc, false);
+  assert.equal(rt.capabilities.preferMp4Audio, true);
+
+  // Hydrated store read
+  assert.equal(rt.fs.existsSync("/data/data/settings.json"), true);
+  assert.deepEqual(JSON.parse(rt.fs.readTextSync("/data/data/settings.json")), {
+    state: { audioQuality: "high" },
+  });
+
+  // Atomic store write triggers Rust mobile_store_write_atomic
+  await rt.fs.writeFile("/data/data/library.json", JSON.stringify({ liked: ["a"] }));
+  assert.ok(invokes.some((i) => i.cmd === "mobile_store_write_atomic" && i.args.name === "library"));
+
+  // Fetch (200 JSON + 204 No Content)
+  const r200 = await rt.fetch("https://example.test/api", { method: "POST", body: JSON.stringify({ x: 1 }) });
+  assert.equal(r200.status, 200);
+  assert.deepEqual(await r200.json(), { ok: true, method: "POST" });
+
+  const r204 = await rt.fetch("https://example.test/204");
+  assert.equal(r204.status, 204);
+
+  // Compression roundtrip + bomb guard
+  const sample = Buffer.from("ByTune cloud data ".repeat(100));
+  const gz = rt.compression.gzipSync(sample);
+  assert.ok(gz.byteLength < sample.byteLength);
+  assert.deepEqual(Buffer.from(rt.compression.gunzipSync(gz, sample.byteLength + 16)), sample);
+  assert.throws(() => rt.compression.gunzipSync(gz, 16));
+
+  // Secrets seal/open
+  assert.equal(rt.secrets.isAvailable(), true);
+  const sealed = rt.secrets.encryptString("my-refresh-token");
+  assert.equal(rt.secrets.decryptString(sealed), "my-refresh-token");
+});
+
+test("pickAudio with mp4Only=true selects MP4 AAC over Opus 251", async () => {
+  const info = {
+    streaming_data: {
+      adaptive_formats: [
+        {
+          itag: 251,
+          has_audio: true,
+          has_video: false,
+          mime_type: 'audio/webm; codecs="opus"',
+          bitrate: 160000,
+          url: "https://example.test/opus251",
+          loudness_db: 0,
+        },
+        {
+          itag: 140,
+          has_audio: true,
+          has_video: false,
+          mime_type: 'audio/mp4; codecs="mp4a.40.2"',
+          bitrate: 128000,
+          url: "https://example.test/aac140",
+          loudness_db: -1,
+        },
+      ],
+    },
+  };
+
+  const mp4 = await pickAudio(info, null, undefined, true);
+  assert.equal(mp4.itag, 140);
+  assert.match(mp4.mime, /mp4/);
+
+  const desktop = await pickAudio(info, null, undefined, false);
+  assert.equal(desktop.itag, 251);
+
+  // Fallback when no MP4 exists
+  const opusOnly = {
+    streaming_data: { adaptive_formats: [info.streaming_data.adaptive_formats[0]] },
+  };
+  const fallback = await pickAudio(opusOnly, null, undefined, true);
+  assert.equal(fallback.itag, 251);
+});
+
+test("ios-genius-html extracts lyrics without jsdom", async () => {
+  const html = `
+    <html><body>
+      <div data-lyrics-container="true">
+        <div class="LyricsHeader__Container">Header Noise</div>
+        Hello &amp; welcome<br/>Line two<p>Chorus line</p>
+        <script>alert(1)</script>
+      </div>
+    </body></html>
+  `;
+  const text = await extractGeniusLyricsHtml(html);
+  assert.ok(text);
+  assert.ok(text.includes("Hello & welcome"));
+  assert.ok(text.includes("Line two"));
+  assert.ok(text.includes("Chorus line"));
+  assert.ok(!text.includes("Header Noise"));
+  assert.ok(!text.includes("alert(1)"));
+});
+
+test("ios-worker browser bundle contains zero node:* imports or Node-only packages", async () => {
+  const result = await build({
+    entryPoints: [fileURLToPath(new URL("../backend/runtime/ios-worker.ts", import.meta.url))],
+    bundle: true,
+    platform: "browser",
+    format: "esm",
+    write: false,
+    logLevel: "silent",
+  });
+  assert.ok(result.outputFiles.length > 0);
+  const code = result.outputFiles[0].text;
+  assert.ok(code.length > 100_000, "expected full worker bundle");
+
+  const forbidden = [
+    /["']node:[a-z]/,
+    /from\s*["'](fs|path|crypto|zlib|http|https|net|os|stream|child_process|readline|util|url|vm|jsdom|undici|music-metadata)["']/,
+    /require\(["'](fs|path|crypto|zlib|http|https|net|os|stream|child_process|readline|util|url|vm|jsdom|undici|music-metadata|node:)/,
+    /import\(["'](fs|path|crypto|zlib|http|https|net|os|stream|child_process|readline|util|url|vm|jsdom|undici|music-metadata|node:)/,
+  ];
+  for (const re of forbidden) {
+    assert.equal(re.test(code), false, `Forbidden Node dependency matched: ${re}`);
+  }
+});

@@ -34,8 +34,9 @@ const SHADE: GlowPaint[] = [
     angle: 0,
     stops: [
       { at: 0, color: SURFACE, alpha: 1 },
-      { at: 0.16, color: SURFACE, alpha: 0.9 },
-      { at: 0.48, color: SURFACE, alpha: 0.4 },
+      { at: 0.06, color: SURFACE, alpha: 1 },
+      { at: 0.2, color: SURFACE, alpha: 0.92 },
+      { at: 0.5, color: SURFACE, alpha: 0.42 },
       { at: 1, color: SURFACE, alpha: 0.08 },
     ],
   },

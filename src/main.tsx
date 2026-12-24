@@ -1,5 +1,6 @@
 import "./lib/tauri-bridge";
-import React from "react";
+import "./lib/dev-preview-bridge";
+import React, { Suspense } from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
 import { PipApp } from "./pip/PipApp";
@@ -13,9 +14,19 @@ import "./styles/surfaces.css";
 import "./styles/scrollbars.css";
 import "./styles/animations.css";
 
-const disposeVisualActivity = initializeVisualActivity();
-import.meta.hot?.dispose(disposeVisualActivity);
-endIntro();
+const params = new URLSearchParams(window.location.search);
+const isPreviewWorkbench = import.meta.env.DEV && params.get("preview") === "ios";
+const isPipWindow = params.get("window") === "pip";
+
+const DevicePreviewShell = isPreviewWorkbench
+  ? React.lazy(() => import("./components/dev/DevicePreviewShell"))
+  : null;
+
+if (!isPreviewWorkbench) {
+  const disposeVisualActivity = initializeVisualActivity();
+  import.meta.hot?.dispose(disposeVisualActivity);
+  endIntro();
+}
 
 /**
  * One bundle, two windows: the main app shell, and — when this renderer was
@@ -23,10 +34,14 @@ endIntro();
  * renders no app shell and boots no audio engine; it is a pure view onto the
  * main window's playback state (see src/pip/).
  */
-const isPipWindow = new URLSearchParams(window.location.search).get("window") === "pip";
-
 ReactDOM.createRoot(document.getElementById("root")!).render(
-  isPipWindow ? (
+  isPreviewWorkbench && DevicePreviewShell ? (
+    <ErrorBoundary>
+      <Suspense fallback={<div className="h-screen bg-[#09090b]" />}>
+        <DevicePreviewShell />
+      </Suspense>
+    </ErrorBoundary>
+  ) : isPipWindow ? (
     <ErrorBoundary>
       <PipApp />
     </ErrorBoundary>

@@ -5,6 +5,7 @@
  * player makes, with the public token in that player's script. Any of it can change without
  * notice; a shape this doesn't recognise is an AppleMusicFormatError.
  */
+import { base64UrlToUtf8 } from "../runtime/iso";
 import type { ImportedPlaylist, ImportSong } from "../../src/types";
 
 export class AppleMusicFormatError extends Error {}
@@ -149,7 +150,7 @@ export function webPlayerScriptUrl(html: string): string | null {
 export function webPlayerToken(script: string): { token: string; expiresAt: number } | null {
   for (const [token, payload] of script.matchAll(/eyJ[\w-]+\.([\w-]+)\.[\w-]+/g)) {
     try {
-      const claims = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as { iss?: unknown; exp?: unknown };
+      const claims = JSON.parse(base64UrlToUtf8(payload)) as { iss?: unknown; exp?: unknown };
       if (claims.iss === "AMPWebPlay") return { token, expiresAt: typeof claims.exp === "number" ? claims.exp * 1000 : 0 };
     } catch {
       /* not a token after all */

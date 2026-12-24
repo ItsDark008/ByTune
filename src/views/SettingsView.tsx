@@ -75,7 +75,7 @@ import {
 } from "lucide-react";
 import { DOWNLOAD_QUALITY_LABEL, LOUDNESS_LABEL, STREAM_QUALITY_LABEL, useSettings } from "../stores/settings";
 import { usePanelLayout } from "../stores/panelLayout";
-import { isWindows } from "../lib/platform";
+import { capabilities, isWindows } from "../lib/platform";
 import { pickSquareImage } from "../lib/imagePick";
 import { useLibrary } from "../stores/library";
 import { avatarSeed, dayText, shownName, useSession } from "../lib/session";
@@ -952,6 +952,22 @@ function SoundPane() {
  * explicit intent; failure degrades to generic "Speaker N" names.
  */
 function OutputDevice() {
+  if (capabilities.usesNativeRoutePicker) {
+    return (
+      <Group title="Output" note="On iPhone and iPad, audio routes to AirPlay, HomePod, Bluetooth headsets, or speakers through the system picker.">
+        <Row
+          icon={Speaker}
+          title="Audio output"
+          note="AirPlay & Bluetooth via iOS Control Center and the native route picker"
+          badge="iOS"
+        />
+      </Group>
+    );
+  }
+  return <OutputDeviceInner />;
+}
+
+function OutputDeviceInner() {
   // WebKitGTK (Linux) does not implement HTMLMediaElement.prototype.setSinkId;
   // hide the output picker there so it never prompts for mic permission to show a no-op menu.
   const sinkSupported =
@@ -1677,6 +1693,31 @@ function AboutPane() {
 }
 
 function DiscordPane() {
+  if (!capabilities.supportsDiscordRpc) {
+    return (
+      <Group
+        title="Discord on iOS & iPadOS"
+        note="iOS sandboxing does not allow local IPC to the Discord app, so live listening status is disabled on mobile."
+      >
+        <Row
+          icon={MessageSquare}
+          title="Live Rich Presence status"
+          note="Unavailable on iOS & iPadOS due to Apple sandbox restrictions"
+          badge="Desktop only"
+        />
+        <Row
+          icon={Users}
+          title="Room invites on Discord"
+          note="Fully supported — share any Room via the iOS Share Sheet or open bytune://room/CODE links directly"
+          badge="Supported"
+        />
+      </Group>
+    );
+  }
+  return <DiscordPaneInner />;
+}
+
+function DiscordPaneInner() {
   const status = useDiscord((s) => s.status);
   const preview = useDiscord((s) => s.previewActivity);
   const enabled = useSettings((s) => s.discordRpcEnabled);

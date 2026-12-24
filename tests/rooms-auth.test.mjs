@@ -54,9 +54,12 @@ async function fixture() {
       const { code } = transformSync(fs.readFileSync(file, "utf8"), { loader: "ts", format: "cjs" });
       vm.runInNewContext(code, {
         module, exports: module.exports, console, Buffer, URL, URLSearchParams, setTimeout, clearTimeout, fetch, AbortSignal,
+        crypto: globalThis.crypto, TextEncoder, TextDecoder,
         process: { env: { BYTUNE_SUPABASE_URL: "https://bytune-test.invalid", BYTUNE_SUPABASE_KEY: "sb_publishable_test" } },
         require(n) {
           if (n === "../host") { const __e = electron; return { hostApp: __e.app, hostSafeStorage: __e.safeStorage, hostShell: __e.shell, hostDialog: __e.dialog, hostNativeImage: __e.nativeImage, hostSession: __e.session }; }
+          if (n === "#runtime-default") return load(path.join(root, "backend", "runtime", "node-runtime.ts"));
+          if (n === "#runtime-oauth") return load(path.join(root, "backend", "runtime", "node-oauth.ts"));
           if (n === "@supabase/supabase-js") return { createClient: sdk };
           if (n.startsWith(".")) return load(path.resolve(path.dirname(file), `${n}.ts`));
           return require(n);

@@ -11,7 +11,9 @@
  * folds them into the oldest (the same pick on every device) with the store's own merge, so no
  * device's data is lost, and tells everyone to read it again.
  */
-import { gunzipSync, gzipSync } from "zlib";
+import { gunzipSync as fflateGunzipSync, gzipSync as fflateGzipSync } from "fflate";
+import { utf8Decode, utf8Encode } from "../runtime/iso";
+import { getPlatformRuntime, hasPlatformRuntime } from "../runtime/types";
 import * as drive from "./drive";
 import type { CloudRow, CloudStamp, CloudStore } from "./cloud-store";
 import { MAX_CLOUD_PAYLOAD_BYTES } from "./cloud-payload";
@@ -50,15 +52,23 @@ const byAge = (a: drive.DriveFile, b: drive.DriveFile): number =>
   a.createdTime === b.createdTime ? (a.id < b.id ? -1 : 1) : a.createdTime < b.createdTime ? -1 : 1;
 
 /** A payload from Drive, or null when the file isn't a readable one (it gets replaced). */
-function unpack(buf: Buffer): unknown {
+function unpack(buf: Uint8Array): unknown {
   try {
-    return JSON.parse(gunzipSync(buf, { maxOutputLength: MAX_CLOUD_PAYLOAD_BYTES + 4096 }).toString("utf8"));
+    const maxLen = MAX_CLOUD_PAYLOAD_BYTES + 4096;
+    const raw = hasPlatformRuntime()
+      ? getPlatformRuntime().compression.gunzipSync(buf, maxLen)
+      : fflateGunzipSync(buf);
+    if (raw.byteLength > maxLen) return null;
+    return JSON.parse(utf8Decode(raw));
   } catch {
     return null;
   }
 }
 
-const pack = (payload: unknown): Buffer => gzipSync(Buffer.from(JSON.stringify(payload), "utf8"));
+const pack = (payload: unknown): Uint8Array => {
+  const bytes = utf8Encode(JSON.stringify(payload));
+  return hasPlatformRuntime() ? getPlatformRuntime().compression.gzipSync(bytes) : fflateGzipSync(bytes);
+};
 
 export class DriveCloud implements CloudStore {
   readonly kind = "drive" as const;
@@ -157,7 +167,7 @@ export class DriveCloud implements CloudStore {
         this.headId = null; // removed elsewhere: make a new one
       }
     }
-    if (!head) head = await drive.createFile(HEAD, Buffer.alloc(0), values);
+    if (!head) head = await drive.createFile(HEAD, new Uint8Array(0), values);
     this.headId = head.id;
     this.seenVersion = head.version;
     this.props = { at: Date.now(), values: { ...(this.props?.values ?? {}), ...(head.appProperties ?? values) } };
@@ -210,7 +220,7 @@ export class DriveCloud implements CloudStore {
     for (const store of names ?? [...this.files.keys()]) {
       const file = this.files.get(store);
       if (!file) continue;
-      let buf: Buffer;
+      let buf: Uint8Array;
       try {
         buf = await drive.download(file.id);
       } catch (err) {

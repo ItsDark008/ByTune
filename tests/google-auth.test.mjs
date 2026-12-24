@@ -36,9 +36,12 @@ async function fixture() {
     const { code } = transformSync(fs.readFileSync(file, "utf8"), { loader: "ts", format: "cjs" });
     vm.runInNewContext(code, {
       module, exports: module.exports, console, Buffer, URL, URLSearchParams, setTimeout, clearTimeout, fetch, AbortSignal,
+      crypto: globalThis.crypto, TextEncoder, TextDecoder,
       process: { env: {} },
       require(name) {
         if (name === "../host") { const __e = electron; return { hostApp: __e.app, hostSafeStorage: __e.safeStorage, hostShell: __e.shell, hostDialog: __e.dialog, hostNativeImage: __e.nativeImage, hostSession: __e.session }; }
+        if (name === "#runtime-default") return load(path.join(root, "backend", "runtime", "node-runtime.ts"));
+        if (name === "#runtime-oauth") return load(path.join(root, "backend", "runtime", "node-oauth.ts"));
         if (name.startsWith(".")) return load(path.resolve(path.dirname(file), `${name}.ts`));
         return require(name);
       },

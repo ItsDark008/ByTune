@@ -405,6 +405,35 @@ async fn serve_local_file(
     builder.body(body).unwrap()
 }
 
+async fn serve_local_file_pcm(
+    file_path: Option<String>,
+    seek_sec: Option<f64>,
+) -> Response<BoxBody<Bytes, std::io::Error>> {
+    let Some(path_str) = file_path else {
+        return text_response(StatusCode::NOT_FOUND, "local file missing");
+    };
+    let path = std::path::PathBuf::from(&path_str);
+    if !path.is_file() {
+        return text_response(StatusCode::NOT_FOUND, "local file missing");
+    }
+    let (meta, rx) = match crate::mobile_bridge::spawn_symphonia_pcm_stream(path, seek_sec) {
+        Ok(res) => res,
+        Err(_) => return text_response(StatusCode::UNSUPPORTED_MEDIA_TYPE, "pcm transcode failed"),
+    };
+    let stream = futures_util::stream::unfold(rx, |mut rx| async move {
+        rx.recv().await.map(|item| (item.map(Frame::data), rx))
+    });
+    Response::builder()
+        .status(StatusCode::OK)
+        .header(ACCESS_CONTROL_ALLOW_ORIGIN, "*")
+        .header(CACHE_CONTROL, "no-store")
+        .header(CONTENT_TYPE, "audio/wav")
+        .header("x-bytune-sample-rate", meta.sample_rate.to_string())
+        .header("x-bytune-channels", meta.channels.to_string())
+        .body(BodyExt::boxed(StreamBody::new(stream)))
+        .unwrap()
+}
+
 async fn fetch_upstream(
     client: &reqwest::Client,
     stream_url: &str,
@@ -439,12 +468,22 @@ async fn handle_request(
     let mut track_id: Option<String> = None;
     let mut local_id: Option<String> = None;
     let mut meta_only = false;
+    let mut pcm_mode = false;
+    let mut seek_sec: Option<f64> = None;
     let mut max_kbps: Option<u32> = None;
     for (k, v) in parsed.query_pairs() {
         match k.as_ref() {
             "id" => track_id = Some(v.into_owned()),
             "lid" => local_id = Some(v.into_owned()),
             "meta" => meta_only = v == "1",
+            "pcm" => pcm_mode = v == "1",
+            "seek" => {
+                if let Ok(s) = v.parse::<f64>() {
+                    if s.is_finite() && s >= 0.0 {
+                        seek_sec = Some(s);
+                    }
+                }
+            }
             "kbps" => {
                 if let Ok(n) = v.parse::<u32>() {
                     if n > 0 {
@@ -464,6 +503,9 @@ async fn handle_request(
 
     if let Some(lid) = local_id {
         let local_path = inner.backend.lookup_local(lid).await;
+        if pcm_mode {
+            return serve_local_file_pcm(local_path, seek_sec).await;
+        }
         return serve_local_file(local_path, range.as_deref()).await;
     }
 
@@ -475,6 +517,9 @@ async fn handle_request(
     if let Some(downloaded_file) = inner.backend.lookup_downloaded(tid.clone()).await {
         if meta_only {
             return json_response(StatusCode::OK, "{\"lufs\":null}".to_string());
+        }
+        if pcm_mode {
+            return serve_local_file_pcm(Some(downloaded_file), seek_sec).await;
         }
         let identity = format!("file:{downloaded_file}");
         {
@@ -889,5 +934,61 @@ mod tests {
         assert_eq!(res.status(), 200);
         let body: serde_json::Value = res.json().await.unwrap();
         assert_eq!(body["lufs"], serde_json::json!(-13.5));
+    }
+
+    #[tokio::test]
+    async fn local_file_pcm_transcode_streams_valid_wav_and_supports_seek() {
+        let tmp_dir = std::env::temp_dir().join(format!(
+            "bytune-pcm-test-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&tmp_dir).unwrap();
+        let file = tmp_dir.join("tone.wav");
+
+        // Build a 0.1s 8kHz mono 16-bit PCM WAV fixture (800 samples = 1600 bytes).
+        let sample_count = 800u32;
+        let data_bytes = sample_count * 2;
+        let mut wav = Vec::with_capacity(44 + data_bytes as usize);
+        wav.extend_from_slice(&crate::mobile_bridge::build_wav_header(8000, 1, data_bytes));
+        for i in 0..sample_count {
+            let s = (((i as f32) * 0.1).sin() * 12_000.0) as i16;
+            wav.extend_from_slice(&s.to_le_bytes());
+        }
+        std::fs::write(&file, &wav).unwrap();
+
+        let mut local_map = HashMap::new();
+        local_map.insert("local:pcm".to_string(), file.to_string_lossy().to_string());
+        let backend = Arc::new(MockBackend {
+            local_map,
+            streams: std::sync::Mutex::new(VecDeque::new()),
+            resolve_calls: AtomicUsize::new(0),
+        });
+        let proxy = StreamProxy::start(backend).await.unwrap();
+        let client = reqwest::Client::new();
+
+        let url = format!("{}&pcm=1", proxy.proxy_url_for_local("local:pcm"));
+        let res = client.get(&url).send().await.unwrap();
+        assert_eq!(res.status(), 200);
+        assert_eq!(res.headers().get("content-type").unwrap(), "audio/wav");
+        assert_eq!(res.headers().get("x-bytune-sample-rate").unwrap(), "8000");
+        assert_eq!(res.headers().get("x-bytune-channels").unwrap(), "1");
+        let bytes = res.bytes().await.unwrap();
+        assert!(bytes.len() > 44);
+        assert_eq!(&bytes[0..4], b"RIFF");
+        assert_eq!(&bytes[8..12], b"WAVE");
+
+        let seek_url = format!("{url}&seek=0.05");
+        let seek_res = client.get(&seek_url).send().await.unwrap();
+        assert_eq!(seek_res.status(), 200);
+        let seek_bytes = seek_res.bytes().await.unwrap();
+        assert!(seek_bytes.len() > 44);
+        assert_eq!(&seek_bytes[0..4], b"RIFF");
+        assert_eq!(&seek_bytes[8..12], b"WAVE");
+        assert!(seek_bytes.len() <= bytes.len());
+
+        let _ = std::fs::remove_dir_all(&tmp_dir);
     }
 }

@@ -23,7 +23,7 @@ async function bundle(entry, stubs, externals = []) {
         // Intercept ALL relative imports: keys get their stub source, anything
         // else (deep transitive deps like music-service) gets an empty module —
         // heavy packages (jsdom/youtubei) must never enter these bundles.
-        b.onResolve({ filter: /^\.\/|^\.\.\// }, (a) => ({ path: a.path, namespace: "stub" }));
+        b.onResolve({ filter: /^\.\/|^\.\.\// }, (a) => (a.path.includes("runtime/iso") ? undefined : { path: a.path, namespace: "stub" }));
         b.onLoad({ filter: /.*/, namespace: "stub" }, (a) => ({
           contents: a.path.endsWith("artwork")
             ? "export function artworkUrlOk(u){return /^(https?:\\/\\/|data:image\\/|blob:|localart:)/i.test(u);} export function upgradeThumb(u){return u;}"

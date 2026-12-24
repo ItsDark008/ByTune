@@ -15,6 +15,9 @@
     "core:event:default",
     "dialog:default",
     "opener:default",
-    "notification:default"
+    "notification:default",
+    "bytune-audio:default",
+    "bytune-auth:default",
+    "bytune-files:default"
   ]
 }

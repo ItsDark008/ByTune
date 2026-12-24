@@ -1,0 +1,267 @@
+name: Build iOS (.ipa)
+
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: "macOS Apple Silicon runner (pinned for predictable queue times)"
+        type: choice
+        default: "macos-15"
+        options:
+          - "macos-15"
+          - "macos-14"
+      build_mode:
+        description: "Packaging mode (unsigned for AltStore/SideStore/TrollStore, signed or testflight with Apple secrets)"
+        type: choice
+        default: "unsigned"
+        options:
+          - "unsigned"
+          - "signed"
+          - "testflight"
+
+permissions:
+  contents: read
+
+jobs:
+  build-ios:
+    name: Build ByTune iOS/iPadOS (.ipa)
+    timeout-minutes: 45
+    runs-on: ${{ inputs.runner || 'macos-15' }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: Install Rust stable (aarch64-apple-ios)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+
+      - name: Cache Rust / Cargo (iOS)
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+          prefix-key: "ios-${{ inputs.runner || 'macos-15' }}"
+
+      - name: Cache SwiftPM & Xcode DerivedData
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/Library/Caches/org.swift.swiftpm
+            ~/Library/Developer/Xcode/DerivedData
+          key: xcode-${{ inputs.runner || 'macos-15' }}-${{ hashFiles('src-tauri/Cargo.lock', 'src-tauri/plugins/*/ios/Package.swift') }}
+          restore-keys: |
+            xcode-${{ inputs.runner || 'macos-15' }}-
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Build frontend bundle (with iOS Worker verification)
+        env:
+          BYTUNE_SUPABASE_URL: ${{ secrets.BYTUNE_SUPABASE_URL }}
+          BYTUNE_SUPABASE_KEY: ${{ secrets.BYTUNE_SUPABASE_KEY }}
+          BYTUNE_GOOGLE_IOS_CLIENT_ID: ${{ secrets.BYTUNE_GOOGLE_IOS_CLIENT_ID }}
+          BYTUNE_GOOGLE_IOS_REVERSED_CLIENT_ID: ${{ secrets.BYTUNE_GOOGLE_IOS_REVERSED_CLIENT_ID }}
+          BYTUNE_RELEASE: "1"
+        run: |
+          npx vite build
+          WORKER=$(ls dist/assets/ios-worker-*.js | head -n 1)
+          test -n "$WORKER"
+          if grep -Eq 'node:|from ["'\'']node:' "$WORKER"; then
+            echo "::error::Found forbidden node:* import inside $WORKER"
+            exit 1
+          fi
+          echo "Verified clean mobile worker bundle: $WORKER"
+
+      - name: Initialize Tauri v2 iOS Xcode project
+        run: npx tauri ios init --ci
+
+      - name: Generate iOS / iPadOS app icons
+        run: npx tauri icon src-tauri/icons/icon.png
+
+      - name: Configure Info.plist and dark LaunchScreen.storyboard
+        env:
+          BYTUNE_GOOGLE_IOS_REVERSED_CLIENT_ID: ${{ secrets.BYTUNE_GOOGLE_IOS_REVERSED_CLIENT_ID }}
+        run: |
+          node scripts/configure-ios-plist.mjs
+          PLIST=$(find src-tauri/gen/apple -name "Info.plist" -path "*_iOS/*" | head -n 1)
+          test -n "$PLIST"
+          plutil -lint "$PLIST"
+
+      - name: Resolve effective signing mode
+        id: mode
+        env:
+          REQUESTED_MODE: ${{ inputs.build_mode || 'unsigned' }}
+          HAS_CERT: ${{ secrets.APPLE_CERTIFICATE_BASE64 != '' }}
+          HAS_PROFILE: ${{ secrets.APPLE_PROVISIONING_PROFILE_BASE64 != '' }}
+          HAS_TEAM: ${{ secrets.APPLE_TEAM_ID != '' }}
+        run: |
+          if [ "$REQUESTED_MODE" = "unsigned" ]; then
+            echo "effective=unsigned" >> "$GITHUB_OUTPUT"
+            echo "Building unsigned .ipa (AltStore / SideStore / TrollStore)"
+          elif [ "$HAS_CERT" = "true" ] && [ "$HAS_PROFILE" = "true" ] && [ "$HAS_TEAM" = "true" ]; then
+            echo "effective=$REQUESTED_MODE" >> "$GITHUB_OUTPUT"
+            echo "Apple signing secrets detected — using mode: $REQUESTED_MODE"
+          else
+            echo "::warning::Apple signing secrets missing; falling back to unsigned .ipa build."
+            echo "effective=unsigned" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build unsigned iOS app & package ByTune-iOS-unsigned.ipa
+        if: steps.mode.outputs.effective == 'unsigned'
+        run: |
+          mkdir -p build/payload-stage
+          XCODEPROJ=$(find src-tauri/gen/apple -maxdepth 2 -name "*.xcodeproj" | head -n 1)
+          test -n "$XCODEPROJ"
+          SCHEME=$(xcodebuild -project "$XCODEPROJ" -list -json | node -e "const d = JSON.parse(require('fs').readFileSync(0,'utf8')); const schemes = d.project?.schemes || []; console.log(schemes.find(s => /iOS/i.test(s)) || schemes[0] || '');")
+          test -n "$SCHEME"
+          echo "Using project=$XCODEPROJ scheme=$SCHEME"
+
+          xcodebuild \
+            -project "$XCODEPROJ" \
+            -scheme "$SCHEME" \
+            -configuration release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/ios-derived \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGN_STYLE=Manual \
+            DEVELOPMENT_TEAM="" \
+            build
+
+          APP_PATH=$(find build/ios-derived/Build/Products -maxdepth 3 -name "*.app" -type d | head -n 1)
+          test -n "$APP_PATH"
+          echo "Packaging $APP_PATH into build/ByTune-iOS-unsigned.ipa"
+
+          rm -rf build/payload-stage/Payload build/ByTune-iOS-unsigned.ipa
+          mkdir -p build/payload-stage/Payload
+          cp -R "$APP_PATH" build/payload-stage/Payload/
+          (cd build/payload-stage && zip -qry ../ByTune-iOS-unsigned.ipa Payload)
+
+          test -s build/ByTune-iOS-unsigned.ipa
+          unzip -l build/ByTune-iOS-unsigned.ipa | grep -q "Payload/.*\.app/Info\.plist"
+          ls -lh build/ByTune-iOS-unsigned.ipa
+
+      - name: Import Apple signing certificate & provisioning profile
+        if: steps.mode.outputs.effective == 'signed' || steps.mode.outputs.effective == 'testflight'
+        env:
+          APPLE_CERTIFICATE_BASE64: ${{ secrets.APPLE_CERTIFICATE_BASE64 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_PROVISIONING_PROFILE_BASE64: ${{ secrets.APPLE_PROVISIONING_PROFILE_BASE64 }}
+          KEYCHAIN_PASSWORD: ${{ secrets.APPLE_KEYCHAIN_PASSWORD || 'bytune-ci-temp' }}
+        run: |
+          mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
+          echo "$APPLE_CERTIFICATE_BASE64" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          echo "$APPLE_PROVISIONING_PROFILE_BASE64" | base64 --decode > "$RUNNER_TEMP/profile.mobileprovision"
+
+          KEYCHAIN_PATH="$RUNNER_TEMP/bytune-build.keychain-db"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security import "$RUNNER_TEMP/cert.p12" -P "$APPLE_CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+          security list-keychain -d user -s "$KEYCHAIN_PATH"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+
+          PROFILE_UUID=$(security cms -D -i "$RUNNER_TEMP/profile.mobileprovision" | plutil -extract UUID raw -o - -)
+          PROFILE_NAME=$(security cms -D -i "$RUNNER_TEMP/profile.mobileprovision" | plutil -extract Name raw -o - -)
+          cp "$RUNNER_TEMP/profile.mobileprovision" "$HOME/Library/MobileDevice/Provisioning Profiles/${PROFILE_UUID}.mobileprovision"
+          echo "PROFILE_UUID=$PROFILE_UUID" >> "$GITHUB_ENV"
+          echo "PROFILE_NAME=$PROFILE_NAME" >> "$GITHUB_ENV"
+
+      - name: Archive & export signed .ipa
+        if: steps.mode.outputs.effective == 'signed' || steps.mode.outputs.effective == 'testflight'
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          EFFECTIVE_MODE: ${{ steps.mode.outputs.effective }}
+        run: |
+          mkdir -p build/export
+          XCODEPROJ=$(find src-tauri/gen/apple -maxdepth 2 -name "*.xcodeproj" | head -n 1)
+          SCHEME=$(xcodebuild -project "$XCODEPROJ" -list -json | node -e "const d = JSON.parse(require('fs').readFileSync(0,'utf8')); const schemes = d.project?.schemes || []; console.log(schemes.find(s => /iOS/i.test(s)) || schemes[0] || '');")
+          EXPORT_METHOD="ad-hoc"
+          if [ "$EFFECTIVE_MODE" = "testflight" ]; then
+            EXPORT_METHOD="app-store-connect"
+          fi
+
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key>
+            <string>${EXPORT_METHOD}</string>
+            <key>teamID</key>
+            <string>${APPLE_TEAM_ID}</string>
+            <key>signingStyle</key>
+            <string>manual</string>
+            <key>provisioningProfiles</key>
+            <dict>
+              <key>com.bytune.music</key>
+              <string>${PROFILE_NAME}</string>
+            </dict>
+          </dict>
+          </plist>
+          EOF
+
+          xcodebuild \
+            -project "$XCODEPROJ" \
+            -scheme "$SCHEME" \
+            -configuration release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/ios-derived \
+            -archivePath build/ByTune.xcarchive \
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
+            PROVISIONING_PROFILE_SPECIFIER="$PROFILE_NAME" \
+            archive
+
+          xcodebuild \
+            -exportArchive \
+            -archivePath build/ByTune.xcarchive \
+            -exportPath build/export \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist"
+
+          IPA_FILE=$(find build/export -name "*.ipa" | head -n 1)
+          test -n "$IPA_FILE"
+          cp "$IPA_FILE" build/ByTune-iOS-signed.ipa
+          ls -lh build/ByTune-iOS-signed.ipa
+
+      - name: Upload to TestFlight (App Store Connect API Key)
+        if: steps.mode.outputs.effective == 'testflight'
+        env:
+          ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_API_KEY_P8 }}
+        run: |
+          if [ -z "$ASC_KEY_ID" ] || [ -z "$ASC_ISSUER_ID" ] || [ -z "$ASC_PRIVATE_KEY" ]; then
+            echo "::warning::App Store Connect API key secrets missing; skipping TestFlight upload (signed .ipa still uploaded as artifact)."
+            exit 0
+          fi
+          mkdir -p "$HOME/.appstoreconnect/private_keys"
+          printf "%s" "$ASC_PRIVATE_KEY" > "$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8"
+          xcrun altool --upload-app --type ios --file build/ByTune-iOS-signed.ipa --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
+
+      - name: Cleanup temporary Apple signing credentials
+        if: always()
+        run: |
+          security delete-keychain "$RUNNER_TEMP/bytune-build.keychain-db" 2>/dev/null || true
+          rm -f "$RUNNER_TEMP/cert.p12" "$RUNNER_TEMP/profile.mobileprovision" "$RUNNER_TEMP/ExportOptions.plist"
+          rm -rf "$HOME/.appstoreconnect/private_keys"
+          if [ -n "${PROFILE_UUID:-}" ]; then
+            rm -f "$HOME/Library/MobileDevice/Provisioning Profiles/${PROFILE_UUID}.mobileprovision"
+          fi
+
+      - name: Upload .ipa artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ByTune-iOS-${{ steps.mode.outputs.effective }}-${{ inputs.runner || 'macos-15' }}
+          path: build/ByTune-iOS-*.ipa
+          if-no-files-found: error
+          retention-days: 30

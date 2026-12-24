@@ -29,6 +29,7 @@ async function load(name, dir, mocks = {}, globals = {}) {
     module, exports: module.exports, setTimeout, clearTimeout, console, Buffer, AbortController,
     require(name) {
       if (name === "../host") { const __e = { app: { getPath: () => dir } }; return { hostApp: __e.app, hostSafeStorage: __e.safeStorage, hostShell: __e.shell, hostDialog: __e.dialog, hostNativeImage: __e.nativeImage, hostSession: __e.session }; }
+      if (name === "node:fs" && mocks.fs) return mocks.fs;
       return mocks[name] ?? require(name);
     },
     ...globals,

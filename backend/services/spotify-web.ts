@@ -5,7 +5,8 @@
  * with the listener's own session. Any of it can change without notice; a shape this doesn't
  * recognise is a SpotifyFormatError, which the app reports as "Spotify changed something".
  */
-import { createHmac } from "node:crypto";
+import { utf8Encode } from "../runtime/iso";
+import { hmacSha1 } from "../runtime/iso-crypto";
 import type { ImportedPlaylist, ImportSong, SpotifyPlaylistInfo } from "../../src/types";
 
 export class SpotifyFormatError extends Error {}
@@ -316,10 +317,10 @@ export function canvazClip(bytes: Uint8Array, trackUri: string): string | null {
 }
 
 /** RFC 4226: six digits from an HMAC-SHA1 over the counter. */
-export function hotp(key: Buffer, counter: bigint): string {
-  const block = Buffer.alloc(8);
-  block.writeBigUInt64BE(counter);
-  const h = createHmac("sha1", key).update(block).digest();
+export function hotp(key: Uint8Array, counter: bigint): string {
+  const block = new Uint8Array(8);
+  new DataView(block.buffer).setBigUint64(0, counter, false);
+  const h = hmacSha1(key, block);
   const o = h[h.length - 1] & 0x0f;
   const code = ((h[o] & 0x7f) << 24) | (h[o + 1] << 16) | (h[o + 2] << 8) | h[o + 3];
   return String(code % 1_000_000).padStart(6, "0");
@@ -327,6 +328,6 @@ export function hotp(key: Buffer, counter: bigint): string {
 
 /** The web player's token code: thirty-second steps, keyed by the secret's character codes XORed with their index. */
 export function playerTotp(secret: string, epochMs: number): string {
-  const key = Buffer.from([...secret].map((c, i) => c.charCodeAt(0) ^ ((i % 33) + 9)).join(""), "utf8");
+  const key = utf8Encode([...secret].map((c, i) => c.charCodeAt(0) ^ ((i % 33) + 9)).join(""));
   return hotp(key, BigInt(Math.floor(epochMs / 30_000)));
 }

@@ -30,6 +30,10 @@ test("actual sidecar reset RPC clears files and stops the real stats timer", asy
       process: { env: { BYTUNE_SIDECAR_TEST: "1" }, on() {}, version: process.version, pid: process.pid, stderr: process.stderr, stdout: process.stdout, stdin: process.stdin },
       require(name) {
         if (name === "../host" || name === "./host") return host;
+        if (name === "#runtime-default") return loaded.nodeRuntime;
+        if (name === "../runtime/iso" || name === "./iso") return loaded.iso;
+        if (name === "../runtime/iso-crypto") return loaded.isoCrypto;
+        if (name === "./types") return loaded.types;
         if (name === "../../src/lib/config" || name === "../src/lib/config") return { SYNCED_STORES: ["library", "settings", "recent-searches", "listening-signals"], accountsOpen: () => true };
         if (name === "../../src/lib/replayFormat") return { creditNames: (line) => [line] };
         if (name === "./persist" || name === "./services/persist") return loaded.persist;
@@ -55,6 +59,10 @@ test("actual sidecar reset RPC clears files and stops the real stats timer", asy
     return module.exports;
   }
   try {
+    loaded.types = await load("backend/runtime/types.ts");
+    loaded.iso = await load("backend/runtime/iso.ts");
+    loaded.isoCrypto = await load("backend/runtime/iso-crypto.ts");
+    loaded.nodeRuntime = await load("backend/runtime/node-runtime.ts");
     loaded.persist = await load("backend/services/persist.ts");
     loaded.stats = await load("backend/services/stats.ts");
     loaded.transition = await load("backend/services/data-transition.ts");

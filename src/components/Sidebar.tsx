@@ -15,6 +15,8 @@ import {
   Library,
   ListPlus,
   Music2,
+  PanelLeftClose,
+  PanelLeftOpen,
   Pin,
   PinOff,
   User,
@@ -76,7 +78,15 @@ interface Entry {
 }
 
 /** `rail`: folded to a column of covers (drag the divider in, or press Enter on it). */
-function LibraryPill({ rail }: { rail: boolean }) {
+function LibraryPill({
+  rail,
+  onOpenLibrary,
+  onToggleCollapse,
+}: {
+  rail: boolean;
+  onOpenLibrary?: () => void;
+  onToggleCollapse?: () => void;
+}) {
   const glassDrawn = useGlassDrawn();
   useSmoothCovers((s) => s.version); // the collections' own sleeves, once smooth (upgradeArtwork)
   const liked = useLibrary((s) => s.liked);
@@ -807,14 +817,41 @@ function LibraryPill({ rail }: { rail: boolean }) {
       {/* Header */}
       {rail ? (
         <div className="flex flex-col items-center gap-1 pt-3 pb-1">
-          <button
-            onClick={() => usePanelLayout.getState().setLibraryFolded(false)}
-            title="Open Your Library"
-            aria-label="Open Your Library"
-            className="grid place-items-center w-10 h-10 rounded-full text-ink-hi/75 hover:text-ink-hi hover:bg-ink-hi/[0.06] transition-colors"
-          >
-            <Library className="w-5 h-5" />
-          </button>
+          {onToggleCollapse ? (
+            <>
+              <Tooltip label="Expand sidebar" side="right">
+                <button
+                  type="button"
+                  onClick={onToggleCollapse}
+                  title="Expand sidebar"
+                  aria-label="Expand sidebar"
+                  className="grid place-items-center w-10 h-10 rounded-full text-ink-hi/75 hover:text-ink-hi hover:bg-ink-hi/[0.06] transition-colors"
+                >
+                  <PanelLeftOpen className="w-5 h-5" />
+                </button>
+              </Tooltip>
+              <Tooltip label="Your Library" side="right">
+                <button
+                  type="button"
+                  onClick={() => navigate({ name: "library" })}
+                  title="Your Library"
+                  aria-label="Your Library"
+                  className="grid place-items-center w-10 h-10 rounded-full text-ink-hi/75 hover:text-ink-hi hover:bg-ink-hi/[0.06] transition-colors"
+                >
+                  <Library className="w-5 h-5" />
+                </button>
+              </Tooltip>
+            </>
+          ) : (
+            <button
+              onClick={() => (onOpenLibrary ? onOpenLibrary() : usePanelLayout.getState().setLibraryFolded(false))}
+              title="Open Your Library"
+              aria-label="Open Your Library"
+              className="grid place-items-center w-10 h-10 rounded-full text-ink-hi/75 hover:text-ink-hi hover:bg-ink-hi/[0.06] transition-colors"
+            >
+              <Library className="w-5 h-5" />
+            </button>
+          )}
           <CreateMenu />
           <Tooltip label={roomTip} side="right">
             <button
@@ -849,6 +886,19 @@ function LibraryPill({ rail }: { rail: boolean }) {
             <div className="ml-auto flex items-center gap-1">
               {/* + opens the create dropdown — Playlist / Folder, no modal. */}
               <CreateMenu />
+              {onToggleCollapse && (
+                <Tooltip label="Collapse sidebar" side="bottom">
+                  <button
+                    type="button"
+                    onClick={onToggleCollapse}
+                    title="Collapse sidebar"
+                    aria-label="Collapse sidebar"
+                    className="grid place-items-center w-8 h-8 rounded-full text-ink-hi/65 hover:text-ink-hi hover:bg-ink-hi/[0.08] transition-colors"
+                  >
+                    <PanelLeftClose className="w-4 h-4" />
+                  </button>
+                </Tooltip>
+              )}
             </div>
           </div>
 
@@ -926,10 +976,18 @@ function LibraryPill({ rail }: { rail: boolean }) {
 
 /* ============================================================ root */
 
-export function Sidebar({ rail = false }: { rail?: boolean }) {
+export function Sidebar({
+  rail = false,
+  onOpenLibrary,
+  onToggleCollapse,
+}: {
+  rail?: boolean;
+  onOpenLibrary?: () => void;
+  onToggleCollapse?: () => void;
+}) {
   return (
-    <aside id="library-panel" className="min-w-0 flex flex-col min-h-0">
-      <LibraryPill rail={rail} />
+    <aside id="library-panel" className="min-w-0 flex-1 h-full flex flex-col min-h-0">
+      <LibraryPill rail={rail} onOpenLibrary={onOpenLibrary} onToggleCollapse={onToggleCollapse} />
     </aside>
   );
 }

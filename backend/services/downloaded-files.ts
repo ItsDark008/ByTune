@@ -4,7 +4,7 @@
  * time the renderer saves it, and told about a download the moment it finishes
  * (the store's own save can trail by a couple of seconds).
  */
-import * as fs from "fs";
+import { ensureDefaultRuntime } from "#runtime-default";
 import * as persist from "./persist";
 
 let byId: Map<string, string> | null = null;
@@ -37,7 +37,7 @@ export function downloadedFilePath(id: string): string | null {
   const file = index().get(id);
   if (!file) return null;
   try {
-    return fs.statSync(file).isFile() ? file : null;
+    return ensureDefaultRuntime().fs.existsSync(file) ? file : null;
   } catch {
     return null;
   }

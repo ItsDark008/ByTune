@@ -30,6 +30,13 @@ export const GOOGLE_CLIENT_ID = (typeof process === "undefined" ? undefined : pr
 export const GOOGLE_CLIENT_SECRET = (typeof process === "undefined" ? undefined : process.env.BYTUNE_GOOGLE_CLIENT_SECRET) ?? "";
 
 /**
+ * iOS / iPadOS Google OAuth client placeholders (public installed-app client, no secret needed).
+ * Configured via `BYTUNE_GOOGLE_IOS_CLIENT_ID` and `BYTUNE_GOOGLE_IOS_REVERSED_CLIENT_ID`.
+ */
+export const GOOGLE_IOS_CLIENT_ID = (typeof process === "undefined" ? undefined : process.env.BYTUNE_GOOGLE_IOS_CLIENT_ID) ?? "";
+export const GOOGLE_IOS_REVERSED_CLIENT_ID = (typeof process === "undefined" ? undefined : process.env.BYTUNE_GOOGLE_IOS_REVERSED_CLIENT_ID) ?? "";
+
+/**
  * The last day ByTune's own accounts (username or Google through ByTune's server) keep syncing.
  * Until then they can move their library to Google Drive with one sign-in; after it, ByTune stops
  * using its server for sync and the old sign-in goes away. 60 days after 1.3.0, the Drive release (2026-12-10).

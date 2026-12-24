@@ -4,12 +4,15 @@
 use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 use std::time::Duration;
 
 use base64::Engine as _;
 use serde::Serialize;
 use serde_json::Value;
-use tauri::{AppHandle, Emitter, Manager, State, Window};
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+use tauri::Emitter;
+use tauri::{AppHandle, Manager, State, Window};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 
@@ -150,6 +153,7 @@ pub fn handle_localart_request(
 }
 
 /// Queues audio file paths for 300ms debounced opening via sidecar `files:open`.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub fn queue_open_files(app: &AppHandle, paths: Vec<String>) {
     if paths.is_empty() {
         return;
@@ -275,10 +279,13 @@ pub async fn app_pick_folder(
     };
     let dir = file_path.into_path().map_err(|e| e.to_string())?;
     let dir_str = dir.to_string_lossy().into_owned();
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     let _ = state
         .sidecar
         .call("app:approveDir", vec![Value::String(dir_str.clone())])
         .await;
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    state.mobile.queue_cache.approve_dir(dir);
     Ok(Some(dir_str))
 }
 
@@ -293,6 +300,7 @@ pub async fn app_reveal_path(
     if path.is_empty() {
         return Ok(());
     }
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     let approved = state
         .sidecar
         .call("app:isApprovedPath", vec![Value::String(path.clone())])
@@ -300,6 +308,8 @@ pub async fn app_reveal_path(
         .ok()
         .and_then(|v| v.as_bool())
         .unwrap_or(false);
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    let approved = state.mobile.queue_cache.is_approved_path(Path::new(&path));
     if approved {
         let _ = app.opener().reveal_item_in_dir(&path);
     }
@@ -317,6 +327,7 @@ pub async fn app_open_path(
     if path.is_empty() {
         return Ok("Not allowed".to_string());
     }
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     let approved = state
         .sidecar
         .call("app:isApprovedPath", vec![Value::String(path.clone())])
@@ -324,6 +335,8 @@ pub async fn app_open_path(
         .ok()
         .and_then(|v| v.as_bool())
         .unwrap_or(false);
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    let approved = state.mobile.queue_cache.is_approved_path(Path::new(&path));
     if !approved {
         return Ok("Not allowed".to_string());
     }
@@ -467,6 +480,7 @@ pub async fn replay_save_image(
     })
 }
 
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 #[tauri::command]
 pub async fn replay_copy_image(window: Window, png_base64: String) -> Result<bool, String> {
     crate::require_main_window(&window)?;

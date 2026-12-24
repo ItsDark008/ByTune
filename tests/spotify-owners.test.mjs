@@ -33,9 +33,11 @@ function load(dir) {
     const { code } = transformSync(fs.readFileSync(file, "utf8"), { loader: "ts", format: "cjs" });
     vm.runInNewContext(code, {
       module, exports: module.exports, console, Buffer, URL, setTimeout, clearTimeout,
+      crypto: globalThis.crypto, TextEncoder, TextDecoder,
       process: { env: {}, on() {} },
       require(name) {
         if (name === "../host") { const __e = electron; return { hostApp: __e.app, hostSafeStorage: __e.safeStorage, hostShell: __e.shell, hostDialog: __e.dialog, hostNativeImage: __e.nativeImage, hostSession: __e.session }; }
+        if (name === "#runtime-default") return get(path.join(root, "backend", "runtime", "node-runtime.ts"));
         if (name === "./music-service") return { searchPage: async () => ({ rows: [], continuation: null }) };
         if (name.startsWith(".")) return get(path.resolve(path.dirname(file), `${name}.ts`));
         return require(name);
