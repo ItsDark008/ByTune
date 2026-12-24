@@ -87,6 +87,8 @@ pub struct NetFetchRequest {
     pub headers: HashMap<String, String>,
     pub body_base64: Option<String>,
     pub timeout_ms: Option<u64>,
+    #[serde(default)]
+    pub redirect: Option<String>,
 }
 
 fn default_get_method() -> String {
@@ -119,10 +121,24 @@ pub async fn execute_net_fetch(
         .map(|ms| Duration::from_millis(ms.clamp(500, 120_000)))
         .unwrap_or(NET_FETCH_TIMEOUT);
 
-    let mut builder = client.request(method, parsed).timeout(timeout);
+    let redirect_mode = req.redirect.as_deref().map(|s| s.to_ascii_lowercase());
+    let no_redirect_client;
+    let active_client = match redirect_mode.as_deref() {
+        Some("manual") | Some("error") => {
+            no_redirect_client = reqwest::Client::builder()
+                .connect_timeout(Duration::from_secs(15))
+                .redirect(reqwest::redirect::Policy::none())
+                .build()
+                .map_err(|e| format!("HTTP client build failed: {e}"))?;
+            &no_redirect_client
+        }
+        _ => client,
+    };
+
+    let mut builder = active_client.request(method, parsed).timeout(timeout);
     for (k, v) in &req.headers {
         let lower = k.to_ascii_lowercase();
-        if lower == "host" || lower == "content-length" {
+        if lower == "host" || lower == "content-length" || lower == "accept-encoding" {
             continue;
         }
         builder = builder.header(k.as_str(), v.as_str());
@@ -141,11 +157,20 @@ pub async fn execute_net_fetch(
         .await
         .map_err(|e| format!("Network request failed: {e}"))?;
     let status = resp.status();
+    if redirect_mode.as_deref() == Some("error") && status.is_redirection() {
+        return Err("Redirect disallowed".to_string());
+    }
     let final_url = resp.url().to_string();
     let mut headers = HashMap::new();
     for (k, v) in resp.headers() {
+        let lower = k.as_str().to_ascii_lowercase();
+        // reqwest transparently decodes gzip/deflate/brotli when enabled, so forwarding
+        // encoding/framing headers would cause JS Response decoding failures.
+        if lower == "content-encoding" || lower == "content-length" || lower == "transfer-encoding" {
+            continue;
+        }
         if let Ok(val) = v.to_str() {
-            headers.insert(k.as_str().to_ascii_lowercase(), val.to_string());
+            headers.insert(lower, val.to_string());
         }
     }
 
@@ -1871,6 +1896,7 @@ mod tests {
                 headers: HashMap::new(),
                 body_base64: None,
                 timeout_ms: Some(5000),
+                redirect: None,
             },
         )
         .await
@@ -1889,6 +1915,7 @@ mod tests {
                 headers: HashMap::new(),
                 body_base64: None,
                 timeout_ms: None,
+                redirect: None,
             },
         )
         .await;
@@ -2141,5 +2168,75 @@ mod tests {
         assert!(!dir.join("song.m4a.part").exists());
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn net_fetch_decompresses_gzip_strips_encoding_headers_and_handles_manual_redirect() {
+        let port = spawn_http_mock(|req| {
+            if req.uri().path() == "/gzip" {
+                let plain = br#"{"ok":true,"compressed":true}"#;
+                let gz = gzip_compress(plain).unwrap();
+                return Response::builder()
+                    .status(StatusCode::OK)
+                    .header("Content-Type", "application/json")
+                    .header("Content-Encoding", "gzip")
+                    .header("Content-Length", gz.len().to_string())
+                    .body(Full::new(Bytes::from(gz)))
+                    .unwrap();
+            }
+            if req.uri().path() == "/redir" {
+                return Response::builder()
+                    .status(StatusCode::FOUND)
+                    .header("Location", "/gzip")
+                    .body(Full::new(Bytes::new()))
+                    .unwrap();
+            }
+            Response::builder()
+                .status(StatusCode::NOT_FOUND)
+                .body(Full::new(Bytes::new()))
+                .unwrap()
+        })
+        .await;
+
+        let client = reqwest::Client::new();
+        let mut req_headers = HashMap::new();
+        req_headers.insert("Accept-Encoding".to_string(), "identity".to_string());
+        let resp = execute_net_fetch(
+            &client,
+            NetFetchRequest {
+                url: format!("http://127.0.0.1:{port}/gzip"),
+                method: "GET".to_string(),
+                headers: req_headers,
+                body_base64: None,
+                timeout_ms: None,
+                redirect: None,
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(resp.status, 200);
+        assert!(!resp.headers.contains_key("content-encoding"));
+        assert!(!resp.headers.contains_key("content-length"));
+        assert!(!resp.headers.contains_key("transfer-encoding"));
+        let decoded = base64::engine::general_purpose::STANDARD
+            .decode(resp.body_base64.as_bytes())
+            .unwrap();
+        assert_eq!(decoded, br#"{"ok":true,"compressed":true}"#);
+
+        let redir = execute_net_fetch(
+            &client,
+            NetFetchRequest {
+                url: format!("http://127.0.0.1:{port}/redir"),
+                method: "GET".to_string(),
+                headers: HashMap::new(),
+                body_base64: None,
+                timeout_ms: None,
+                redirect: Some("manual".to_string()),
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(redir.status, 302);
+        assert_eq!(redir.headers.get("location").map(String::as_str), Some("/gzip"));
     }
 }

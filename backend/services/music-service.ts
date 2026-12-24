@@ -123,7 +123,7 @@ async function createSession(): Promise<any> {
   const market = resolveDeviceMarket();
   const customFetch =
     hasPlatformRuntime() && !getPlatformRuntime().capabilities.supportsSidecar
-      ? (input: RequestInfo | URL, init?: RequestInit) => runtimeFetch(input instanceof Request ? input.url : input, init)
+      ? (input: RequestInfo | URL, init?: RequestInit) => runtimeFetch(input, init)
       : undefined;
   const fetchOpt = customFetch ? { fetch: customFetch } : {};
   // Phase 1: bootstrap session just to obtain visitor data.

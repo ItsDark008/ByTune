@@ -257,8 +257,14 @@ test("createIosBackendHost handles guest login, Google config error, and selecti
     define: {
       "process.env.BYTUNE_SUPABASE_URL": JSON.stringify(""),
       "process.env.BYTUNE_SUPABASE_KEY": JSON.stringify(""),
+      "process.env.BYTUNE_GOOGLE_CLIENT_ID": JSON.stringify(""),
+      "process.env.BYTUNE_GOOGLE_CLIENT_SECRET": JSON.stringify(""),
       "process.env.BYTUNE_GOOGLE_IOS_CLIENT_ID": JSON.stringify(""),
       "process.env.BYTUNE_GOOGLE_IOS_REVERSED_CLIENT_ID": JSON.stringify(""),
+      __BYTUNE_SUPABASE_URL__: JSON.stringify(""),
+      __BYTUNE_SUPABASE_KEY__: JSON.stringify(""),
+      __BYTUNE_GOOGLE_IOS_CLIENT_ID__: JSON.stringify(""),
+      __BYTUNE_GOOGLE_IOS_REVERSED_CLIENT_ID__: JSON.stringify(""),
     },
   });
   const modUrl = `data:text/javascript;base64,${Buffer.from(result.outputFiles[0].text).toString("base64")}`;
@@ -339,4 +345,112 @@ test("createIosBackendHost handles guest login, Google config error, and selecti
   } finally {
     globalThis.fetch = origFetch;
   }
+});
+
+test("PlatformRuntimeIos preserves Request method, headers, body, redirect and injects YouTube defaults", async () => {
+  const captured = [];
+  const rt = createIosRuntime({
+    invoke: async (cmd, args) => {
+      if (cmd === "mobile_net_fetch") {
+        captured.push(args.req);
+        return {
+          status: 200,
+          statusText: "OK",
+          headers: {
+            "content-type": "application/json",
+            "content-encoding": "gzip",
+            "content-length": "999",
+            "transfer-encoding": "chunked",
+          },
+          bodyBase64: Buffer.from('{"ok":true}').toString("base64"),
+        };
+      }
+      return null;
+    },
+    paths: { userData: "/data", appData: "/data", downloads: "/data/dl", music: "/data/music", appPath: "/app" },
+    locale: "en-US",
+    countryCode: "US",
+    version: "1.5.0",
+    isPackaged: true,
+    masterKeyHex: "ab".repeat(32),
+  });
+
+  // Case 1: youtubei.js pattern: Request carries method: "POST" & headers; init carries body & override headers
+  const ytReq = new Request("https://music.youtube.com/youtubei/v1/search?prettyPrint=false", {
+    method: "POST",
+    headers: { "X-Test": "1", "Accept-Encoding": "gzip, br" },
+  });
+  const ytRes = await rt.fetch(ytReq, {
+    body: JSON.stringify({ query: "daft punk" }),
+    headers: new Headers({ "Content-Type": "application/json", "Accept-Encoding": "gzip" }),
+  });
+  assert.equal(ytRes.status, 200);
+  assert.equal(ytRes.headers.get("content-encoding"), null);
+  assert.equal(ytRes.headers.get("content-length"), null);
+  assert.equal(ytRes.headers.get("transfer-encoding"), null);
+  assert.deepEqual(await ytRes.json(), { ok: true });
+
+  const c1 = captured[0];
+  assert.equal(c1.method, "POST");
+  assert.equal(c1.headers["x-test"], "1");
+  assert.equal(c1.headers["content-type"], "application/json");
+  assert.equal(c1.headers.Origin, "https://music.youtube.com");
+  assert.ok(typeof c1.headers["User-Agent"] === "string" && c1.headers["User-Agent"].length > 10);
+  assert.ok(!Object.keys(c1.headers).some((k) => k.toLowerCase() === "accept-encoding"));
+  assert.deepEqual(JSON.parse(Buffer.from(c1.bodyBase64, "base64").toString("utf8")), { query: "daft punk" });
+
+  // Case 2: Request carries body & redirect directly, no init argument
+  const directReq = new Request("https://example.test/post", {
+    method: "POST",
+    body: "hello-body",
+    redirect: "manual",
+  });
+  await rt.fetch(directReq);
+  const c2 = captured[1];
+  assert.equal(c2.method, "POST");
+  assert.equal(c2.redirect, "manual");
+  assert.equal(Buffer.from(c2.bodyBase64, "base64").toString("utf8"), "hello-body");
+  assert.equal(c2.headers.Origin, undefined, "non-YouTube hosts should not receive injected Origin");
+});
+
+test("config.ts and ios-backend readBuildEnv read __BYTUNE_*__ globals when process is undefined (WKWebView)", async () => {
+  const defineMap = {
+    __BYTUNE_SUPABASE_URL__: JSON.stringify("https://demo.supabase.co/"),
+    __BYTUNE_SUPABASE_KEY__: JSON.stringify("demo-anon-key"),
+    __BYTUNE_GOOGLE_IOS_CLIENT_ID__: JSON.stringify("12345.apps.googleusercontent.com"),
+    __BYTUNE_GOOGLE_IOS_REVERSED_CLIENT_ID__: JSON.stringify("com.googleusercontent.apps.12345"),
+  };
+
+  const cfgBuild = await build({
+    entryPoints: [fileURLToPath(new URL("../src/lib/config.ts", import.meta.url))],
+    bundle: true,
+    platform: "browser",
+    format: "cjs",
+    write: false,
+    logLevel: "silent",
+    define: defineMap,
+  });
+  const cfgMod = { exports: {} };
+  new Function("module", "exports", "process", cfgBuild.outputFiles[0].text)(cfgMod, cfgMod.exports, undefined);
+  assert.equal(cfgMod.exports.SUPABASE_URL, "https://demo.supabase.co");
+  assert.equal(cfgMod.exports.SUPABASE_ANON_KEY, "demo-anon-key");
+  assert.equal(cfgMod.exports.GOOGLE_IOS_CLIENT_ID, "12345.apps.googleusercontent.com");
+  assert.equal(cfgMod.exports.GOOGLE_IOS_REVERSED_CLIENT_ID, "com.googleusercontent.apps.12345");
+
+  const backendBuild = await build({
+    entryPoints: [fileURLToPath(new URL("../backend/runtime/ios-backend.ts", import.meta.url))],
+    bundle: true,
+    platform: "browser",
+    format: "cjs",
+    write: false,
+    logLevel: "silent",
+    define: defineMap,
+  });
+  const backendMod = { exports: {} };
+  new Function("module", "exports", "process", backendBuild.outputFiles[0].text)(backendMod, backendMod.exports, undefined);
+  const env = backendMod.exports.readBuildEnv();
+  assert.equal(env.BYTUNE_SUPABASE_URL, "https://demo.supabase.co/");
+  assert.equal(env.BYTUNE_SUPABASE_KEY, "demo-anon-key");
+  assert.equal(env.BYTUNE_GOOGLE_IOS_CLIENT_ID, "12345.apps.googleusercontent.com");
+  assert.equal(env.BYTUNE_GOOGLE_IOS_REVERSED_CLIENT_ID, "com.googleusercontent.apps.12345");
 });

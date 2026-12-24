@@ -29,6 +29,10 @@ export default defineConfig({
     "process.env.BYTUNE_SUPABASE_KEY": JSON.stringify(process.env.BYTUNE_SUPABASE_KEY ?? ""),
     "process.env.BYTUNE_GOOGLE_IOS_CLIENT_ID": JSON.stringify(process.env.BYTUNE_GOOGLE_IOS_CLIENT_ID ?? ""),
     "process.env.BYTUNE_GOOGLE_IOS_REVERSED_CLIENT_ID": JSON.stringify(process.env.BYTUNE_GOOGLE_IOS_REVERSED_CLIENT_ID ?? ""),
+    __BYTUNE_SUPABASE_URL__: JSON.stringify(process.env.BYTUNE_SUPABASE_URL ?? ""),
+    __BYTUNE_SUPABASE_KEY__: JSON.stringify(process.env.BYTUNE_SUPABASE_KEY ?? ""),
+    __BYTUNE_GOOGLE_IOS_CLIENT_ID__: JSON.stringify(process.env.BYTUNE_GOOGLE_IOS_CLIENT_ID ?? ""),
+    __BYTUNE_GOOGLE_IOS_REVERSED_CLIENT_ID__: JSON.stringify(process.env.BYTUNE_GOOGLE_IOS_REVERSED_CLIENT_ID ?? ""),
   },
   build: {
     outDir: "dist",

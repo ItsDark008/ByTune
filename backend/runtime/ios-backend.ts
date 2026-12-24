@@ -87,14 +87,36 @@ function moodArgs(browseId: unknown, params: unknown): [string, string] {
   return [browseId, params];
 }
 
-function readBuildEnv(): Record<string, string> {
+export function readBuildEnv(): Record<string, string> {
+  const supabaseUrl =
+    (typeof __BYTUNE_SUPABASE_URL__ === "string" && __BYTUNE_SUPABASE_URL__
+      ? __BYTUNE_SUPABASE_URL__
+      : undefined) ??
+    (typeof process !== "undefined" ? process.env.BYTUNE_SUPABASE_URL : undefined) ??
+    "";
+  const supabaseKey =
+    (typeof __BYTUNE_SUPABASE_KEY__ === "string" && __BYTUNE_SUPABASE_KEY__
+      ? __BYTUNE_SUPABASE_KEY__
+      : undefined) ??
+    (typeof process !== "undefined" ? process.env.BYTUNE_SUPABASE_KEY : undefined) ??
+    "";
+  const googleClientId =
+    (typeof __BYTUNE_GOOGLE_IOS_CLIENT_ID__ === "string" && __BYTUNE_GOOGLE_IOS_CLIENT_ID__
+      ? __BYTUNE_GOOGLE_IOS_CLIENT_ID__
+      : undefined) ??
+    (typeof process !== "undefined" ? process.env.BYTUNE_GOOGLE_IOS_CLIENT_ID : undefined) ??
+    "";
+  const googleReversedId =
+    (typeof __BYTUNE_GOOGLE_IOS_REVERSED_CLIENT_ID__ === "string" && __BYTUNE_GOOGLE_IOS_REVERSED_CLIENT_ID__
+      ? __BYTUNE_GOOGLE_IOS_REVERSED_CLIENT_ID__
+      : undefined) ??
+    (typeof process !== "undefined" ? process.env.BYTUNE_GOOGLE_IOS_REVERSED_CLIENT_ID : undefined) ??
+    "";
   return {
-    BYTUNE_SUPABASE_URL: typeof process !== "undefined" ? (process.env.BYTUNE_SUPABASE_URL ?? "") : "",
-    BYTUNE_SUPABASE_KEY: typeof process !== "undefined" ? (process.env.BYTUNE_SUPABASE_KEY ?? "") : "",
-    BYTUNE_GOOGLE_IOS_CLIENT_ID:
-      typeof process !== "undefined" ? (process.env.BYTUNE_GOOGLE_IOS_CLIENT_ID ?? "") : "",
-    BYTUNE_GOOGLE_IOS_REVERSED_CLIENT_ID:
-      typeof process !== "undefined" ? (process.env.BYTUNE_GOOGLE_IOS_REVERSED_CLIENT_ID ?? "") : "",
+    BYTUNE_SUPABASE_URL: supabaseUrl,
+    BYTUNE_SUPABASE_KEY: supabaseKey,
+    BYTUNE_GOOGLE_IOS_CLIENT_ID: googleClientId,
+    BYTUNE_GOOGLE_IOS_REVERSED_CLIENT_ID: googleReversedId,
   };
 }
 
@@ -129,7 +151,7 @@ export function shouldProxyViaRust(input: RequestInfo | URL): boolean {
 let origFetchRef: typeof globalThis.fetch | null = null;
 let fetchPatched = false;
 
-export function installSelectiveRustFetch(rustFetch: (input: string | URL, init?: RequestInit) => Promise<Response>): void {
+export function installSelectiveRustFetch(rustFetch: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>): void {
   if (!origFetchRef && typeof globalThis.fetch === "function") {
     origFetchRef = globalThis.fetch.bind(globalThis);
   }
@@ -137,16 +159,14 @@ export function installSelectiveRustFetch(rustFetch: (input: string | URL, init?
   if (fetchPatched && orig) {
     globalThis.fetch = (input: RequestInfo | URL, reqInit?: RequestInit): Promise<Response> => {
       if (!shouldProxyViaRust(input)) return orig(input, reqInit);
-      const url = input instanceof Request ? input.url : input;
-      return rustFetch(url, reqInit);
+      return rustFetch(input, reqInit);
     };
     return;
   }
   fetchPatched = true;
   globalThis.fetch = (input: RequestInfo | URL, reqInit?: RequestInit): Promise<Response> => {
     if (orig && !shouldProxyViaRust(input)) return orig(input, reqInit);
-    const url = input instanceof Request ? input.url : input;
-    return rustFetch(url, reqInit);
+    return rustFetch(input, reqInit);
   };
 }
 

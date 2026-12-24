@@ -307,7 +307,7 @@ export function envVar(name: string): string | undefined {
   return undefined;
 }
 
-export function runtimeFetch(input: string | URL, init?: RequestInit): Promise<Response> {
+export function runtimeFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   if (hasPlatformRuntime()) {
     return getPlatformRuntime().fetch(input, init);
   }

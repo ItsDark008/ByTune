@@ -109,7 +109,7 @@ export interface PlatformRuntime {
   readonly env?: Readonly<Record<string, string>>;
   readonly poToken?: RuntimePoTokenProvider;
   readonly oauth?: RuntimeOAuthProvider;
-  fetch(input: string | URL, init?: RequestInit): Promise<Response>;
+  fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response>;
   getPaths(): RuntimePaths;
   getLocale(): string;
   getCountryCode(): string;

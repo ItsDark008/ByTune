@@ -65,7 +65,7 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci
 
-      - name: Build frontend bundle (with iOS backend verification)
+      - name: Build frontend bundle (with iOS backend & env define verification)
         env:
           BYTUNE_SUPABASE_URL: ${{ secrets.BYTUNE_SUPABASE_URL }}
           BYTUNE_SUPABASE_KEY: ${{ secrets.BYTUNE_SUPABASE_KEY }}
@@ -81,6 +81,27 @@ jobs:
             exit 1
           fi
           echo "Verified clean mobile backend bundle: $BACKEND"
+          node -e '
+            const fs = require("fs");
+            const path = require("path");
+            const dir = "dist/assets";
+            const files = fs.readdirSync(dir).filter(f => f.endsWith(".js"));
+            const all = files.map(f => fs.readFileSync(path.join(dir, f), "utf8")).join("\n");
+            const hasBadGuard = /typeof\s+process\s*[!=]==?\s*["'\'']undefined["'\''][^;]{0,120}BYTUNE_(GOOGLE_IOS_CLIENT_ID|SUPABASE_URL)/.test(all);
+            const hasShortCircuit = /typeof\s+process\s*>\s*["'\'']u["'\'']\s*\?\s*void\s+0\s*:\s*""/.test(all);
+            const googleLen = (process.env.BYTUNE_GOOGLE_IOS_CLIENT_ID || "").length;
+            const supaLen = (process.env.BYTUNE_SUPABASE_URL || "").length;
+            console.log("Build env configured:", {
+              hasGoogleIosClientId: googleLen > 0,
+              hasSupabaseUrl: supaLen > 0,
+              hasBadProcessGuard: hasBadGuard,
+              hasEmptyShortCircuit: hasShortCircuit,
+            });
+            if (hasBadGuard) {
+              console.error("ERROR: Found typeof process guard protecting BYTUNE_* env in dist/assets!");
+              process.exit(1);
+            }
+          '
 
       - name: Install prebuilt XcodeGen & CI tool shims
         run: |
@@ -118,14 +139,42 @@ jobs:
       - name: Generate iOS / iPadOS app icons
         run: npx tauri icon src-tauri/icons/icon.png
 
-      - name: Configure Info.plist and dark LaunchScreen.storyboard
+      - name: Generate iOS / iPadOS app icons
+        run: npx tauri icon src-tauri/icons/icon.png --ios-color "#10101a"
+
+      - name: Configure Info.plist, AppIcon catalog, project.yml, and LaunchScreen
         env:
           BYTUNE_GOOGLE_IOS_REVERSED_CLIENT_ID: ${{ secrets.BYTUNE_GOOGLE_IOS_REVERSED_CLIENT_ID }}
         run: |
           node scripts/configure-ios-plist.mjs
+          if [ -f src-tauri/gen/apple/project.yml ] && command -v xcodegen >/dev/null 2>&1; then
+            xcodegen generate --spec src-tauri/gen/apple/project.yml --project src-tauri/gen/apple
+            node scripts/configure-ios-plist.mjs
+          fi
           PLIST=$(find src-tauri/gen/apple -name "Info.plist" -path "*_iOS/*" | head -n 1)
           test -n "$PLIST"
           plutil -lint "$PLIST"
+          ICON_NAME=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIconName" "$PLIST" 2>/dev/null || echo "")
+          echo "Info.plist CFBundleIconName: ${ICON_NAME:-<missing>}"
+          test "$ICON_NAME" = "AppIcon"
+          if grep -q "com.googleusercontent.apps." "$PLIST"; then
+            echo "Google reversed URL scheme in Info.plist: configured"
+          else
+            echo "Google reversed URL scheme in Info.plist: unset"
+          fi
+          BIG_ICON="src-tauri/gen/apple/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png"
+          if [ -f "$BIG_ICON" ]; then
+            node -e '
+              const fs = require("fs");
+              const b = fs.readFileSync(process.argv[1]);
+              const ct = b[25];
+              console.log("AppIcon-512@2x.png colorType:", ct, "opaqueRGB:", ct === 2);
+              if (ct !== 2 && ct !== 0) {
+                console.error("ERROR: AppIcon-512@2x.png still contains alpha channel!");
+                process.exit(1);
+              }
+            ' "$BIG_ICON"
+          fi
 
       - name: Resolve effective signing mode
         id: mode
@@ -164,13 +213,46 @@ jobs:
           IPA_PATH=$(find src-tauri/gen/apple/build -name "*.ipa" -type f | head -n 1 || true)
           if [ -n "$IPA_PATH" ]; then
             echo "Found unsigned IPA from Tauri CLI: $IPA_PATH"
-            cp "$IPA_PATH" build/ByTune-iOS-unsigned.ipa
+            mkdir -p build/payload-stage
+            unzip -q "$IPA_PATH" -d build/payload-stage
+            APP_DIR=$(find build/payload-stage/Payload -maxdepth 1 -name "*.app" -type d | head -n 1)
           else
             APP_PATH=$(find src-tauri/gen/apple/build -name "*.app" -type d | head -n 1 || true)
             test -n "$APP_PATH"
             echo "Packaging $APP_PATH into build/ByTune-iOS-unsigned.ipa"
             mkdir -p build/payload-stage/Payload
             cp -R "$APP_PATH" build/payload-stage/Payload/
+            APP_DIR=$(find build/payload-stage/Payload -maxdepth 1 -name "*.app" -type d | head -n 1)
+          fi
+
+          test -n "$APP_DIR"
+          test -f "$APP_DIR/Info.plist"
+
+          # Verify app icon assets & metadata exist inside the built .app bundle
+          HAS_CAR=$( [ -f "$APP_DIR/Assets.car" ] && echo "true" || echo "false" )
+          HAS_ICON_PNG=$(ls "$APP_DIR"/AppIcon*.png >/dev/null 2>&1 && echo "true" || echo "false")
+          echo "Bundle icon check: Assets.car=$HAS_CAR AppIcon*.png=$HAS_ICON_PNG"
+          if [ "$HAS_CAR" != "true" ] && [ "$HAS_ICON_PNG" != "true" ]; then
+            echo "::error::Missing Assets.car and AppIcon*.png inside $APP_DIR"
+            exit 1
+          fi
+
+          PLIST_ICON_OK=$(plutil -p "$APP_DIR/Info.plist" | grep -Eq '"CFBundleIconName"|"CFBundleIcons"' && echo "true" || echo "false")
+          echo "Bundle Info.plist icon keys present: $PLIST_ICON_OK"
+          if [ "$PLIST_ICON_OK" != "true" ]; then
+            echo "::error::Missing CFBundleIconName/CFBundleIcons in $APP_DIR/Info.plist"
+            exit 1
+          fi
+
+          if plutil -p "$APP_DIR/Info.plist" | grep -q "com.googleusercontent.apps."; then
+            echo "Bundle Google reversed URL scheme: configured"
+          else
+            echo "Bundle Google reversed URL scheme: unset"
+          fi
+
+          if [ -n "$IPA_PATH" ]; then
+            cp "$IPA_PATH" build/ByTune-iOS-unsigned.ipa
+          else
             (cd build/payload-stage && zip -qry ../ByTune-iOS-unsigned.ipa Payload)
           fi
 

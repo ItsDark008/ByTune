@@ -47,6 +47,48 @@ export interface IosRuntimeInitOptions {
 
 const DEFAULT_MAX_GZIP_BYTES = 16 * 1024 * 1024;
 const DATA_DIR_RE = /\/data\/([^/]+)$/;
+const YOUTUBE_UA =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+
+interface IosDiagNetEvent {
+  kind: "net";
+  method: string;
+  url: string;
+  status?: number;
+  ms: number;
+  error?: string;
+}
+
+function emitDiagNet(ev: IosDiagNetEvent): void {
+  const hook = (globalThis as { __BYTUNE_IOS_DIAG_LOG__?: (e: IosDiagNetEvent) => void })
+    .__BYTUNE_IOS_DIAG_LOG__;
+  if (typeof hook !== "function") return;
+  try {
+    let safeUrl = ev.url;
+    try {
+      const u = new URL(ev.url);
+      safeUrl = `${u.origin}${u.pathname}`;
+    } catch {
+      safeUrl = ev.url.split("?")[0].split("#")[0];
+    }
+    hook({ ...ev, url: safeUrl });
+  } catch {
+    /* diagnostics must never affect requests */
+  }
+}
+
+function hasHeaderCI(headers: Record<string, string>, lowerName: string): boolean {
+  for (const k of Object.keys(headers)) {
+    if (k.toLowerCase() === lowerName) return true;
+  }
+  return false;
+}
+
+function deleteHeaderCI(headers: Record<string, string>, lowerName: string): void {
+  for (const k of Object.keys(headers)) {
+    if (k.toLowerCase() === lowerName) delete headers[k];
+  }
+}
 
 function fileKey(rawPath: string): string {
   return pathNormalize(rawPath).replace(/\\/g, "/");
@@ -377,26 +419,82 @@ export function createIosRuntime(opts: IosRuntimeInitOptions): PlatformRuntime {
       clientId: () => opts.env?.BYTUNE_GOOGLE_IOS_CLIENT_ID ?? "",
       clientSecret: () => "",
     },
-    async fetch(input: string | URL, init?: RequestInit): Promise<Response> {
-      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : String(input);
-      const method = (init?.method ?? "GET").toUpperCase();
-      const headers: Record<string, string> = {};
+    async fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+      const isReq = typeof Request !== "undefined" && input instanceof Request;
+      const url = isReq ? input.url : input instanceof URL ? input.toString() : String(input);
+      const method = (init?.method ?? (isReq ? input.method : "GET")).toUpperCase();
+      const merged = isReq ? new Headers(input.headers) : new Headers();
       if (init?.headers) {
         new Headers(init.headers).forEach((v, k) => {
-          headers[k] = v;
+          merged.set(k, v);
         });
       }
-      const bodyBase64 = await serializeBodyBase64(init?.body);
-      const result = await invoke<NetFetchResult>("mobile_net_fetch", {
-        req: {
-          url,
-          method,
-          headers,
-          bodyBase64,
-        },
+      const headers: Record<string, string> = {};
+      merged.forEach((v, k) => {
+        headers[k] = v;
       });
+      // Let Rust reqwest negotiate & transparently decompress gzip/deflate/brotli.
+      deleteHeaderCI(headers, "accept-encoding");
+      // youtubei.js runs with Platform.shim.server === false inside WKWebView, so it
+      // skips Origin & User-Agent; inject defaults for *.youtube.com when missing.
+      try {
+        const parsed = new URL(url);
+        const host = parsed.hostname.toLowerCase();
+        if (host === "youtube.com" || host.endsWith(".youtube.com")) {
+          if (!hasHeaderCI(headers, "origin")) headers.Origin = parsed.origin;
+          if (!hasHeaderCI(headers, "user-agent")) headers["User-Agent"] = YOUTUBE_UA;
+        }
+      } catch {
+        /* invalid URL will fail in Rust */
+      }
+
+      let bodySource: BodyInit | null | undefined = init?.body;
+      if (bodySource === undefined && isReq && input.body !== null && method !== "GET" && method !== "HEAD") {
+        bodySource = await input.clone().arrayBuffer();
+      }
+      const bodyBase64 = await serializeBodyBase64(bodySource);
+      const redirect = init?.redirect ?? (isReq ? input.redirect : undefined);
+
+      const startedAt = Date.now();
+      let result: NetFetchResult;
+      try {
+        result = await invoke<NetFetchResult>("mobile_net_fetch", {
+          req: {
+            url,
+            method,
+            headers,
+            bodyBase64,
+            ...(redirect ? { redirect } : {}),
+          },
+        });
+      } catch (err) {
+        emitDiagNet({
+          kind: "net",
+          method,
+          url,
+          ms: Date.now() - startedAt,
+          error: err instanceof Error ? err.message : String(err),
+        });
+        throw err;
+      }
+
       const status = result.status ?? 502;
-      const responseHeaders = new Headers(result.headers ?? {});
+      emitDiagNet({
+        kind: "net",
+        method,
+        url,
+        status,
+        ms: Date.now() - startedAt,
+      });
+
+      const responseHeaders = new Headers();
+      for (const [k, v] of Object.entries(result.headers ?? {})) {
+        const lower = k.toLowerCase();
+        if (lower === "content-encoding" || lower === "content-length" || lower === "transfer-encoding") {
+          continue;
+        }
+        responseHeaders.set(k, v);
+      }
       // Null-body statuses (204, 205, 304) reject non-null body in Fetch Response constructor.
       const nullBody = status === 204 || status === 205 || status === 304;
       const bytes = nullBody || !result.bodyBase64 ? null : base64ToBytes(result.bodyBase64);

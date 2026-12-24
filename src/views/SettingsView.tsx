@@ -75,7 +75,16 @@ import {
 } from "lucide-react";
 import { DOWNLOAD_QUALITY_LABEL, LOUDNESS_LABEL, STREAM_QUALITY_LABEL, useSettings } from "../stores/settings";
 import { usePanelLayout } from "../stores/panelLayout";
-import { capabilities, isWindows } from "../lib/platform";
+import { capabilities, isAppleMobile, isWindows } from "../lib/platform";
+import {
+  clearDiagnosticEntries,
+  formatDiagnosticsReport,
+  getDiagnosticEntries,
+  getDiagnosticsConfigStatus,
+  runIosNetworkSelfTest,
+  subscribeDiagnostics,
+  type SelfTestResult,
+} from "../lib/ios-diagnostics";
 import { pickSquareImage } from "../lib/imagePick";
 import { useLibrary } from "../stores/library";
 import { avatarSeed, dayText, shownName, useSession } from "../lib/session";
@@ -1665,6 +1674,122 @@ function UpdatesGroup() {
   );
 }
 
+function IosDiagnosticsGroup() {
+  const [entries, setEntries] = useState(() => [...getDiagnosticEntries()]);
+  const [testing, setTesting] = useState(false);
+  const [results, setResults] = useState<SelfTestResult[] | null>(null);
+  const [copied, setCopied] = useState(false);
+  const cfg = useMemo(() => getDiagnosticsConfigStatus(), []);
+
+  useEffect(() => subscribeDiagnostics(() => setEntries([...getDiagnosticEntries()])), []);
+
+  const runTest = async (): Promise<void> => {
+    if (testing) return;
+    setTesting(true);
+    try {
+      setResults(await runIosNetworkSelfTest());
+    } finally {
+      setTesting(false);
+    }
+  };
+
+  const copyReport = async (): Promise<void> => {
+    const text = formatDiagnosticsReport();
+    let ok = false;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+        ok = true;
+      }
+    } catch {
+      ok = false;
+    }
+    if (!ok) {
+      try {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        document.body.removeChild(ta);
+        ok = true;
+      } catch {
+        ok = false;
+      }
+    }
+    if (ok) {
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
+    }
+  };
+
+  const newest = [...entries].reverse();
+
+  return (
+    <Group
+      title="iOS Diagnostics"
+      note="Shows configuration flags and recent network/runtime events without tokens or secrets."
+    >
+      <div data-setting-row className="px-4 py-3 flex flex-wrap items-center gap-2 text-[11px]">
+        <Badge dot={cfg.hasSupabase ? "live" : undefined}>
+          Supabase: {cfg.hasSupabase ? "configured" : "missing"}
+        </Badge>
+        <Badge dot={cfg.hasGoogleIosClientId ? "live" : undefined}>
+          Google iOS ID: {cfg.hasGoogleIosClientId ? "configured" : "missing"}
+        </Badge>
+        <Badge dot={cfg.hasGoogleReversedScheme ? "live" : undefined}>
+          Google scheme: {cfg.hasGoogleReversedScheme ? "configured" : "missing"}
+        </Badge>
+      </div>
+      <div data-setting-row className="px-4 py-3 border-t border-[var(--border-subtle)] flex flex-wrap items-center gap-2">
+        <Button kind="primary" disabled={testing} onClick={() => void runTest()}>
+          {testing ? "Testing…" : "Run network self-test"}
+        </Button>
+        <Button onClick={() => void copyReport()}>{copied ? "Copied" : "Copy diagnostics"}</Button>
+        <Button onClick={() => { clearDiagnosticEntries(); setResults(null); }}>Clear</Button>
+      </div>
+      {results && (
+        <div data-setting-row className="px-4 py-3 border-t border-[var(--border-subtle)] space-y-1.5 text-[12px]">
+          {results.map((r) => (
+            <div key={r.name} className="flex items-center justify-between gap-2">
+              <span className={r.ok ? "text-emerald-400" : "text-red-400"}>
+                {r.ok ? "PASS" : "FAIL"} · {r.name}
+              </span>
+              <span className="text-ink-faint truncate">{r.detail}</span>
+            </div>
+          ))}
+        </div>
+      )}
+      <div data-setting-row className="px-4 py-3 border-t border-[var(--border-subtle)]">
+        <div className="max-h-64 overflow-y-auto rounded-lg bg-black/40 border border-[var(--border-subtle)] p-2.5 font-mono text-[10.5px] leading-[1.45] space-y-1">
+          {newest.length === 0 ? (
+            <div className="text-ink-faint">No events logged yet.</div>
+          ) : (
+            newest.map((e) => (
+              <div
+                key={e.id}
+                className={
+                  e.level === "error"
+                    ? "text-red-400 break-all"
+                    : e.level === "warn"
+                      ? "text-amber-300 break-all"
+                      : e.level === "net"
+                        ? "text-emerald-300/90 break-all"
+                        : "text-ink-dim break-all"
+                }
+              >
+                [{new Date(e.ts).toISOString().slice(11, 19)}] [{e.tag}] {e.message}
+              </div>
+            ))
+          )}
+        </div>
+      </div>
+    </Group>
+  );
+}
+
 function AboutPane() {
   const versions = window.bytune?.versions;
   return (
@@ -1688,6 +1813,7 @@ function AboutPane() {
           onClick={() => window.open("https://github.com/ItsDark008/ByTune", "_blank", "noopener")}
         />
       </Group>
+      {isAppleMobile && <IosDiagnosticsGroup />}
     </>
   );
 }

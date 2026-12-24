@@ -1,0 +1,258 @@
+/**
+ * Lightweight in-memory diagnostics collector for iOS / iPadOS.
+ *
+ * Captures console warnings/errors, uncaught exceptions, unhandled rejections,
+ * and sanitized `mobile_net_fetch` outcomes (method, host+path, status, latency).
+ * NEVER stores or exposes secrets, OAuth tokens, cookies, or Authorization headers.
+ */
+import {
+  GOOGLE_IOS_CLIENT_ID,
+  GOOGLE_IOS_REVERSED_CLIENT_ID,
+  SUPABASE_ANON_KEY,
+  SUPABASE_URL,
+} from "./config";
+import { isAppleMobile, platform } from "./platform";
+
+export type DiagnosticLevel = "info" | "warn" | "error" | "net";
+
+export interface DiagnosticEntry {
+  id: number;
+  ts: number;
+  level: DiagnosticLevel;
+  tag: string;
+  message: string;
+}
+
+export interface DiagnosticConfigStatus {
+  platform: string;
+  appVersion: string;
+  hasSupabase: boolean;
+  hasGoogleIosClientId: boolean;
+  hasGoogleReversedScheme: boolean;
+}
+
+interface RawNetDiagEvent {
+  kind: "net";
+  method: string;
+  url: string;
+  status?: number;
+  ms: number;
+  error?: string;
+}
+
+const MAX_ENTRIES = 150;
+let nextId = 1;
+let installed = false;
+const entries: DiagnosticEntry[] = [];
+const listeners = new Set<() => void>();
+
+function notify(): void {
+  for (const cb of [...listeners]) {
+    try {
+      cb();
+    } catch {
+      /* ignore subscriber errors */
+    }
+  }
+}
+
+export function sanitizeDiagnosticText(raw: string): string {
+  return raw
+    .replace(/Bearer\s+[A-Za-z0-9._\-~+/=]+/gi, "Bearer [REDACTED]")
+    .replace(/([?&](?:access_token|refresh_token|id_token|code|token|key|api_key)=)[^&\s]+/gi, "$1[REDACTED]")
+    .replace(/sp_dc=[^;\s]+/gi, "sp_dc=[REDACTED]")
+    .replace(/media-user-token=[^;\s]+/gi, "media-user-token=[REDACTED]")
+    .slice(0, 600);
+}
+
+export function sanitizeUrlForLog(rawUrl: string): string {
+  try {
+    const u = new URL(rawUrl);
+    return `${u.origin}${u.pathname}`;
+  } catch {
+    return rawUrl.split("?")[0].split("#")[0].slice(0, 200);
+  }
+}
+
+function formatArg(arg: unknown): string {
+  if (arg instanceof Error) return `${arg.name}: ${arg.message}`;
+  if (typeof arg === "string") return arg;
+  try {
+    return JSON.stringify(arg);
+  } catch {
+    return String(arg);
+  }
+}
+
+export function logDiagnostic(level: DiagnosticLevel, tag: string, message: string): void {
+  entries.push({
+    id: nextId++,
+    ts: Date.now(),
+    level,
+    tag,
+    message: sanitizeDiagnosticText(message),
+  });
+  if (entries.length > MAX_ENTRIES) {
+    entries.splice(0, entries.length - MAX_ENTRIES);
+  }
+  notify();
+}
+
+export function getDiagnosticEntries(): readonly DiagnosticEntry[] {
+  return entries;
+}
+
+export function clearDiagnosticEntries(): void {
+  entries.length = 0;
+  notify();
+}
+
+export function subscribeDiagnostics(cb: () => void): () => void {
+  listeners.add(cb);
+  return () => {
+    listeners.delete(cb);
+  };
+}
+
+export function getDiagnosticsConfigStatus(): DiagnosticConfigStatus {
+  const appVersion =
+    (typeof window !== "undefined" ? window.bytune?.versions?.app : undefined) || "1.5.0";
+  return {
+    platform,
+    appVersion,
+    hasSupabase: Boolean(SUPABASE_URL && SUPABASE_ANON_KEY),
+    hasGoogleIosClientId: Boolean(GOOGLE_IOS_CLIENT_ID),
+    hasGoogleReversedScheme: Boolean(GOOGLE_IOS_REVERSED_CLIENT_ID),
+  };
+}
+
+export function installIosDiagnostics(): void {
+  if (installed || !isAppleMobile || typeof window === "undefined") return;
+  installed = true;
+
+  const origWarn = console.warn.bind(console);
+  const origError = console.error.bind(console);
+
+  console.warn = (...args: unknown[]) => {
+    try {
+      logDiagnostic("warn", "console", args.map(formatArg).join(" "));
+    } catch {
+      /* ignore */
+    }
+    origWarn(...args);
+  };
+
+  console.error = (...args: unknown[]) => {
+    try {
+      logDiagnostic("error", "console", args.map(formatArg).join(" "));
+    } catch {
+      /* ignore */
+    }
+    origError(...args);
+  };
+
+  window.addEventListener("error", (ev) => {
+    const loc = ev.filename ? ` (${ev.filename.split("/").pop()}:${ev.lineno})` : "";
+    logDiagnostic("error", "window", `${ev.message || "Script error"}${loc}`);
+  });
+
+  window.addEventListener("unhandledrejection", (ev) => {
+    logDiagnostic("error", "promise", formatArg(ev.reason));
+  });
+
+  (globalThis as { __BYTUNE_IOS_DIAG_LOG__?: (e: RawNetDiagEvent) => void }).__BYTUNE_IOS_DIAG_LOG__ = (ev) => {
+    if (!ev || ev.kind !== "net") return;
+    const safeUrl = sanitizeUrlForLog(ev.url);
+    const statusText = ev.error ? `ERR ${ev.error}` : String(ev.status ?? "?");
+    logDiagnostic(
+      ev.error || (typeof ev.status === "number" && ev.status >= 400) ? "error" : "net",
+      "net",
+      `${ev.method} ${safeUrl} -> ${statusText} (${ev.ms}ms)`
+    );
+  };
+
+  const cfg = getDiagnosticsConfigStatus();
+  logDiagnostic(
+    "info",
+    "boot",
+    `platform=${cfg.platform} v=${cfg.appVersion} supabase=${cfg.hasSupabase} googleId=${cfg.hasGoogleIosClientId} googleScheme=${cfg.hasGoogleReversedScheme}`
+  );
+}
+
+export interface SelfTestResult {
+  name: string;
+  ok: boolean;
+  detail: string;
+}
+
+export async function runIosNetworkSelfTest(): Promise<SelfTestResult[]> {
+  const results: SelfTestResult[] = [];
+  const cfg = getDiagnosticsConfigStatus();
+  results.push({
+    name: "Build config",
+    ok: cfg.hasGoogleIosClientId && cfg.hasSupabase,
+    detail: `supabase=${cfg.hasSupabase} googleId=${cfg.hasGoogleIosClientId} googleScheme=${cfg.hasGoogleReversedScheme}`,
+  });
+  logDiagnostic("info", "selftest", `Build config: ${results[0].detail}`);
+
+  // 1. Direct external reachability via patched fetch -> mobile_net_fetch
+  const t0 = Date.now();
+  try {
+    const res = await fetch("https://music.youtube.com/robots.txt");
+    const ok = res.ok;
+    const detail = `HTTP ${res.status} (${Date.now() - t0}ms)`;
+    results.push({ name: "mobile_net_fetch", ok, detail });
+    logDiagnostic(ok ? "info" : "error", "selftest", `mobile_net_fetch: ${detail}`);
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : String(err);
+    results.push({ name: "mobile_net_fetch", ok: false, detail });
+    logDiagnostic("error", "selftest", `mobile_net_fetch failed: ${detail}`);
+  }
+
+  // 2. InnerTube Search
+  const t1 = Date.now();
+  try {
+    const page = await window.bytune?.searchPage("daft punk", "songs");
+    const count = Array.isArray(page?.rows) ? page.rows.length : 0;
+    const ok = count > 0;
+    const detail = `${count} rows (${Date.now() - t1}ms)`;
+    results.push({ name: "InnerTube search", ok, detail });
+    logDiagnostic(ok ? "info" : "warn", "selftest", `InnerTube search: ${detail}`);
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : String(err);
+    results.push({ name: "InnerTube search", ok: false, detail });
+    logDiagnostic("error", "selftest", `InnerTube search failed: ${detail}`);
+  }
+
+  // 3. Explore moods
+  const t2 = Date.now();
+  try {
+    const moods = await window.bytune?.getMoods();
+    const count = Array.isArray(moods) ? moods.length : 0;
+    const ok = count > 0;
+    const detail = `${count} moods (${Date.now() - t2}ms)`;
+    results.push({ name: "Explore moods", ok, detail });
+    logDiagnostic(ok ? "info" : "warn", "selftest", `Explore moods: ${detail}`);
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : String(err);
+    results.push({ name: "Explore moods", ok: false, detail });
+    logDiagnostic("error", "selftest", `Explore moods failed: ${detail}`);
+  }
+
+  return results;
+}
+
+export function formatDiagnosticsReport(): string {
+  const cfg = getDiagnosticsConfigStatus();
+  const lines = [
+    `ByTune iOS Diagnostics (${new Date().toISOString()})`,
+    `platform=${cfg.platform} version=${cfg.appVersion}`,
+    `config: supabase=${cfg.hasSupabase} googleIosClientId=${cfg.hasGoogleIosClientId} googleReversedScheme=${cfg.hasGoogleReversedScheme}`,
+    "---",
+  ];
+  for (const e of entries) {
+    const time = new Date(e.ts).toISOString().slice(11, 23);
+    lines.push(`[${time}] [${e.level.toUpperCase()}] [${e.tag}] ${e.message}`);
+  }
+  return lines.join("\n");
+}

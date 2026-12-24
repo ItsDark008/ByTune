@@ -13,12 +13,21 @@ export function normalizeSupabaseUrl(raw: string): string {
   return raw.trim().replace(/\/+$/, "").replace(/\/rest\/v1$/i, "").replace(/\/+$/, "");
 }
 
-// The typeof keeps this loadable where `process` doesn't exist (the test harnesses' sandboxes);
-// the member expressions must stay literal for the build's define to replace them.
-export const SUPABASE_URL = normalizeSupabaseUrl(
-  (typeof process === "undefined" ? undefined : process.env.BYTUNE_SUPABASE_URL) ?? ""
-);
-export const SUPABASE_ANON_KEY = (typeof process === "undefined" ? undefined : process.env.BYTUNE_SUPABASE_KEY) ?? "";
+// Prefer standalone Vite defines (`__BYTUNE_*__`) so values survive in WKWebView where `process` is undefined.
+// Literal member expressions stay intact for Node/esbuild `process.env.*` defines and test sandboxes.
+const rawSupabaseUrl =
+  (typeof __BYTUNE_SUPABASE_URL__ === "string" && __BYTUNE_SUPABASE_URL__
+    ? __BYTUNE_SUPABASE_URL__
+    : undefined) ??
+  (typeof process === "undefined" ? undefined : process.env.BYTUNE_SUPABASE_URL) ??
+  "";
+export const SUPABASE_URL = normalizeSupabaseUrl(rawSupabaseUrl);
+export const SUPABASE_ANON_KEY =
+  (typeof __BYTUNE_SUPABASE_KEY__ === "string" && __BYTUNE_SUPABASE_KEY__
+    ? __BYTUNE_SUPABASE_KEY__
+    : undefined) ??
+  (typeof process === "undefined" ? undefined : process.env.BYTUNE_SUPABASE_KEY) ??
+  "";
 
 /**
  * ByTune's Google sign-in for Drive sync: an OAuth client of type "Desktop app", baked in at build
@@ -33,8 +42,18 @@ export const GOOGLE_CLIENT_SECRET = (typeof process === "undefined" ? undefined 
  * iOS / iPadOS Google OAuth client placeholders (public installed-app client, no secret needed).
  * Configured via `BYTUNE_GOOGLE_IOS_CLIENT_ID` and `BYTUNE_GOOGLE_IOS_REVERSED_CLIENT_ID`.
  */
-export const GOOGLE_IOS_CLIENT_ID = (typeof process === "undefined" ? undefined : process.env.BYTUNE_GOOGLE_IOS_CLIENT_ID) ?? "";
-export const GOOGLE_IOS_REVERSED_CLIENT_ID = (typeof process === "undefined" ? undefined : process.env.BYTUNE_GOOGLE_IOS_REVERSED_CLIENT_ID) ?? "";
+export const GOOGLE_IOS_CLIENT_ID =
+  (typeof __BYTUNE_GOOGLE_IOS_CLIENT_ID__ === "string" && __BYTUNE_GOOGLE_IOS_CLIENT_ID__
+    ? __BYTUNE_GOOGLE_IOS_CLIENT_ID__
+    : undefined) ??
+  (typeof process === "undefined" ? undefined : process.env.BYTUNE_GOOGLE_IOS_CLIENT_ID) ??
+  "";
+export const GOOGLE_IOS_REVERSED_CLIENT_ID =
+  (typeof __BYTUNE_GOOGLE_IOS_REVERSED_CLIENT_ID__ === "string" && __BYTUNE_GOOGLE_IOS_REVERSED_CLIENT_ID__
+    ? __BYTUNE_GOOGLE_IOS_REVERSED_CLIENT_ID__
+    : undefined) ??
+  (typeof process === "undefined" ? undefined : process.env.BYTUNE_GOOGLE_IOS_REVERSED_CLIENT_ID) ??
+  "";
 
 /**
  * The last day ByTune's own accounts (username or Google through ByTune's server) keep syncing.
