@@ -126,7 +126,9 @@ test("ios-build.yml workflow satisfies pinned runner, caching, and unsigned IPA 
   assert.ok(!yml.includes("\t"), "YAML must not contain literal tab characters");
   assert.match(yml, /default:\s*"macos-15"/);
   assert.match(yml, /-\s*"macos-15"/);
-  assert.match(yml, /-\s*"macos-14"/);
+  assert.match(yml, /-\s*"macos-26"/);
+  assert.match(yml, /-\s*"macos-15-intel"/);
+  assert.ok(!yml.includes("macos-14"), "should no longer list deprecated macos-14");
   assert.match(yml, /-\s*"unsigned"/);
   assert.match(yml, /-\s*"signed"/);
   assert.match(yml, /-\s*"testflight"/);

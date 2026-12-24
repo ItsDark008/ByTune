@@ -27,11 +27,11 @@ Nel pannello `DevicePreviewShell` puoi passare al volo tra:
 
 ## 2. Generare l'`.ipa` su GitHub Actions
 
-Il workflow [ios-build.yml](file:///c:/dev/ByTune/.github/workflows/ios-build.yml) gira su runner Apple Silicon pinned (`macos-15` di default, con opzione `macos-14` per evitare code) e usa cache per `npm`, Cargo/Rust (`aarch64-apple-ios`), SwiftPM e `DerivedData`.
+Il workflow [ios-build.yml](file:///c:/dev/ByTune/.github/workflows/ios-build.yml) gira su runner macOS pinned (`macos-15` di default, con opzioni `macos-26` e `macos-15-intel` per evitare code) e usa cache per `npm`, Cargo/Rust (`aarch64-apple-ios`), SwiftPM e `DerivedData`.
 
 1. Vai su **GitHub → Actions → Build iOS (.ipa) → Run workflow**.
 2. Scegli i parametri:
-   - **runner:** `macos-15` *(consigliato)* oppure `macos-14`
+   - **runner:** `macos-15` *(consigliato)*, `macos-26` oppure `macos-15-intel`
    - **build_mode:**
      - `unsigned` *(default)* → genera `ByTune-iOS-unsigned.ipa` per **AltStore / SideStore / TrollStore**
      - `signed` → genera `ByTune-iOS-signed.ipa` (richiede i secret Apple Developer)
