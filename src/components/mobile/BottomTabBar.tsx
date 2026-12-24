@@ -5,6 +5,7 @@
 import { Compass, Home, Library, Search, Users, type LucideIcon } from "lucide-react";
 import { useRoom } from "../../stores/room";
 import { useUI, type ViewName } from "../../stores/ui";
+import { useViewport } from "../../lib/viewport";
 
 interface TabDef {
   id: "home" | "explore" | "search" | "library" | "room";
@@ -61,6 +62,7 @@ const TABS: TabDef[] = [
 ];
 
 export function BottomTabBar() {
+  const { isCompactLandscape } = useViewport();
   const viewName = useUI((s) => s.view.name);
   const navigate = useUI((s) => s.navigate);
   const roomView = useRoom((s) => s.view);
@@ -87,7 +89,7 @@ export function BottomTabBar() {
         paddingRight: "var(--safe-right)",
       }}
     >
-      <div className="flex items-stretch h-[56px] px-1">
+      <div className={`flex items-stretch px-1 ${isCompactLandscape ? "h-[44px]" : "h-[56px]"}`}>
         {TABS.map((tab) => {
           const active = tab.matches(viewName);
           const Icon = tab.icon;
@@ -98,12 +100,15 @@ export function BottomTabBar() {
               type="button"
               onClick={() => navigate({ name: tab.id })}
               aria-current={active ? "page" : undefined}
-              className={`relative flex-1 min-w-0 min-h-[44px] flex flex-col items-center justify-center gap-0.5 rounded-xl transition-colors active:scale-95 ${
-                active ? "text-ink-hi" : "text-ink-dim"
-              }`}
+              className={`relative flex-1 min-w-0 flex items-center justify-center rounded-xl transition-colors active:scale-95 ${
+                isCompactLandscape ? "min-h-[38px] flex-row gap-1.5" : "min-h-[44px] flex-col gap-0.5"
+              } ${active ? "text-ink-hi" : "text-ink-dim"}`}
             >
               <span className="relative">
-                <Icon className="w-[21px] h-[21px]" strokeWidth={active ? 2.4 : 1.9} />
+                <Icon
+                  className={isCompactLandscape ? "w-[18px] h-[18px]" : "w-[21px] h-[21px]"}
+                  strokeWidth={active ? 2.4 : 1.9}
+                />
                 {isRoom && inRoom && (
                   <span
                     className={`absolute -top-0.5 -right-1.5 w-2 h-2 rounded-full ring-2 ring-base ${roomDotClass}`}
@@ -113,7 +118,11 @@ export function BottomTabBar() {
                   <span className="sr-only">{unreadChat} unread room messages</span>
                 )}
               </span>
-              <span className="text-[10.5px] font-medium leading-none truncate max-w-full px-0.5">
+              <span
+                className={`font-medium leading-none truncate max-w-full px-0.5 ${
+                  isCompactLandscape ? "text-[11.5px]" : "text-[10.5px]"
+                }`}
+              >
                 {tab.label}
               </span>
             </button>

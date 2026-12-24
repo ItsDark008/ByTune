@@ -507,7 +507,7 @@ export default function App() {
 
   // First run / reinstall gate — no shell is rendered until a mode is chosen.
   // Mount DiscordJoinModal alongside Onboarding so incoming Discord invites aren't dropped before sign-in.
-  if (!session.loaded) return <div className="h-screen bg-canvas" />;
+  if (!session.loaded) return <div className="h-[100dvh] bg-canvas" />;
   if (session.mode === null) {
     return (
       <>
@@ -597,7 +597,7 @@ export default function App() {
       onAnimationEnd={(e) => {
         if (e.animationName === "win-settle") e.currentTarget.classList.remove("win-settle");
       }}
-      className="h-screen flex flex-col ambient-root text-ink overflow-hidden select-none origin-center"
+      className="h-[100dvh] flex flex-col ambient-root text-ink overflow-hidden select-none origin-center"
     >
       <VisualScope activity={homeVisualActivity}>
         {isCompact ? (

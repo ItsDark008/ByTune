@@ -5832,21 +5832,158 @@ html.vp-compact .rp-cal-wrap {
   -webkit-overflow-scrolling: touch;
 }
 
-html.vp-compact .ob-stage {
-  grid-template-columns: minmax(0, 1fr) !important;
-  padding-top: var(--safe-top);
-  padding-bottom: var(--safe-bottom);
-  overflow-y: auto;
+html.vp-compact .ob-root {
+  --ob-gutter: 0px;
+  min-height: 100dvh;
+  height: 100dvh;
 }
 
-html.vp-compact .ob-drum,
-html.vp-compact .ob-right {
+html.vp-compact .ob-stage {
   display: none !important;
 }
 
-html.vp-compact .ob-left {
-  padding: 20px !important;
+html.vp-compact .ob-light-box {
+  inset: 0;
+}
+
+html.vp-compact .ob-light {
+  background: radial-gradient(ellipse 85% 55% at 50% 0%, rgb(var(--ink-hi) / 0.08), transparent 72%);
+}
+
+html.vp-compact .ob-scroll {
+  pointer-events: auto;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding:
+    max(16px, var(--safe-top, 0px))
+    max(20px, var(--safe-right, 0px))
+    max(20px, var(--safe-bottom, 0px))
+    max(20px, var(--safe-left, 0px));
+}
+
+html.vp-compact .ob-side {
+  width: 100%;
+  max-width: 420px;
+  margin-inline: auto;
+  min-height: 100%;
+  padding: 8px 0 16px;
+  justify-content: center;
+}
+
+html.vp-compact .ob-brand {
+  margin-top: 0;
+  margin-bottom: 24px;
+}
+
+html.vp-compact .ob-column {
   max-width: 100%;
+  margin-block: 0;
+  padding-block: 0;
+}
+
+html.vp-compact .ob-hero {
+  font-size: clamp(28px, 8.2vw, 38px);
+  line-height: 1.08;
+  white-space: normal;
+  width: auto;
+  max-width: 100%;
+  text-wrap: balance;
+  margin-left: 0;
+}
+
+html.vp-compact .ob-title {
+  font-size: clamp(24px, 7vw, 30px);
+}
+
+html.vp-compact .ob-lede,
+html.vp-compact .ob-hero-lede {
+  font-size: 14.5px;
+  margin-top: 10px;
+}
+
+html.vp-compact .ob-ways {
+  width: 100%;
+  margin: 24px 0 0;
+  gap: 12px;
+}
+
+html.vp-compact .ob-way {
+  min-height: 68px;
+  height: auto;
+  padding: 14px 16px;
+  border-radius: 18px;
+  background: rgb(var(--ink-hi) / 0.06);
+  box-shadow: inset 0 0 0 1px rgb(var(--ink-hi) / 0.1);
+}
+
+html.vp-compact .ob-way:has(.ob-way-icon.is-main) {
+  background: rgb(var(--ink-hi) / 0.12);
+  box-shadow: inset 0 0 0 1px rgb(var(--ink-hi) / 0.22), 0 8px 24px rgb(0 0 0 / 0.35);
+}
+
+html.vp-compact .ob-way-note {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: unset;
+  line-height: 1.35;
+}
+
+html.vp-compact .ob-foot {
+  justify-content: center;
+  margin-top: 16px;
+}
+
+html.vp-compact .ob-text,
+html.vp-compact .ob-back-link {
+  min-height: 44px;
+}
+
+/* Desktop/portrait keep the flat vertical flow; iPhone landscape uses 2 balanced columns. */
+.ob-choose-grid,
+.ob-choose-copy,
+.ob-choose-panel {
+  display: contents;
+}
+
+html.vp-compact.vp-landscape .ob-side {
+  max-width: min(760px, 100%);
+  padding-block: 8px;
+}
+
+html.vp-compact.vp-landscape .ob-brand {
+  margin-bottom: 14px;
+}
+
+html.vp-compact.vp-landscape .ob-choose-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
+  gap: 24px;
+  align-items: center;
+}
+
+html.vp-compact.vp-landscape .ob-choose-copy,
+html.vp-compact.vp-landscape .ob-choose-panel {
+  display: block;
+  min-width: 0;
+}
+
+html.vp-compact.vp-landscape .ob-hero {
+  font-size: clamp(26px, 4.6vw, 34px);
+}
+
+html.vp-compact.vp-landscape .ob-ways {
+  margin-top: 0;
+  gap: 10px;
+}
+
+html.vp-compact.vp-landscape .ob-way {
+  min-height: 60px;
+  padding: 12px 14px;
+}
+
+html.vp-compact .rp-share-grid {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
 }
 
 /* Medium: tighten view spacing & allow Replay year grid scroll inside card */

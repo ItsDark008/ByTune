@@ -205,7 +205,7 @@ export function TopBar({
   onToggleSidebar?: () => void;
   sidebarOpen?: boolean;
 } = {}) {
-  const { isCompact, isMedium } = useViewport();
+  const { isCompact, isMedium, isCompactLandscape } = useViewport();
   const glassDrawn = useGlassDrawn();
   const query = useUI((s) => s.searchQuery);
   const setQuery = useUI((s) => s.setSearchQuery);
@@ -450,7 +450,7 @@ export function TopBar({
         }}
       >
         <GlassBackdrop recipe="chrome" />
-        <div className="h-[52px] px-3 flex items-center gap-2 min-w-0">
+        <div className={`${isCompactLandscape ? "h-[44px]" : "h-[52px]"} px-3 flex items-center gap-2 min-w-0`}>
           {isSearchView ? (
             <>
               {canBack && (
@@ -485,7 +485,9 @@ export function TopBar({
                     setActiveIdx(-1);
                   }}
                   onKeyDown={onSearchKeyDown}
-                  className="w-full h-10 pl-9 pr-9 rounded-full bg-panel border border-transparent text-[14.5px] text-ink-hi placeholder:text-ink-hi/45 outline-none focus:border-ink-hi/25 focus:bg-ink-hi/[0.06]"
+                  className={`w-full pl-9 pr-9 rounded-full bg-panel border border-transparent text-ink-hi placeholder:text-ink-hi/45 outline-none focus:border-ink-hi/25 focus:bg-ink-hi/[0.06] ${
+                    isCompactLandscape ? "h-8 text-[13.5px]" : "h-10 text-[14.5px]"
+                  }`}
                 />
                 {query.trim() !== "" && (
                   <button
@@ -508,7 +510,10 @@ export function TopBar({
                   <div
                     ref={suggestListRef}
                     className="menu fixed inset-x-3 z-dropdown max-h-[60vh]"
-                    style={{ top: "calc(56px + var(--safe-top))", "--menu-origin": "top center" } as React.CSSProperties}
+                    style={{
+                      top: isCompactLandscape ? "calc(48px + var(--safe-top))" : "calc(56px + var(--safe-top))",
+                      "--menu-origin": "top center",
+                    } as React.CSSProperties}
                     role="listbox"
                     aria-label="Search suggestions"
                   >

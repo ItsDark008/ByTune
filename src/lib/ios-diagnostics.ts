@@ -239,6 +239,29 @@ export async function runIosNetworkSelfTest(): Promise<SelfTestResult[]> {
     logDiagnostic("error", "selftest", `Explore moods failed: ${detail}`);
   }
 
+  // 4. Lyrics lookup (status/provider/timing only; never prints lyric text)
+  const t3 = Date.now();
+  try {
+    const res = await window.bytune?.getLyrics({
+      id: "fHI8X4OXluQ",
+      title: "Blinding Lights",
+      artist: "The Weeknd",
+      duration: 200,
+    });
+    const syncedCount = Array.isArray(res?.synced) ? res.synced.length : 0;
+    const hasPlain = Boolean(res?.plain && res.plain.trim());
+    const ok = syncedCount > 0 || hasPlain;
+    const detail = res
+      ? `source=${res.source ?? "unknown"} synced=${syncedCount} plain=${hasPlain} (${Date.now() - t3}ms)`
+      : `no lyrics (${Date.now() - t3}ms)`;
+    results.push({ name: "Lyrics lookup", ok, detail });
+    logDiagnostic(ok ? "info" : "warn", "selftest", `Lyrics lookup: ${detail}`);
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : String(err);
+    results.push({ name: "Lyrics lookup", ok: false, detail });
+    logDiagnostic("error", "selftest", `Lyrics lookup failed: ${detail}`);
+  }
+
   return results;
 }
 

@@ -109,28 +109,50 @@ function isBakOrTmp(normPath: string): boolean {
   return normPath.endsWith(".tmp") || normPath.endsWith(".json.bak");
 }
 
-async function serializeBodyBase64(body: BodyInit | null | undefined): Promise<string | null> {
-  if (body == null) return null;
-  if (typeof body === "string") return bytesToBase64(utf8Encode(body));
-  if (body instanceof Uint8Array) return bytesToBase64(body);
-  if (body instanceof ArrayBuffer) return bytesToBase64(new Uint8Array(body));
+async function serializeBodyBase64(
+  body: BodyInit | null | undefined
+): Promise<{ bodyBase64: string | null; contentType?: string }> {
+  if (body == null) return { bodyBase64: null };
+  if (typeof body === "string") return { bodyBase64: bytesToBase64(utf8Encode(body)) };
+  if (body instanceof Uint8Array) return { bodyBase64: bytesToBase64(body) };
+  if (body instanceof ArrayBuffer) return { bodyBase64: bytesToBase64(new Uint8Array(body)) };
   if (ArrayBuffer.isView(body)) {
-    return bytesToBase64(new Uint8Array(body.buffer, body.byteOffset, body.byteLength));
+    return { bodyBase64: bytesToBase64(new Uint8Array(body.buffer, body.byteOffset, body.byteLength)) };
   }
-  if (body instanceof URLSearchParams) return bytesToBase64(utf8Encode(body.toString()));
+  if (body instanceof URLSearchParams) return { bodyBase64: bytesToBase64(utf8Encode(body.toString())) };
+  if (typeof FormData !== "undefined" && body instanceof FormData) {
+    const synthetic = new Response(body);
+    const contentType = synthetic.headers.get("content-type") ?? undefined;
+    const buf = await synthetic.arrayBuffer();
+    return { bodyBase64: bytesToBase64(new Uint8Array(buf)), contentType };
+  }
   if (typeof Blob !== "undefined" && body instanceof Blob) {
-    return bytesToBase64(new Uint8Array(await body.arrayBuffer()));
+    return { bodyBase64: bytesToBase64(new Uint8Array(await body.arrayBuffer())) };
   }
-  return bytesToBase64(utf8Encode(String(body)));
+  return { bodyBase64: bytesToBase64(utf8Encode(String(body))) };
+}
+
+function makeAbortError(signal: AbortSignal): Error {
+  const reason = (signal as { reason?: unknown }).reason;
+  if (reason instanceof Error) return reason;
+  if (reason !== undefined) {
+    const err = new Error(String(reason));
+    err.name = "AbortError";
+    return err;
+  }
+  const err = new Error("The operation was aborted.");
+  err.name = "AbortError";
+  return err;
 }
 
 function createMemoryBackedFs(
   invoke: MobileInvokeFn,
   userData: string,
   initialFiles: Record<string, string>
-): RuntimeFs {
+): RuntimeFs & { flushPendingWrites: () => Promise<void> } {
   const files = new Map<string, Uint8Array>();
   const dirs = new Set<string>(["/", fileKey(userData), fileKey(`${userData}/data`), fileKey(`${userData}/local-art`)]);
+  const pendingStoreOps = new Set<Promise<void>>();
 
   for (const [name, content] of Object.entries(initialFiles)) {
     const full = fileKey(`${userData}/data/${name}`);
@@ -138,29 +160,42 @@ function createMemoryBackedFs(
     dirs.add(pathDirname(full));
   }
 
-  const syncWriteToRust = (normPath: string, bytes: Uint8Array): void => {
-    if (isBakOrTmp(normPath)) return;
-    const storeName = storeNameFromPath(normPath);
-    if (!storeName) return;
-    const raw = utf8Decode(bytes);
-    void invoke("mobile_store_write_atomic", { name: storeName, json: raw }).catch((err) => {
-      console.warn(`[ios-runtime] store write failed (${storeName}):`, err);
+  const trackStoreOp = (op: Promise<unknown>): Promise<void> => {
+    const tracked = op
+      .then(() => undefined)
+      .catch(() => undefined);
+    pendingStoreOps.add(tracked);
+    void tracked.finally(() => {
+      pendingStoreOps.delete(tracked);
     });
+    return tracked;
   };
 
-  const syncDeleteToRust = (normPath: string): void => {
-    if (isBakOrTmp(normPath)) return;
+  const syncWriteToRust = (normPath: string, bytes: Uint8Array): Promise<void> => {
+    if (isBakOrTmp(normPath)) return Promise.resolve();
     const storeName = storeNameFromPath(normPath);
-    if (!storeName) return;
-    void invoke("mobile_store_delete", { name: storeName }).catch(() => undefined);
+    if (!storeName) return Promise.resolve();
+    const raw = utf8Decode(bytes);
+    return trackStoreOp(
+      invoke("mobile_store_write_atomic", { name: storeName, json: raw }).catch((err) => {
+        console.warn(`[ios-runtime] store write failed (${storeName}):`, err);
+      })
+    );
   };
 
-  const writeBytesSync = (p: string, data: Uint8Array | string): void => {
+  const syncDeleteToRust = (normPath: string): Promise<void> => {
+    if (isBakOrTmp(normPath)) return Promise.resolve();
+    const storeName = storeNameFromPath(normPath);
+    if (!storeName) return Promise.resolve();
+    return trackStoreOp(invoke("mobile_store_delete", { name: storeName }).catch(() => undefined));
+  };
+
+  const writeBytesInternal = (p: string, data: Uint8Array | string): Promise<void> => {
     const key = fileKey(p);
     const bytes = typeof data === "string" ? utf8Encode(data) : new Uint8Array(data);
     files.set(key, bytes);
     dirs.add(pathDirname(key));
-    syncWriteToRust(key, bytes);
+    return syncWriteToRust(key, bytes);
   };
 
   const readBytesSync = (p: string): Uint8Array => {
@@ -174,7 +209,7 @@ function createMemoryBackedFs(
     return hit;
   };
 
-  const unlinkInternal = (p: string): void => {
+  const unlinkInternal = (p: string): Promise<void> => {
     const key = fileKey(p);
     if (!files.has(key)) {
       const err = new Error(`ENOENT: no such file: ${p}`) as Error & { code?: string };
@@ -182,7 +217,7 @@ function createMemoryBackedFs(
       throw err;
     }
     files.delete(key);
-    syncDeleteToRust(key);
+    return syncDeleteToRust(key);
   };
 
   const readdirSync = (p: string): string[] => {
@@ -204,44 +239,56 @@ function createMemoryBackedFs(
     return [...entries];
   };
 
-  const rmInternal = (p: string, opts?: { recursive?: boolean; force?: boolean }): void => {
+  const rmInternal = (p: string, opts?: { recursive?: boolean; force?: boolean }): Promise<void> => {
     const key = fileKey(p).replace(/\/+$/, "") || "/";
     if (files.has(key)) {
       files.delete(key);
-      syncDeleteToRust(key);
-      return;
+      return syncDeleteToRust(key);
     }
     if (opts?.recursive) {
       const prefix = key === "/" ? "/" : `${key}/`;
+      const ops: Promise<void>[] = [];
       for (const k of [...files.keys()]) {
         if (k.startsWith(prefix)) {
           files.delete(k);
-          syncDeleteToRust(k);
+          ops.push(syncDeleteToRust(k));
         }
       }
       for (const d of [...dirs]) {
         if (d === key || d.startsWith(prefix)) dirs.delete(d);
       }
-      return;
+      return ops.length ? Promise.allSettled(ops).then(() => undefined) : Promise.resolve();
     }
     if (!opts?.force) {
       const err = new Error(`ENOENT: no such file or directory: ${p}`) as Error & { code?: string };
       err.code = "ENOENT";
       throw err;
     }
+    return Promise.resolve();
+  };
+
+  const flushPendingWrites = async (): Promise<void> => {
+    while (pendingStoreOps.size > 0) {
+      await Promise.allSettled([...pendingStoreOps]);
+    }
   };
 
   return {
+    flushPendingWrites,
     existsSync: (p) => {
       const key = fileKey(p).replace(/\/+$/, "") || "/";
       return files.has(key) || dirs.has(key);
     },
     readFileSync: readBytesSync,
     readTextSync: (p) => utf8Decode(readBytesSync(p)),
-    writeFileSync: writeBytesSync,
+    writeFileSync: (p, data) => {
+      void writeBytesInternal(p, data);
+    },
     readFile: async (p) => readBytesSync(p),
     readText: async (p) => utf8Decode(readBytesSync(p)),
-    writeFile: async (p, data) => writeBytesSync(p, data),
+    writeFile: async (p, data) => {
+      await writeBytesInternal(p, data);
+    },
     mkdirSync: (p) => {
       const key = fileKey(p).replace(/\/+$/, "") || "/";
       dirs.add(key);
@@ -271,8 +318,8 @@ function createMemoryBackedFs(
       const toKey = fileKey(to);
       files.set(toKey, bytes);
       files.delete(fromKey);
-      syncDeleteToRust(fromKey);
-      syncWriteToRust(toKey, bytes);
+      void syncDeleteToRust(fromKey);
+      void syncWriteToRust(toKey, bytes);
     },
     rename: async (from, to) => {
       const bytes = readBytesSync(from);
@@ -280,20 +327,27 @@ function createMemoryBackedFs(
       const toKey = fileKey(to);
       files.set(toKey, bytes);
       files.delete(fromKey);
-      syncDeleteToRust(fromKey);
-      syncWriteToRust(toKey, bytes);
+      await Promise.allSettled([syncDeleteToRust(fromKey), syncWriteToRust(toKey, bytes)]);
     },
     copyFileSync: (from, to) => {
       const bytes = readBytesSync(from);
-      writeBytesSync(to, bytes);
+      void writeBytesInternal(to, bytes);
     },
-    unlinkSync: unlinkInternal,
-    unlink: async (p) => unlinkInternal(p),
-    rm: async (p, opts) => rmInternal(p, opts),
-    rmSync: (p, opts) => rmInternal(p, opts),
+    unlinkSync: (p) => {
+      void unlinkInternal(p);
+    },
+    unlink: async (p) => {
+      await unlinkInternal(p);
+    },
+    rm: async (p, opts) => {
+      await rmInternal(p, opts);
+    },
+    rmSync: (p, opts) => {
+      void rmInternal(p, opts);
+    },
     truncate: async (p, len = 0) => {
       const existing = readBytesSync(p);
-      writeBytesSync(p, existing.subarray(0, Math.max(0, len)));
+      await writeBytesInternal(p, existing.subarray(0, Math.max(0, len)));
     },
   };
 }
@@ -444,36 +498,80 @@ export function createIosRuntime(opts: IosRuntimeInitOptions): PlatformRuntime {
       deleteHeaderCI(headers, "accept-encoding");
       // youtubei.js runs with Platform.shim.server === false inside WKWebView, so it
       // skips Origin & User-Agent; inject defaults for *.youtube.com when missing.
+      let timeoutMs =
+        typeof (init as (RequestInit & { timeoutMs?: number }) | undefined)?.timeoutMs === "number"
+          ? (init as RequestInit & { timeoutMs?: number }).timeoutMs
+          : undefined;
       try {
         const parsed = new URL(url);
         const host = parsed.hostname.toLowerCase();
         if (host === "youtube.com" || host.endsWith(".youtube.com")) {
           if (!hasHeaderCI(headers, "origin")) headers.Origin = parsed.origin;
           if (!hasHeaderCI(headers, "user-agent")) headers["User-Agent"] = YOUTUBE_UA;
+        } else if (
+          timeoutMs === undefined &&
+          host === "www.googleapis.com" &&
+          (parsed.pathname.startsWith("/drive/") || parsed.pathname.startsWith("/upload/drive/"))
+        ) {
+          timeoutMs = 60_000;
         }
       } catch {
         /* invalid URL will fail in Rust */
+      }
+
+      const signal = init?.signal ?? (isReq ? input.signal : undefined);
+      const startedAt = Date.now();
+      if (signal?.aborted) {
+        const err = makeAbortError(signal);
+        emitDiagNet({
+          kind: "net",
+          method,
+          url,
+          ms: Date.now() - startedAt,
+          error: err.message,
+        });
+        throw err;
       }
 
       let bodySource: BodyInit | null | undefined = init?.body;
       if (bodySource === undefined && isReq && input.body !== null && method !== "GET" && method !== "HEAD") {
         bodySource = await input.clone().arrayBuffer();
       }
-      const bodyBase64 = await serializeBodyBase64(bodySource);
+      const serialized = await serializeBodyBase64(bodySource);
+      if (serialized.contentType && !hasHeaderCI(headers, "content-type")) {
+        headers["Content-Type"] = serialized.contentType;
+      }
       const redirect = init?.redirect ?? (isReq ? input.redirect : undefined);
 
-      const startedAt = Date.now();
       let result: NetFetchResult;
+      const invokePromise = invoke<NetFetchResult>("mobile_net_fetch", {
+        req: {
+          url,
+          method,
+          headers,
+          bodyBase64: serialized.bodyBase64,
+          ...(timeoutMs !== undefined ? { timeoutMs } : {}),
+          ...(redirect ? { redirect } : {}),
+        },
+      });
+      // Prevent late settlement rejections from becoming unhandled if aborted early.
+      invokePromise.catch(() => undefined);
+
+      let onAbort: (() => void) | null = null;
       try {
-        result = await invoke<NetFetchResult>("mobile_net_fetch", {
-          req: {
-            url,
-            method,
-            headers,
-            bodyBase64,
-            ...(redirect ? { redirect } : {}),
-          },
-        });
+        if (signal) {
+          result = await new Promise<NetFetchResult>((resolve, reject) => {
+            onAbort = () => reject(makeAbortError(signal));
+            if (signal.aborted) {
+              reject(makeAbortError(signal));
+              return;
+            }
+            signal.addEventListener("abort", onAbort, { once: true });
+            invokePromise.then(resolve, reject);
+          });
+        } else {
+          result = await invokePromise;
+        }
       } catch (err) {
         emitDiagNet({
           kind: "net",
@@ -483,6 +581,10 @@ export function createIosRuntime(opts: IosRuntimeInitOptions): PlatformRuntime {
           error: err instanceof Error ? err.message : String(err),
         });
         throw err;
+      } finally {
+        if (signal && onAbort) {
+          signal.removeEventListener("abort", onAbort);
+        }
       }
 
       const status = result.status ?? 502;
@@ -511,6 +613,7 @@ export function createIosRuntime(opts: IosRuntimeInitOptions): PlatformRuntime {
         headers: responseHeaders,
       });
     },
+    flushPendingWrites: () => fs.flushPendingWrites(),
     getPaths: () => ({ ...opts.paths }),
     getLocale: () => opts.locale,
     getCountryCode: () => opts.countryCode,

@@ -26,17 +26,27 @@ const lyricsCache = new Map<string, Promise<LyricsResult | null>>();
 export function requestLyrics(track: Track): Promise<LyricsResult | null> {
   let p = lyricsCache.get(track.id);
   if (!p) {
+    if (!window.bytune) return Promise.resolve(null);
     p = window.bytune
-      ? window.bytune
-          .getLyrics({
-            id: track.id,
-            title: track.title,
-            artist: track.artist,
-            album: track.album,
-            duration: track.duration || undefined,
-          })
-          .catch(() => null)
-      : Promise.resolve(null);
+      .getLyrics({
+        id: track.id,
+        title: track.title,
+        artist: track.artist,
+        album: track.album,
+        duration: track.duration || undefined,
+      })
+      .then((res) => {
+        if (!res && lyricsCache.get(track.id) === p) {
+          lyricsCache.delete(track.id);
+        }
+        return res ?? null;
+      })
+      .catch(() => {
+        if (lyricsCache.get(track.id) === p) {
+          lyricsCache.delete(track.id);
+        }
+        return null;
+      });
     lyricsCache.set(track.id, p);
     if (lyricsCache.size > 24) {
       const oldest = lyricsCache.keys().next().value;
@@ -61,9 +71,11 @@ export function LyricsCenter() {
   useEffect(() => {
     if (!track?.id) {
       setLyrics(null);
+      setLoading(false);
       return;
     }
     let cancelled = false;
+    setLyrics(null);
     setLoading(true);
     void requestLyrics(track).then((r) => {
       if (!cancelled) {

@@ -118,7 +118,7 @@ pub async fn execute_net_fetch(
         .map_err(|_| "Invalid HTTP method".to_string())?;
     let timeout = req
         .timeout_ms
-        .map(|ms| Duration::from_millis(ms.clamp(500, 120_000)))
+        .map(|ms| Duration::from_millis(ms.clamp(1_000, 120_000)))
         .unwrap_or(NET_FETCH_TIMEOUT);
 
     let redirect_mode = req.redirect.as_deref().map(|s| s.to_ascii_lowercase());

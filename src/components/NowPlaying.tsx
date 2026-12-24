@@ -331,7 +331,7 @@ function FsLyrics({
   }, [artRef, trackId]);
 
   return (
-    <div ref={panelRef} className="group relative flex-1 min-h-0 flex">
+    <div ref={panelRef} className="group relative flex-1 min-h-0 h-full flex flex-col">
       {/* Same LyricsView the centre pane uses, hero scale — keyed per track
           so the scroll position resets with the song, exactly like
           LyricsCenter. */}
@@ -343,7 +343,7 @@ function FsLyrics({
 /* ================================================================ the view */
 
 export function NowPlaying() {
-  const { isCompact, isMedium, width } = useViewport();
+  const { isCompact, isMedium, width, isCompactLandscape } = useViewport();
   const useSheet = isCompact || (isMedium && width < 900);
   const open = useUI((s) => s.nowPlayingOpen);
   const close = useUI((s) => s.toggleNowPlaying);
@@ -583,10 +583,10 @@ export function NowPlaying() {
               sheetDragStartY.current = null;
             }}
           >
-            <div className="pt-2 pb-1 flex justify-center">
+            <div className={`${isCompactLandscape ? "pt-1.5 pb-0.5" : "pt-2 pb-1"} flex justify-center`}>
               <span className="w-10 h-1 rounded-full bg-white/30" />
             </div>
-            <div className="h-12 px-3 flex items-center justify-between gap-2">
+            <div className={`${isCompactLandscape ? "h-10" : "h-12"} px-3 flex items-center justify-between gap-2`}>
               <button
                 type="button"
                 onClick={close}
@@ -635,6 +635,172 @@ export function NowPlaying() {
                 </div>
                 <p className="text-sm text-white/85">Nothing playing yet</p>
                 <p className="text-[13px] text-white/55 mt-1">Play something and it will show up here.</p>
+              </div>
+            </div>
+          ) : sheetTab === "player" && isCompactLandscape ? (
+            <div className="flex-1 min-h-0 flex flex-row items-center gap-5 px-5 py-2 overflow-hidden">
+              {/* Left: compact square artwork */}
+              <div className="shrink-0 flex items-center justify-center">
+                <div
+                  className={`relative w-[min(36vw,58dvh,220px)] aspect-square rounded-2xl overflow-hidden shadow-art art-hairline bg-white/[0.04] transition-transform duration-300 ${
+                    playing ? "scale-100" : "scale-[0.93]"
+                  }`}
+                >
+                  {canvasUrl && animatedCanvas ? (
+                    <>
+                      <img src={upgradeArtwork(shown.thumb, 1200)} alt="" className="absolute inset-0 w-full h-full object-cover" />
+                      <video
+                        key={canvasUrl}
+                        ref={canvasVideoRef}
+                        src={canvasFragmented ? undefined : canvasUrl}
+                        loop={!canvasFragmented}
+                        muted
+                        playsInline
+                        className="relative w-full h-full object-cover"
+                      />
+                    </>
+                  ) : shown.thumb ? (
+                    <img
+                      key={shown.id}
+                      src={upgradeArtwork(shown.thumb, 1200)}
+                      alt=""
+                      className="w-full h-full object-cover animate-art-in"
+                    />
+                  ) : (
+                    <div className="w-full h-full grid place-items-center">
+                      <Music2 className="w-12 h-12 text-white/35" />
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Right: metadata, seekbar, transport & quick actions */}
+              <div className="flex-1 min-w-0 flex flex-col justify-center gap-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="min-w-0 flex-1">
+                    <div className="font-display text-[19px] font-extrabold tracking-tight text-white truncate">
+                      {shortTitle(shown.title)}
+                    </div>
+                    <div className="text-[13px] text-white/65 truncate mt-0.5">{shown.artist}</div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => toggleLikeSong(shown)}
+                    aria-label={liked ? "Remove from Liked Songs" : "Add to Liked Songs"}
+                    className="w-9 h-9 shrink-0 grid place-items-center rounded-full bg-white/[0.08] text-white active:scale-90 transition-transform"
+                  >
+                    <Heart className={`w-4 h-4 ${liked ? "fill-white text-white" : ""}`} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => useUI.getState().openPlaylistPicker([shown])}
+                    aria-label="Add to playlist"
+                    className="w-9 h-9 shrink-0 grid place-items-center rounded-full bg-white/[0.08] text-white/85 active:scale-90 transition-transform"
+                  >
+                    <ListPlus className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div>
+                  <SeekBar disabled={!canSeek} disabledTitle="Only the host or DJs can seek in this room" />
+                </div>
+
+                <div className="flex items-center justify-between px-1">
+                  <button
+                    type="button"
+                    onClick={toggleShuffle}
+                    disabled={roomCaps.inRoom}
+                    aria-label="Toggle Shuffle"
+                    className={`w-10 h-10 grid place-items-center rounded-full disabled:opacity-35 ${
+                      !roomCaps.inRoom && shuffle ? "text-white" : "text-white/55"
+                    }`}
+                  >
+                    <SpShuffle />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => prevTrack()}
+                    disabled={roomCaps.inRoom && !roomCaps.canPlayback}
+                    aria-label="Previous track"
+                    className="w-10 h-10 grid place-items-center rounded-full text-white active:scale-90 transition-transform disabled:opacity-35"
+                  >
+                    <SpPrev />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!canPlay) return;
+                      if (sittingOut) rejoinRoomPlayback();
+                      else togglePlayback();
+                    }}
+                    disabled={!canPlay}
+                    aria-label={sittingOut ? "Rejoin room playback" : playing ? "Pause" : "Play"}
+                    className="w-12 h-12 grid place-items-center rounded-full bg-white text-black shadow-lg active:scale-95 transition-transform disabled:opacity-40"
+                  >
+                    {buffering ? <Loader2 className="w-5 h-5 animate-spin" /> : playing ? <SpPause /> : <SpPlay />}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => nextTrack(true)}
+                    disabled={!canSkip}
+                    aria-label="Next track"
+                    className="w-10 h-10 grid place-items-center rounded-full text-white active:scale-90 transition-transform disabled:opacity-35"
+                  >
+                    <SpNext />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={cycleRepeat}
+                    disabled={roomCaps.inRoom}
+                    aria-label="Cycle Repeat"
+                    className={`w-10 h-10 grid place-items-center rounded-full disabled:opacity-35 ${
+                      !roomCaps.inRoom && repeat !== "off" ? "text-white" : "text-white/55"
+                    }`}
+                  >
+                    {repeat === "one" ? <SpRepeatOne /> : <SpRepeat />}
+                  </button>
+                </div>
+
+                <div className="flex items-center justify-between">
+                  <button
+                    type="button"
+                    onClick={() => setSheetTab("lyrics")}
+                    className="px-3 h-8 rounded-full bg-white/[0.08] text-[12px] font-semibold text-white/85"
+                  >
+                    Lyrics
+                  </button>
+                  {roomView.state && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        close();
+                        useUI.getState().navigate({ name: "room" });
+                      }}
+                      className="inline-flex items-center gap-1.5 px-2.5 h-8 rounded-full bg-white/[0.08] text-[12px] font-semibold text-white/90"
+                    >
+                      <Users className="w-3.5 h-3.5" />
+                      <span>{roomView.state.members.length}</span>
+                    </button>
+                  )}
+                  {sittingOut ? (
+                    <button
+                      type="button"
+                      onClick={rejoinRoomPlayback}
+                      className="inline-flex items-center gap-1.5 px-3 h-8 rounded-full bg-white text-black text-[12px] font-semibold"
+                    >
+                      <Play className="w-3 h-3 fill-current" />
+                      <span>Rejoin</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setSheetTab("queue")}
+                      className="px-3 h-8 rounded-full bg-white/[0.08] text-[12px] font-semibold text-white/85"
+                    >
+                      Queue
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
           ) : sheetTab === "player" ? (
@@ -817,7 +983,7 @@ export function NowPlaying() {
                 </div>
                 <LyricsTiming trackId={track.id} />
               </div>
-              <div className="flex-1 min-h-0 overflow-hidden">
+              <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
                 <FsLyrics artRef={artRef} trackId={track.id} lyrics={lyrics} loading={lyricsLoading} offset={lyricsOffset} />
               </div>
             </div>

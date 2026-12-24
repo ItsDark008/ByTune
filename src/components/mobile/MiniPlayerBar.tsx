@@ -16,8 +16,10 @@ import { useLibrary } from "../../stores/library";
 import { shownTrack, usePlayer } from "../../stores/player";
 import { getMyRoomCapabilities, useRoom } from "../../stores/room";
 import { useUI } from "../../stores/ui";
+import { useViewport } from "../../lib/viewport";
 
 export function MiniPlayerBar() {
+  const { isCompactLandscape } = useViewport();
   const track = usePlayer(shownTrack);
   const playing = usePlayer((s) => s.playing);
   const buffering = usePlayer((s) => s.buffering);
@@ -104,7 +106,7 @@ export function MiniPlayerBar() {
           }
           toggleNowPlaying();
         }}
-        className="mb-1.5 rounded-2xl bg-panel/95 border border-white/[0.09] backdrop-blur-xl overflow-hidden shadow-float cursor-pointer select-none touch-pan-y"
+        className={`${isCompactLandscape ? "mb-1" : "mb-1.5"} rounded-2xl bg-panel/95 border border-white/[0.09] backdrop-blur-xl overflow-hidden shadow-float cursor-pointer select-none touch-pan-y`}
       >
         {/* Top 2px playback progress bar */}
         <div className="h-[2px] w-full bg-white/10">
@@ -114,8 +116,12 @@ export function MiniPlayerBar() {
           />
         </div>
 
-        <div className="h-14 px-2.5 flex items-center gap-2.5 min-w-0">
-          <div className="w-10 h-10 shrink-0 rounded-lg overflow-hidden bg-elevated grid place-items-center">
+        <div className={`px-2.5 flex items-center gap-2.5 min-w-0 ${isCompactLandscape ? "h-12" : "h-14"}`}>
+          <div
+            className={`shrink-0 rounded-lg overflow-hidden bg-elevated grid place-items-center ${
+              isCompactLandscape ? "w-8 h-8" : "w-10 h-10"
+            }`}
+          >
             {track.thumb ? (
               <img
                 src={upgradeArtwork(track.thumb)}
@@ -128,10 +134,18 @@ export function MiniPlayerBar() {
           </div>
 
           <div className="min-w-0 flex-1">
-            <div className="text-[13.5px] font-semibold text-ink-hi truncate leading-tight">
+            <div
+              className={`font-semibold text-ink-hi truncate leading-tight ${
+                isCompactLandscape ? "text-[13px]" : "text-[13.5px]"
+              }`}
+            >
               {shortTitle(track.title)}
             </div>
-            <div className="text-[12px] text-ink-dim truncate leading-tight mt-0.5">
+            <div
+              className={`text-ink-dim truncate leading-tight mt-0.5 ${
+                isCompactLandscape ? "text-[11.5px]" : "text-[12px]"
+              }`}
+            >
               {track.artist}
             </div>
           </div>
@@ -143,7 +157,9 @@ export function MiniPlayerBar() {
               toggleLikeSong(track);
             }}
             aria-label={liked ? "Remove from Liked Songs" : "Add to Liked Songs"}
-            className="w-10 h-10 shrink-0 grid place-items-center rounded-full text-ink-dim active:scale-90 transition-transform"
+            className={`shrink-0 grid place-items-center rounded-full text-ink-dim active:scale-90 transition-transform ${
+              isCompactLandscape ? "w-9 h-9" : "w-10 h-10"
+            }`}
           >
             <Heart className={`w-[18px] h-[18px] ${liked ? "fill-ink-hi text-ink-hi" : ""}`} />
           </button>
@@ -153,9 +169,9 @@ export function MiniPlayerBar() {
             onClick={handlePlayPress}
             disabled={!canUsePlayback}
             aria-label={sittingOut ? "Rejoin room playback" : playing ? "Pause" : "Play"}
-            className={`w-10 h-10 shrink-0 grid place-items-center rounded-full text-ink-hi active:scale-90 transition-transform ${
-              !canUsePlayback ? "opacity-40" : ""
-            }`}
+            className={`shrink-0 grid place-items-center rounded-full text-ink-hi active:scale-90 transition-transform ${
+              isCompactLandscape ? "w-9 h-9" : "w-10 h-10"
+            } ${!canUsePlayback ? "opacity-40" : ""}`}
           >
             {buffering ? (
               <Loader2 className="w-5 h-5 animate-spin" />

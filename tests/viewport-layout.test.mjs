@@ -20,6 +20,25 @@ describe("classifyViewport", () => {
     }
   });
 
+  it("keeps iPhones in compact mode even in landscape", () => {
+    for (const [w, h] of [
+      [667, 375], // iPhone SE Landscape
+      [852, 393], // iPhone 16 Pro Landscape
+      [956, 440], // iPhone 16 Pro Max Landscape
+    ]) {
+      const vpPhone = classifyViewport(w, h, false, true);
+      assert.equal(vpPhone.viewportClass, "compact", `expected compact (phone=true) for ${w}x${h}`);
+      assert.equal(vpPhone.orientation, "landscape");
+      assert.equal(vpPhone.isCompactLandscape, true);
+
+      // Short-edge guard covers PC preview without phone=true flag
+      const vpPreview = classifyViewport(w, h, false, false);
+      assert.equal(vpPreview.viewportClass, "compact", `expected compact (short edge) for ${w}x${h}`);
+      assert.equal(vpPreview.orientation, "landscape");
+      assert.equal(vpPreview.isCompactLandscape, true);
+    }
+  });
+
   it("maps iPad Portrait and Split View 1/2 to medium", () => {
     for (const [w, h] of [
       [700, 1024],
@@ -31,6 +50,7 @@ describe("classifyViewport", () => {
       assert.equal(vp.viewportClass, "medium", `expected medium for ${w}x${h}`);
       assert.equal(vp.isMedium, true);
       assert.equal(vp.orientation, "portrait");
+      assert.equal(vp.isCompactLandscape, false);
     }
   });
 
@@ -44,6 +64,7 @@ describe("classifyViewport", () => {
       assert.equal(vp.viewportClass, "expanded", `expected expanded for ${w}x${h}`);
       assert.equal(vp.isExpanded, true);
       assert.equal(vp.orientation, "landscape");
+      assert.equal(vp.isCompactLandscape, false);
     }
   });
 
@@ -51,10 +72,12 @@ describe("classifyViewport", () => {
     const minWin = classifyViewport(1000, 640, true);
     assert.equal(minWin.viewportClass, "expanded");
     assert.equal(minWin.isExpanded, true);
+    assert.equal(minWin.isCompactLandscape, false);
 
     const defWin = classifyViewport(1280, 820, true);
     assert.equal(defWin.viewportClass, "expanded");
     assert.equal(defWin.isExpanded, true);
+    assert.equal(defWin.isCompactLandscape, false);
   });
 });
 

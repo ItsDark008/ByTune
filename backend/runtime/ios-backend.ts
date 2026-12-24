@@ -175,6 +175,61 @@ export function createIosBackendHost(opts: IosBackendHostOptions) {
   const emitEvent = opts.emitEvent;
   let bootPromise: Promise<BootedServices> | null = null;
   let dataResetActive = false;
+  let driveCloud: InstanceType<BootedServices["cloudDrive"]["DriveCloud"]> | null = null;
+
+  const isDocVisible = (): boolean =>
+    typeof document === "undefined" ? true : document.visibilityState !== "hidden";
+
+  function sessionView(s: BootedServices) {
+    const info = s.auth.sessionInfo();
+    return info.kind === "drive"
+      ? { ...info, googleSignInNeeded: s.google.needsSignIn() || !s.google.identity() }
+      : info;
+  }
+
+  function cloudFor(s: BootedServices, userId: string) {
+    if (!driveCloud || driveCloud.owner !== userId) {
+      driveCloud = new s.cloudDrive.DriveCloud(userId, (name) => {
+        void s.auth
+          .adoptDriveName(name)
+          .then((changed) => changed && emitEvent("auth:changed", sessionView(s)), () => undefined);
+      });
+    }
+    return driveCloud;
+  }
+
+  function currentDrive(s: BootedServices) {
+    const info = s.auth.sessionInfo();
+    if (
+      info.mode !== "account" ||
+      info.kind !== "drive" ||
+      !info.userId ||
+      s.google.needsSignIn() ||
+      !s.google.identity()
+    ) {
+      return null;
+    }
+    return cloudFor(s, info.userId);
+  }
+
+  async function roomsAccountNow(s: BootedServices) {
+    const info = s.auth.sessionInfo();
+    if (info.mode !== "account" || !info.userId) {
+      throw new Error("Rooms need an account: sign in first.");
+    }
+    if (info.kind === "drive") {
+      return s.roomsAuth.roomsAccount(info.userId);
+    }
+    const client = s.auth.getClient();
+    if (!client) throw new Error("Rooms need an account: sign in first.");
+    return { client, userId: info.userId };
+  }
+
+  async function flushAndReload(s: BootedServices): Promise<void> {
+    await s.persist.drainWrites().catch(() => undefined);
+    await getPlatformRuntime().flushPendingWrites?.();
+    emitEvent("host:reloadMain");
+  }
 
   async function boot(init?: Partial<MobileInitPayload>): Promise<BootedServices> {
     if (bootPromise) return bootPromise;
@@ -279,10 +334,41 @@ export function createIosBackendHost(opts: IosBackendHostOptions) {
         import("../../src/lib/config"),
       ]);
 
+      const booted: BootedServices = {
+        music,
+        persist,
+        transition,
+        stats,
+        downloaded,
+        auth,
+        google,
+        drive,
+        cloudDrive,
+        sync,
+        rooms,
+        roomsAuth,
+        spotify,
+        appleMusic,
+        canvas,
+        remoteArt,
+        validators,
+        config,
+      };
+
       transition.initializeOwner();
-      stats.initStats();
+      auth.initInstallMarker();
       sync.bindClient(() => auth.getClient());
-      sync.bindRestoredNotifier((stores, seq) => emitEvent("sync:restored", { stores, seq }));
+      sync.bindDriveCloud(() => currentDrive(booted));
+      rooms.bindRoomsAccount(() => roomsAccountNow(booted));
+      roomsAuth.onRoomsAuthSignedOut(() => rooms.forgetAccount());
+      sync.bindRestoredNotifier((stores, seq) => {
+        if (stores.includes("library")) downloaded.noteLibrary(null);
+        emitEvent("sync:restored", { stores, seq });
+      });
+      rooms.onRoomChange((view) => emitEvent("room:state", view));
+      rooms.onRoomEphemeral((evt) => emitEvent("room:ephemeral", evt));
+      stats.onStoreWrite(() => sync.noteLocalWrite(stats.HISTORY_STORE));
+      stats.initStats();
 
       // Re-register any existing local & downloaded tracks with Rust StreamProxy.
       const lib = persist.readData("local-library") as { tracks?: Array<{ id: string; path: string }> } | null;
@@ -303,26 +389,32 @@ export function createIosBackendHost(opts: IosBackendHostOptions) {
         }
       }
 
-      return {
-        music,
-        persist,
-        transition,
-        stats,
-        downloaded,
-        auth,
-        google,
-        drive,
-        cloudDrive,
-        sync,
-        rooms,
-        roomsAuth,
-        spotify,
-        appleMusic,
-        canvas,
-        remoteArt,
-        validators,
-        config,
-      };
+      const bootAuth = auth
+        .initAuth()
+        .then(() => {
+          const info = auth.sessionInfo();
+          if (info.mode === "account") {
+            void sync.syncNow().catch((err) => {
+              const msg = err instanceof Error ? err.message : String(err);
+              console.warn("[ios-backend] boot sync failed:", msg);
+              sync.noteSyncFailure(err);
+            });
+            if (info.kind === "drive") {
+              sync.startWatching(isDocVisible);
+            }
+          }
+          void auth
+            .syncDisplayName()
+            .then((changed) => {
+              if (changed) emitEvent("auth:changed", sessionView(booted));
+            })
+            .catch(() => undefined);
+          return rooms.recover().catch(() => undefined);
+        })
+        .catch(() => undefined);
+      rooms.registerBootRecovery(bootAuth);
+
+      return booted;
     })();
     bootPromise = p;
     p.catch(() => {
@@ -493,7 +585,10 @@ export function createIosBackendHost(opts: IosBackendHostOptions) {
       case "app:resetData": {
         dataResetActive = true;
         try {
+          s.sync.stopWatching();
+          driveCloud = null;
           await s.persist.resetAppData();
+          await getPlatformRuntime().flushPendingWrites?.();
           await invokeRust("mobile_store_reset").catch(() => undefined);
           s.transition.invalidateResetDocuments();
           s.downloaded.noteLibrary(null);
@@ -699,7 +794,7 @@ export function createIosBackendHost(opts: IosBackendHostOptions) {
 
       // Accounts & sync
       case "auth:getSession":
-        return s.auth.sessionInfo();
+        return sessionView(s);
       case "auth:continueGuest":
         return s.transition.serializeData(async () => {
           const name = s.validators.normalizeDisplayName(textArg(params[0]) ?? "");
@@ -753,12 +848,12 @@ export function createIosBackendHost(opts: IosBackendHostOptions) {
             s.stats.reloadStore();
           }
           await s.auth.syncDisplayName().catch(() => undefined);
-          await s.sync.syncNow().catch((err) => {
-            console.error("[ios-backend] legacy login sync failed:", err instanceof Error ? err.message : err);
+          await s.sync.syncNowExclusive().catch((err) => {
+            console.warn("[ios-backend] legacy login sync failed:", err instanceof Error ? err.message : String(err));
             s.sync.noteSyncFailure(err);
           });
-          emitEvent("host:reloadMain");
-          return info;
+          await flushAndReload(s);
+          return sessionView(s);
         });
       case "auth:signInDrive":
         return s.transition.serializeData(async () => {
@@ -767,8 +862,13 @@ export function createIosBackendHost(opts: IosBackendHostOptions) {
           const previous = s.transition.currentOwner();
           const { identity } = await s.google.signIn();
           const userId = `google:${identity.sub}`;
-          const cloud = new s.cloudDrive.DriveCloud(userId);
-          const inDrive = await cloud.hasData();
+          const cloud = cloudFor(s, userId);
+          let inDrive = false;
+          try {
+            inDrive = await cloud.hasData();
+          } catch (err) {
+            console.warn("[ios-backend] Drive hasData check failed:", err instanceof Error ? err.message : String(err));
+          }
           const migrateGuest = previous === "guest" && !inDrive;
           const rawName = (inDrive ? await cloud.name().catch(() => null) : null) ?? identity.name;
           const name = rawName ? s.validators.normalizeDisplayName(rawName) || undefined : undefined;
@@ -785,14 +885,17 @@ export function createIosBackendHost(opts: IosBackendHostOptions) {
             s.sync.resetSyncState(userId);
             s.stats.reloadStore();
           }
-          s.sync.bindDriveCloud(() => cloud);
-          await s.sync.syncNow().catch((err) => {
-            console.error("[ios-backend] first Drive sync failed:", err instanceof Error ? err.message : err);
+          s.sync.bindDriveCloud(() => currentDrive(s));
+          try {
+            await s.sync.syncNowExclusive();
+          } catch (err) {
+            console.warn("[ios-backend] first Drive sync failed:", err instanceof Error ? err.message : String(err));
             s.sync.noteSyncFailure(err);
-          });
+          }
           if (name && !inDrive) await cloud.setName(name).catch(() => undefined);
-          emitEvent("host:reloadMain");
-          return s.auth.sessionInfo();
+          s.sync.startWatching(isDocVisible);
+          await flushAndReload(s);
+          return sessionView(s);
         });
       case "auth:moveToDrive":
         return s.transition.serializeData(async () => {
@@ -802,12 +905,14 @@ export function createIosBackendHost(opts: IosBackendHostOptions) {
           }
           await s.persist.drainWrites();
           await s.rooms.leaveRoom().catch(() => undefined);
-          await s.sync.syncNow().catch(() => undefined);
+          await s.sync.syncNowExclusive().catch((err) => {
+            console.warn("[ios-backend] pre-move sync failed:", err instanceof Error ? err.message : String(err));
+          });
           const server = s.auth.legacyAccount();
           const hint = s.auth.legacyEmail();
           const { identity } = await s.google.signIn(hint ? { loginHint: hint } : {});
           const userId = `google:${identity.sub}`;
-          const cloud = new s.cloudDrive.DriveCloud(userId);
+          const cloud = cloudFor(s, userId);
           const remoteName = await cloud.name().catch(() => null);
           const name =
             before.displayName ??
@@ -828,14 +933,17 @@ export function createIosBackendHost(opts: IosBackendHostOptions) {
           await s.appleMusic.moveAppleMusic(previousOwner, userId);
           s.sync.resetSyncState(userId);
           s.stats.reloadStore();
-          s.sync.bindDriveCloud(() => cloud);
-          await s.sync.syncNow().catch((err) => {
-            console.error("[ios-backend] move Drive sync failed:", err instanceof Error ? err.message : err);
+          s.sync.bindDriveCloud(() => currentDrive(s));
+          try {
+            await s.sync.syncNowExclusive();
+          } catch (err) {
+            console.warn("[ios-backend] move Drive sync failed:", err instanceof Error ? err.message : String(err));
             s.sync.noteSyncFailure(err);
-          });
+          }
           if (name && name !== remoteName) await cloud.setName(name).catch(() => undefined);
-          emitEvent("host:reloadMain");
-          return s.auth.sessionInfo();
+          s.sync.startWatching(isDocVisible);
+          await flushAndReload(s);
+          return sessionView(s);
         });
       case "auth:cancelGoogle":
         s.google.cancelSignIn();
@@ -844,33 +952,52 @@ export function createIosBackendHost(opts: IosBackendHostOptions) {
         return s.auth.setDisplayName(strArg(params[0]));
       case "auth:setRoomAvatarPrivacy": {
         if (typeof params[0] !== "boolean") throw new Error("Invalid avatar privacy setting.");
-        return s.auth.sessionInfo();
+        return sessionView(s);
       }
       case "auth:signOut":
         return s.transition.serializeData(async () => {
+          s.sync.stopWatching();
           await s.persist.drainWrites();
           await s.rooms.leaveRoom().catch(() => undefined);
           if (s.auth.readProfile()?.kind === "drive") {
             await s.roomsAuth.signOut().catch(() => undefined);
             await s.google.signOut().catch(() => undefined);
           }
+          driveCloud = null;
           s.rooms.forgetAccount();
           const info = await s.auth.signOut();
           await s.transition.changeOwner("guest", false);
           s.downloaded.noteLibrary(null);
           s.sync.resetSyncState();
           s.stats.reloadStore();
+          await s.persist.drainWrites().catch(() => undefined);
+          await getPlatformRuntime().flushPendingWrites?.();
           emitEvent("auth:changed", info);
           return info;
         });
       case "sync:status":
         return s.sync.syncStatus();
       case "sync:now":
-        return s.sync.syncNow();
+        try {
+          return await s.sync.syncNow();
+        } catch (err) {
+          console.warn("[ios-backend] sync error:", err instanceof Error ? err.message : String(err));
+          throw err;
+        }
       case "sync:backupNow":
-        return s.sync.backupNow();
+        try {
+          return await s.sync.backupNow();
+        } catch (err) {
+          console.warn("[ios-backend] backup sync error:", err instanceof Error ? err.message : String(err));
+          throw err;
+        }
       case "sync:restoreNow":
-        return s.sync.restoreNow();
+        try {
+          return await s.sync.restoreNow();
+        } catch (err) {
+          console.warn("[ios-backend] restore sync error:", err instanceof Error ? err.message : String(err));
+          throw err;
+        }
 
       // Downloads (delegated to Rust Tokio streaming + lofty tagging)
       case "app:defaultDownloadDir":

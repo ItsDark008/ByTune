@@ -110,6 +110,7 @@ export interface PlatformRuntime {
   readonly poToken?: RuntimePoTokenProvider;
   readonly oauth?: RuntimeOAuthProvider;
   fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response>;
+  flushPendingWrites?(): Promise<void>;
   getPaths(): RuntimePaths;
   getLocale(): string;
   getCountryCode(): string;

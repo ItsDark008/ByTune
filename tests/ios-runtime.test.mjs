@@ -591,3 +591,323 @@ test("mobile getStreamUrl awaits stream:resolve (and stream:retry on forceRotate
     delete globalThis.__MOCK_IOS_DISPATCH__;
   }
 });
+
+test("PlatformRuntimeIos supports flushPendingWrites, AbortSignal, timeoutMs, and FormData", async () => {
+  let releaseWrite;
+  let writeFinished = false;
+  const capturedReqs = [];
+  const rt = createIosRuntime({
+    invoke: async (cmd, args) => {
+      if (cmd === "mobile_store_write_atomic") {
+        await new Promise((resolve) => {
+          releaseWrite = resolve;
+        });
+        writeFinished = true;
+        return true;
+      }
+      if (cmd === "mobile_net_fetch") {
+        capturedReqs.push(args.req);
+        if (args.req.url.endsWith("/slow")) {
+          // Never settles until after abort test completes
+          return new Promise(() => {});
+        }
+        return {
+          status: 200,
+          statusText: "OK",
+          headers: { "content-type": "application/json" },
+          bodyBase64: Buffer.from('{"ok":true}').toString("base64"),
+        };
+      }
+      return null;
+    },
+    paths: { userData: "/data", appData: "/data", downloads: "/data/dl", music: "/data/music", appPath: "/app" },
+    locale: "en-US",
+    countryCode: "US",
+    version: "1.5.0",
+    isPackaged: true,
+    masterKeyHex: "ab".repeat(32),
+  });
+
+  // 1. flushPendingWrites waits for slow in-flight mobile_store_write_atomic
+  rt.fs.writeFileSync("/data/data/profile.json", JSON.stringify({ mode: "guest" }));
+  let flushed = false;
+  const flushP = rt.flushPendingWrites().then(() => {
+    flushed = true;
+  });
+  await new Promise((r) => setTimeout(r, 15));
+  assert.equal(flushed, false, "flushPendingWrites must wait for in-flight store write");
+  releaseWrite();
+  await flushP;
+  assert.equal(writeFinished, true);
+  assert.equal(flushed, true);
+
+  // 2. Pre-aborted signal rejects immediately without calling Rust
+  const preAborted = new AbortController();
+  preAborted.abort();
+  await assert.rejects(
+    () => rt.fetch("https://example.test/never", { signal: preAborted.signal }),
+    (err) => err?.name === "AbortError"
+  );
+  assert.equal(capturedReqs.length, 0);
+
+  // 3. Mid-flight abort rejects immediately without unhandled rejection
+  const midCtrl = new AbortController();
+  const midPromise = rt.fetch("https://example.test/slow", { signal: midCtrl.signal });
+  await new Promise((r) => setTimeout(r, 10));
+  midCtrl.abort();
+  await assert.rejects(
+    () => midPromise,
+    (err) => err?.name === "AbortError"
+  );
+
+  // 4. Google Drive URL auto-sets timeoutMs: 60000; explicit timeoutMs overrides
+  await rt.fetch("https://www.googleapis.com/drive/v3/files");
+  assert.equal(capturedReqs[capturedReqs.length - 1].timeoutMs, 60_000);
+
+  await rt.fetch("https://example.test/custom-timeout", { timeoutMs: 4500 });
+  assert.equal(capturedReqs[capturedReqs.length - 1].timeoutMs, 4500);
+
+  // 5. FormData body serializes with multipart/form-data boundary Content-Type
+  const fd = new FormData();
+  fd.append("field", "hello-bytune");
+  await rt.fetch("https://example.test/upload", { method: "POST", body: fd });
+  const fdReq = capturedReqs[capturedReqs.length - 1];
+  assert.match(fdReq.headers["Content-Type"], /^multipart\/form-data;\s*boundary=/i);
+  const decoded = Buffer.from(fdReq.bodyBase64, "base64").toString("utf8");
+  assert.ok(decoded.includes("hello-bytune"), "FormData body must contain field value");
+});
+
+test("auth:signInDrive avoids serializeData deadlock (ok and sync-fail) and reboot binds DriveCloud", async () => {
+  const backendBuild = await build({
+    entryPoints: [fileURLToPath(new URL("../backend/runtime/ios-backend.ts", import.meta.url))],
+    bundle: true,
+    platform: "browser",
+    format: "esm",
+    write: false,
+    logLevel: "silent",
+    define: {
+      "process.env.BYTUNE_SUPABASE_URL": JSON.stringify(""),
+      "process.env.BYTUNE_SUPABASE_KEY": JSON.stringify(""),
+      "process.env.BYTUNE_GOOGLE_CLIENT_ID": JSON.stringify(""),
+      "process.env.BYTUNE_GOOGLE_CLIENT_SECRET": JSON.stringify(""),
+      "process.env.BYTUNE_GOOGLE_IOS_CLIENT_ID": JSON.stringify("ios-test-client.apps.googleusercontent.com"),
+      "process.env.BYTUNE_GOOGLE_IOS_REVERSED_CLIENT_ID": JSON.stringify("com.googleusercontent.apps.ios-test-client"),
+      __BYTUNE_SUPABASE_URL__: JSON.stringify(""),
+      __BYTUNE_SUPABASE_KEY__: JSON.stringify(""),
+      __BYTUNE_GOOGLE_IOS_CLIENT_ID__: JSON.stringify("ios-test-client.apps.googleusercontent.com"),
+      __BYTUNE_GOOGLE_IOS_REVERSED_CLIENT_ID__: JSON.stringify("com.googleusercontent.apps.ios-test-client"),
+    },
+  });
+  const modUrl = `data:text/javascript;base64,${Buffer.from(backendBuild.outputFiles[0].text).toString("base64")}`;
+  const { createIosBackendHost } = await import(modUrl);
+
+  const makeJwt = (payload) => {
+    const b64u = (obj) => Buffer.from(JSON.stringify(obj)).toString("base64url");
+    return `${b64u({ alg: "none", typ: "JWT" })}.${b64u(payload)}.sig`;
+  };
+
+  async function runScenario(driveShouldFail) {
+    const disk = new Map();
+    const events = [];
+    const driveUrls = [];
+    const host = createIosBackendHost({
+      invoke: async (cmd, args) => {
+        if (cmd === "mobile_runtime_init") {
+          return {
+            paths: { userData: "/data", appData: "/data", downloads: "/data/dl", music: "/data/music", appPath: "" },
+            locale: "it-IT",
+            countryCode: "IT",
+            version: "1.5.0",
+            isPackaged: true,
+            masterKeyHex: "22".repeat(32),
+          };
+        }
+        if (cmd === "mobile_store_snapshot") return Object.fromEntries(disk);
+        if (cmd === "mobile_store_write_atomic") {
+          disk.set(`${args.name}.json`, args.json);
+          return true;
+        }
+        if (cmd === "mobile_store_delete") {
+          disk.delete(`${args.name}.json`);
+          return true;
+        }
+        if (cmd === "plugin:bytune-auth|oauth_authorize") {
+          return { code: "auth-code-123", redirect: "com.googleusercontent.apps.ios-test-client:/oauth2redirect" };
+        }
+        if (cmd === "mobile_net_fetch") {
+          const url = args.req.url;
+          if (url.startsWith("https://oauth2.googleapis.com/token")) {
+            const idToken = makeJwt({
+              iss: "https://accounts.google.com",
+              aud: "ios-test-client.apps.googleusercontent.com",
+              sub: "sub-test-42",
+              email: "rocco@example.com",
+              name: "Rocco",
+              exp: Math.floor(Date.now() / 1000) + 3600,
+            });
+            return {
+              status: 200,
+              statusText: "OK",
+              headers: { "content-type": "application/json" },
+              bodyBase64: Buffer.from(
+                JSON.stringify({
+                  access_token: "ya29.test",
+                  refresh_token: "1//refresh-test",
+                  expires_in: 3600,
+                  scope: "openid email profile https://www.googleapis.com/auth/drive.appdata",
+                  id_token: idToken,
+                })
+              ).toString("base64"),
+            };
+          }
+          if (url.includes("www.googleapis.com/drive/") || url.includes("www.googleapis.com/upload/drive/")) {
+            driveUrls.push(url);
+            if (driveShouldFail) {
+              return {
+                status: 403,
+                statusText: "Forbidden",
+                headers: { "content-type": "application/json" },
+                bodyBase64: Buffer.from(JSON.stringify({ error: { message: "Forbidden" } })).toString("base64"),
+              };
+            }
+            if (args.req.method === "GET" && url.includes("/files?")) {
+              return {
+                status: 200,
+                statusText: "OK",
+                headers: { "content-type": "application/json" },
+                bodyBase64: Buffer.from(JSON.stringify({ files: [] })).toString("base64"),
+              };
+            }
+            return {
+              status: 200,
+              statusText: "OK",
+              headers: { "content-type": "application/json" },
+              bodyBase64: Buffer.from(
+                JSON.stringify({
+                  id: "head-1",
+                  name: "head.json",
+                  version: "1",
+                  createdTime: new Date().toISOString(),
+                  modifiedTime: new Date().toISOString(),
+                  appProperties: {},
+                })
+              ).toString("base64"),
+            };
+          }
+          return { status: 404, statusText: "Not Found", headers: {}, bodyBase64: "" };
+        }
+        return null;
+      },
+      emitEvent: (ev, payload) => events.push({ ev, payload }),
+      target: "ios",
+    });
+
+    const origFetch = globalThis.fetch;
+    try {
+      const session = await Promise.race([
+        host.dispatch("auth:signInDrive", []),
+        new Promise((_, reject) => setTimeout(() => reject(new Error("auth:signInDrive deadlocked")), 5000)),
+      ]);
+      assert.equal(session.mode, "account");
+      assert.equal(session.kind, "drive");
+      assert.equal(session.googleSignInNeeded, false);
+      assert.ok(events.some((e) => e.ev === "host:reloadMain"), "host:reloadMain must fire after sign-in");
+      assert.ok(disk.has("google-auth.json"), "google-auth.json must be flushed before reload");
+      assert.ok(disk.has("profile.json"), "profile.json must be flushed before reload");
+      await host.dispatch("auth:signOut", []);
+      return { disk, driveUrls };
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  }
+
+  // Case A: initial Drive sync succeeds
+  await runScenario(false);
+  // Case B: initial Drive sync fails with 403 — must STILL finish & emit host:reloadMain
+  await runScenario(true);
+
+  // Case C: simulated reboot with saved Drive session binds DriveCloud (state !== "error")
+  const savedDisk = new Map();
+  const makeHost = () =>
+    createIosBackendHost({
+      invoke: async (cmd, args) => {
+        if (cmd === "mobile_runtime_init") {
+          return {
+            paths: { userData: "/data", appData: "/data", downloads: "/data/dl", music: "/data/music", appPath: "" },
+            locale: "it-IT",
+            countryCode: "IT",
+            version: "1.5.0",
+            isPackaged: true,
+            masterKeyHex: "33".repeat(32),
+          };
+        }
+        if (cmd === "mobile_store_snapshot") return Object.fromEntries(savedDisk);
+        if (cmd === "mobile_store_write_atomic") {
+          savedDisk.set(`${args.name}.json`, args.json);
+          return true;
+        }
+        if (cmd === "mobile_store_delete") {
+          savedDisk.delete(`${args.name}.json`);
+          return true;
+        }
+        if (cmd === "plugin:bytune-auth|oauth_authorize") {
+          return { code: "auth-code-reboot", redirect: "com.googleusercontent.apps.ios-test-client:/oauth2redirect" };
+        }
+        if (cmd === "mobile_net_fetch") {
+          const url = args.req.url;
+          if (url.startsWith("https://oauth2.googleapis.com/token")) {
+            const idToken = makeJwt({
+              iss: "https://accounts.google.com",
+              aud: "ios-test-client.apps.googleusercontent.com",
+              sub: "sub-reboot-1",
+              email: "rocco@example.com",
+              name: "Rocco",
+              exp: Math.floor(Date.now() / 1000) + 3600,
+            });
+            return {
+              status: 200,
+              statusText: "OK",
+              headers: { "content-type": "application/json" },
+              bodyBase64: Buffer.from(
+                JSON.stringify({
+                  access_token: "ya29.reboot",
+                  refresh_token: "1//refresh-reboot",
+                  expires_in: 3600,
+                  scope: "openid email profile https://www.googleapis.com/auth/drive.appdata",
+                  id_token: idToken,
+                })
+              ).toString("base64"),
+            };
+          }
+          if (url.includes("www.googleapis.com/drive/")) {
+            return {
+              status: 200,
+              statusText: "OK",
+              headers: { "content-type": "application/json" },
+              bodyBase64: Buffer.from(JSON.stringify({ files: [] })).toString("base64"),
+            };
+          }
+          return { status: 404, statusText: "Not Found", headers: {}, bodyBase64: "" };
+        }
+        return null;
+      },
+      emitEvent: () => {},
+      target: "ios",
+    });
+
+  const origFetch = globalThis.fetch;
+  try {
+    const first = makeHost();
+    await first.dispatch("auth:signInDrive", []);
+    const second = makeHost();
+    const sess = await second.dispatch("auth:getSession", []);
+    assert.equal(sess.kind, "drive");
+    assert.equal(sess.googleSignInNeeded, false);
+    const status = await second.dispatch("sync:status", []);
+    assert.notEqual(status.state, "error", `expected DriveCloud bound on reboot, got error: ${status.lastError}`);
+    await second.dispatch("sync:now", []);
+    await second.dispatch("auth:signOut", []);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
