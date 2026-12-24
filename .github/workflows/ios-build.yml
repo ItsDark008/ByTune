@@ -148,36 +148,31 @@ jobs:
 
       - name: Build unsigned iOS app & package ByTune-iOS-unsigned.ipa
         if: steps.mode.outputs.effective == 'unsigned'
+        env:
+          BYTUNE_SUPABASE_URL: ${{ secrets.BYTUNE_SUPABASE_URL }}
+          BYTUNE_SUPABASE_KEY: ${{ secrets.BYTUNE_SUPABASE_KEY }}
+          BYTUNE_GOOGLE_IOS_CLIENT_ID: ${{ secrets.BYTUNE_GOOGLE_IOS_CLIENT_ID }}
+          BYTUNE_GOOGLE_IOS_REVERSED_CLIENT_ID: ${{ secrets.BYTUNE_GOOGLE_IOS_REVERSED_CLIENT_ID }}
+          BYTUNE_RELEASE: "1"
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_UPGRADE: "1"
         run: |
           mkdir -p build/payload-stage
-          XCODEPROJ=$(find src-tauri/gen/apple -maxdepth 2 -name "*.xcodeproj" | head -n 1)
-          test -n "$XCODEPROJ"
-          SCHEME=$(xcodebuild -project "$XCODEPROJ" -list -json | node -e "const d = JSON.parse(require('fs').readFileSync(0,'utf8')); const schemes = d.project?.schemes || []; console.log(schemes.find(s => /iOS/i.test(s)) || schemes[0] || '');")
-          test -n "$SCHEME"
-          echo "Using project=$XCODEPROJ scheme=$SCHEME"
-
-          xcodebuild \
-            -project "$XCODEPROJ" \
-            -scheme "$SCHEME" \
-            -configuration release \
-            -sdk iphoneos \
-            -destination 'generic/platform=iOS' \
-            -derivedDataPath build/ios-derived \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY="" \
-            CODE_SIGN_STYLE=Manual \
-            DEVELOPMENT_TEAM="" \
-            build
-
-          APP_PATH=$(find build/ios-derived/Build/Products -maxdepth 3 -name "*.app" -type d | head -n 1)
-          test -n "$APP_PATH"
-          echo "Packaging $APP_PATH into build/ByTune-iOS-unsigned.ipa"
+          npx tauri ios build --ci --no-sign --target aarch64
 
           rm -rf build/payload-stage/Payload build/ByTune-iOS-unsigned.ipa
-          mkdir -p build/payload-stage/Payload
-          cp -R "$APP_PATH" build/payload-stage/Payload/
-          (cd build/payload-stage && zip -qry ../ByTune-iOS-unsigned.ipa Payload)
+          IPA_PATH=$(find src-tauri/gen/apple/build -name "*.ipa" -type f | head -n 1 || true)
+          if [ -n "$IPA_PATH" ]; then
+            echo "Found unsigned IPA from Tauri CLI: $IPA_PATH"
+            cp "$IPA_PATH" build/ByTune-iOS-unsigned.ipa
+          else
+            APP_PATH=$(find src-tauri/gen/apple/build -name "*.app" -type d | head -n 1 || true)
+            test -n "$APP_PATH"
+            echo "Packaging $APP_PATH into build/ByTune-iOS-unsigned.ipa"
+            mkdir -p build/payload-stage/Payload
+            cp -R "$APP_PATH" build/payload-stage/Payload/
+            (cd build/payload-stage && zip -qry ../ByTune-iOS-unsigned.ipa Payload)
+          fi
 
           test -s build/ByTune-iOS-unsigned.ipa
           unzip -l build/ByTune-iOS-unsigned.ipa | grep -q "Payload/.*\.app/Info\.plist"
@@ -214,16 +209,21 @@ jobs:
         env:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           EFFECTIVE_MODE: ${{ steps.mode.outputs.effective }}
+          BYTUNE_SUPABASE_URL: ${{ secrets.BYTUNE_SUPABASE_URL }}
+          BYTUNE_SUPABASE_KEY: ${{ secrets.BYTUNE_SUPABASE_KEY }}
+          BYTUNE_GOOGLE_IOS_CLIENT_ID: ${{ secrets.BYTUNE_GOOGLE_IOS_CLIENT_ID }}
+          BYTUNE_GOOGLE_IOS_REVERSED_CLIENT_ID: ${{ secrets.BYTUNE_GOOGLE_IOS_REVERSED_CLIENT_ID }}
+          BYTUNE_RELEASE: "1"
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_UPGRADE: "1"
         run: |
-          mkdir -p build/export
-          XCODEPROJ=$(find src-tauri/gen/apple -maxdepth 2 -name "*.xcodeproj" | head -n 1)
-          SCHEME=$(xcodebuild -project "$XCODEPROJ" -list -json | node -e "const d = JSON.parse(require('fs').readFileSync(0,'utf8')); const schemes = d.project?.schemes || []; console.log(schemes.find(s => /iOS/i.test(s)) || schemes[0] || '');")
-          EXPORT_METHOD="ad-hoc"
+          mkdir -p build
+          EXPORT_METHOD="release-testing"
           if [ "$EFFECTIVE_MODE" = "testflight" ]; then
             EXPORT_METHOD="app-store-connect"
           fi
 
-          cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
+          cat > src-tauri/gen/apple/ExportOptions.plist <<EOF
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
           <plist version="1.0">
@@ -243,25 +243,9 @@ jobs:
           </plist>
           EOF
 
-          xcodebuild \
-            -project "$XCODEPROJ" \
-            -scheme "$SCHEME" \
-            -configuration release \
-            -sdk iphoneos \
-            -destination 'generic/platform=iOS' \
-            -derivedDataPath build/ios-derived \
-            -archivePath build/ByTune.xcarchive \
-            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
-            PROVISIONING_PROFILE_SPECIFIER="$PROFILE_NAME" \
-            archive
+          npx tauri ios build --ci --target aarch64 --export-method "$EXPORT_METHOD"
 
-          xcodebuild \
-            -exportArchive \
-            -archivePath build/ByTune.xcarchive \
-            -exportPath build/export \
-            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist"
-
-          IPA_FILE=$(find build/export -name "*.ipa" | head -n 1)
+          IPA_FILE=$(find src-tauri/gen/apple/build -name "*.ipa" -type f | head -n 1)
           test -n "$IPA_FILE"
           cp "$IPA_FILE" build/ByTune-iOS-signed.ipa
           ls -lh build/ByTune-iOS-signed.ipa

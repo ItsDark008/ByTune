@@ -135,7 +135,7 @@ test("ios-build.yml workflow satisfies pinned runner, caching, and unsigned IPA 
   assert.match(yml, /-\s*"signed"/);
   assert.match(yml, /-\s*"testflight"/);
   assert.match(yml, /timeout-minutes:\s*45/);
-  assert.match(yml, /CODE_SIGNING_ALLOWED=NO/);
+  assert.match(yml, /tauri ios build --ci --no-sign --target aarch64/);
   assert.match(yml, /ByTune-iOS-unsigned\.ipa/);
   assert.match(yml, /scripts\/configure-ios-plist\.mjs/);
   assert.match(yml, /aarch64-apple-ios/);
