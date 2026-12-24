@@ -151,4 +151,6 @@ test("tauri.ios.conf.json overrides Windows sidecar/resources and targets iOS 16
   assert.equal(cfg.bundle.iOS.minimumSystemVersion, "16.0");
   assert.ok(cfg.bundle.iOS.frameworks.includes("AVFoundation"));
   assert.ok(cfg.bundle.iOS.frameworks.includes("AudioToolbox"));
+  assert.ok(!cfg.bundle.iOS.frameworks.includes("Security"), "Security is added automatically by Tauri v2");
+  assert.ok(!cfg.bundle.iOS.frameworks.includes("WebKit"), "WebKit is added automatically by Tauri v2");
 });

@@ -14,9 +14,7 @@
         "AVKit",
         "AuthenticationServices",
         "Photos",
-        "UniformTypeIdentifiers",
-        "Security",
-        "WebKit"
+        "UniformTypeIdentifiers"
       ]
     }
   }

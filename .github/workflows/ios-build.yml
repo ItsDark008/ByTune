@@ -82,7 +82,37 @@ jobs:
           fi
           echo "Verified clean mobile worker bundle: $WORKER"
 
+      - name: Install prebuilt XcodeGen & CI tool shims
+        run: |
+          BIN_DIR="$RUNNER_TEMP/ci-tools"
+          mkdir -p "$BIN_DIR"
+          echo "$BIN_DIR" >> "$GITHUB_PATH"
+
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            echo "Downloading prebuilt universal XcodeGen artifact..."
+            if curl -fsSL "https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.artifactbundle.zip" -o "$RUNNER_TEMP/xcodegen.zip"; then
+              unzip -qo "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP/xcodegen-extract"
+              XCG_BIN=$(find "$RUNNER_TEMP/xcodegen-extract" -name "xcodegen" -type f | head -n 1)
+              if [ -n "$XCG_BIN" ]; then
+                cp "$XCG_BIN" "$BIN_DIR/xcodegen"
+                chmod +x "$BIN_DIR/xcodegen"
+                "$BIN_DIR/xcodegen" --version
+              fi
+              rm -rf "$RUNNER_TEMP/xcodegen.zip" "$RUNNER_TEMP/xcodegen-extract"
+            fi
+          fi
+
+          # Avoid compiling libimobiledevice + openssl@4 from source on Intel runners:
+          # cargo-mobile2 checks for idevicesyslog only for live USB device log streaming.
+          if ! command -v idevicesyslog >/dev/null 2>&1; then
+            printf '#!/bin/sh\nexit 0\n' > "$BIN_DIR/idevicesyslog"
+            chmod +x "$BIN_DIR/idevicesyslog"
+          fi
+
       - name: Initialize Tauri v2 iOS Xcode project
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_UPGRADE: "1"
         run: npx tauri ios init --ci
 
       - name: Generate iOS / iPadOS app icons
