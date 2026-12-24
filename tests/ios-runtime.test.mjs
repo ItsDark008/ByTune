@@ -220,26 +220,123 @@ test("ios-genius-html extracts lyrics without jsdom", async () => {
   assert.ok(!text.includes("alert(1)"));
 });
 
-test("ios-worker browser bundle contains zero node:* imports or Node-only packages", async () => {
+test("ios-worker and ios-backend browser bundles contain zero node:* imports or Node-only packages", async () => {
+  for (const relPath of ["../backend/runtime/ios-worker.ts", "../backend/runtime/ios-backend.ts"]) {
+    const result = await build({
+      entryPoints: [fileURLToPath(new URL(relPath, import.meta.url))],
+      bundle: true,
+      platform: "browser",
+      format: "esm",
+      write: false,
+      logLevel: "silent",
+    });
+    assert.ok(result.outputFiles.length > 0);
+    const code = result.outputFiles[0].text;
+    assert.ok(code.length > 100_000, `expected full bundle for ${relPath}`);
+
+    const forbidden = [
+      /["']node:[a-z]/,
+      /from\s*["'](fs|path|crypto|zlib|http|https|net|os|stream|child_process|readline|util|url|vm|jsdom|undici|music-metadata)["']/,
+      /require\(["'](fs|path|crypto|zlib|http|https|net|os|stream|child_process|readline|util|url|vm|jsdom|undici|music-metadata|node:)/,
+      /import\(["'](fs|path|crypto|zlib|http|https|net|os|stream|child_process|readline|util|url|vm|jsdom|undici|music-metadata|node:)/,
+    ];
+    for (const re of forbidden) {
+      assert.equal(re.test(code), false, `Forbidden Node dependency in ${relPath}: ${re}`);
+    }
+  }
+});
+
+test("createIosBackendHost handles guest login, Google config error, and selective fetch routing in-process", async () => {
   const result = await build({
-    entryPoints: [fileURLToPath(new URL("../backend/runtime/ios-worker.ts", import.meta.url))],
+    entryPoints: [fileURLToPath(new URL("../backend/runtime/ios-backend.ts", import.meta.url))],
     bundle: true,
     platform: "browser",
     format: "esm",
     write: false,
     logLevel: "silent",
+    define: {
+      "process.env.BYTUNE_SUPABASE_URL": JSON.stringify(""),
+      "process.env.BYTUNE_SUPABASE_KEY": JSON.stringify(""),
+      "process.env.BYTUNE_GOOGLE_IOS_CLIENT_ID": JSON.stringify(""),
+      "process.env.BYTUNE_GOOGLE_IOS_REVERSED_CLIENT_ID": JSON.stringify(""),
+    },
   });
-  assert.ok(result.outputFiles.length > 0);
-  const code = result.outputFiles[0].text;
-  assert.ok(code.length > 100_000, "expected full worker bundle");
+  const modUrl = `data:text/javascript;base64,${Buffer.from(result.outputFiles[0].text).toString("base64")}`;
+  const { createIosBackendHost, shouldProxyViaRust } = await import(modUrl);
 
-  const forbidden = [
-    /["']node:[a-z]/,
-    /from\s*["'](fs|path|crypto|zlib|http|https|net|os|stream|child_process|readline|util|url|vm|jsdom|undici|music-metadata)["']/,
-    /require\(["'](fs|path|crypto|zlib|http|https|net|os|stream|child_process|readline|util|url|vm|jsdom|undici|music-metadata|node:)/,
-    /import\(["'](fs|path|crypto|zlib|http|https|net|os|stream|child_process|readline|util|url|vm|jsdom|undici|music-metadata|node:)/,
-  ];
-  for (const re of forbidden) {
-    assert.equal(re.test(code), false, `Forbidden Node dependency matched: ${re}`);
+  assert.equal(shouldProxyViaRust("https://example.com/api"), true);
+  assert.equal(shouldProxyViaRust("https://www.youtube.com/youtubei/v1/player"), true);
+  assert.equal(shouldProxyViaRust("http://127.0.0.1:4567/?id=abc&meta=1"), false);
+  assert.equal(shouldProxyViaRust("http://localhost:5173/index.html"), false);
+  assert.equal(shouldProxyViaRust("tauri://localhost/assets/index.js"), false);
+  assert.equal(shouldProxyViaRust("localart://cover.png"), false);
+  assert.equal(shouldProxyViaRust("/assets/chunk.js"), false);
+  assert.equal(shouldProxyViaRust("blob:tauri://localhost/abc"), false);
+  assert.equal(shouldProxyViaRust("data:image/png;base64,AAA"), false);
+
+  const origFetch = globalThis.fetch;
+  const nativeFetchCalls = [];
+  globalThis.fetch = async (input) => {
+    nativeFetchCalls.push(String(input));
+    return new Response(JSON.stringify({ native: true }), { status: 200 });
+  };
+
+  try {
+    const writes = [];
+    const rustFetches = [];
+    const events = [];
+    const host = createIosBackendHost({
+      invoke: async (cmd, args) => {
+        if (cmd === "mobile_runtime_init") {
+          return {
+            paths: { userData: "/data", appData: "/data", downloads: "/data/dl", music: "/data/music", appPath: "" },
+            locale: "it-IT",
+            countryCode: "IT",
+            version: "1.5.0",
+            isPackaged: true,
+            masterKeyHex: "11".repeat(32),
+          };
+        }
+        if (cmd === "mobile_store_snapshot") return {};
+        if (cmd === "mobile_store_write_atomic") {
+          writes.push(args);
+          return true;
+        }
+        if (cmd === "mobile_net_fetch") {
+          rustFetches.push(args.req.url);
+          return { status: 200, statusText: "OK", headers: {}, bodyBase64: Buffer.from('{"rust":true}').toString("base64") };
+        }
+        return null;
+      },
+      emitEvent: (ev, payload) => events.push({ ev, payload }),
+      target: "ios",
+    });
+
+    // Guest login works in-process and persists profile atomically to Rust
+    const guest = await host.dispatch("auth:continueGuest", ["Rocco"]);
+    assert.equal(guest.mode, "guest");
+    assert.equal(guest.displayName, "Rocco");
+    const sess = await host.dispatch("auth:getSession", []);
+    assert.equal(sess.mode, "guest");
+    assert.equal(sess.displayName, "Rocco");
+    assert.ok(writes.some((w) => w.name === "profile"), "profile must be persisted via mobile_store_write_atomic");
+    assert.ok(events.some((e) => e.ev === "auth:changed"), "auth:changed event must fire");
+
+    // Google Drive sign-in without Client ID returns clear GoogleAuthError message
+    await assert.rejects(
+      () => host.dispatch("auth:signInDrive", []),
+      /Google sign-in isn't set up in this build of ByTune/
+    );
+
+    // Selective fetch routing: external -> Rust, loopback/tauri -> native
+    const extRes = await globalThis.fetch("https://example.test/hello");
+    assert.deepEqual(await extRes.json(), { rust: true });
+    assert.deepEqual(rustFetches, ["https://example.test/hello"]);
+
+    const loopRes = await globalThis.fetch("http://127.0.0.1:4567/?id=abc&meta=1");
+    assert.deepEqual(await loopRes.json(), { native: true });
+    assert.deepEqual(nativeFetchCalls, ["http://127.0.0.1:4567/?id=abc&meta=1"]);
+  } finally {
+    globalThis.fetch = origFetch;
   }
 });

@@ -132,53 +132,44 @@ function fireAndForget(promise: Promise<unknown>): void {
   void promise.catch(() => undefined);
 }
 
-function createMobileWorkerClient() {
-  let worker: Worker | null = null;
-  let seq = 0;
-  const pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>();
+function createMobileBackendClient(platform: string) {
+  let hostPromise: Promise<ReturnType<typeof import("../../backend/runtime/ios-backend").createIosBackendHost>> | null =
+    null;
   const listeners = new Map<string, Set<(payload: unknown) => void>>();
 
-  const ensureWorker = (): Worker => {
-    if (worker) return worker;
-    worker = new Worker(new URL("../../backend/runtime/ios-worker.ts", import.meta.url), { type: "module" });
-    worker.addEventListener("message", (event: MessageEvent<any>) => {
-      const msg = event.data;
-      if (!msg || typeof msg !== "object") return;
-      if (msg.kind === "rpc-res") {
-        const entry = pending.get(msg.id);
-        if (!entry) return;
-        pending.delete(msg.id);
-        if (msg.ok) entry.resolve(msg.result);
-        else entry.reject(new Error(msg.error ?? "Worker RPC failed"));
-      } else if (msg.kind === "invoke") {
-        void rawInvoke(msg.cmd, msg.args ?? {})
-          .then((result) => worker?.postMessage({ kind: "invoke-res", callId: msg.callId, ok: true, result }))
-          .catch((err: unknown) =>
-            worker?.postMessage({
-              kind: "invoke-res",
-              callId: msg.callId,
-              ok: false,
-              error: err instanceof Error ? err.message : String(err ?? "invoke failed"),
-            })
-          );
-      } else if (msg.kind === "event") {
-        const set = listeners.get(msg.event);
-        if (set) {
-          for (const cb of [...set]) cb(msg.payload);
-        }
-      }
-    });
-    return worker;
+  const emitLocal = (eventName: string, payload?: unknown): void => {
+    if (eventName === "host:reloadMain" && typeof window !== "undefined") {
+      window.location.reload();
+      return;
+    }
+    const set = listeners.get(eventName);
+    if (set) {
+      for (const cb of [...set]) cb(payload);
+    }
+  };
+
+  const ensureHost = () => {
+    if (!hostPromise) {
+      hostPromise = import("../../backend/runtime/ios-backend")
+        .then(({ createIosBackendHost }) =>
+          createIosBackendHost({
+            invoke: <T = unknown>(cmd: string, args?: Record<string, unknown>) => invoke<T>(cmd, args),
+            emitEvent: emitLocal,
+            target: platform === "ipados" ? "ipados" : "ios",
+          })
+        )
+        .catch((err) => {
+          hostPromise = null;
+          throw err;
+        });
+    }
+    return hostPromise;
   };
 
   return {
-    call<T = unknown>(method: string, params: unknown[]): Promise<T> {
-      const id = ++seq;
-      const w = ensureWorker();
-      return new Promise<T>((resolve, reject) => {
-        pending.set(id, { resolve: (v) => resolve(v as T), reject });
-        w.postMessage({ kind: "rpc", id, method, params });
-      });
+    async call<T = unknown>(method: string, params: unknown[]): Promise<T> {
+      const host = await ensureHost();
+      return (await host.dispatch(method, params)) as T;
     },
     on<T = unknown>(eventName: string, cb: (payload: T) => void): () => void {
       let set = listeners.get(eventName);
@@ -198,7 +189,7 @@ function createMobileWorkerClient() {
 export function createTauriApi(runtime?: InjectedRuntime): ByTuneApi {
   const platform = runtime?.platform || detectPlatformFallback();
   const isMobilePlatform = platform === "ios" || platform === "ipados" || platform === "android";
-  const mobileWorker = isMobilePlatform ? createMobileWorkerClient() : null;
+  const mobileWorker = isMobilePlatform ? createMobileBackendClient(platform) : null;
   const sidecar = <T = unknown>(method: string, ...params: unknown[]): Promise<T> =>
     mobileWorker ? mobileWorker.call<T>(method, params) : invoke<T>("sidecar_call", { method, params });
   const subscribeEvent = <T>(eventName: string, cb: (payload: T) => void): (() => void) => {

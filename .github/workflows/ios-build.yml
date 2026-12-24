@@ -65,7 +65,7 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci
 
-      - name: Build frontend bundle (with iOS Worker verification)
+      - name: Build frontend bundle (with iOS backend verification)
         env:
           BYTUNE_SUPABASE_URL: ${{ secrets.BYTUNE_SUPABASE_URL }}
           BYTUNE_SUPABASE_KEY: ${{ secrets.BYTUNE_SUPABASE_KEY }}
@@ -74,13 +74,13 @@ jobs:
           BYTUNE_RELEASE: "1"
         run: |
           npx vite build
-          WORKER=$(ls dist/assets/ios-worker-*.js | head -n 1)
-          test -n "$WORKER"
-          if grep -Eq 'node:|from ["'\'']node:' "$WORKER"; then
-            echo "::error::Found forbidden node:* import inside $WORKER"
+          BACKEND=$(ls dist/assets/ios-backend-*.js dist/assets/ios-worker-*.js 2>/dev/null | head -n 1)
+          test -n "$BACKEND"
+          if grep -Eq 'node:|from ["'\'']node:' "$BACKEND"; then
+            echo "::error::Found forbidden node:* import inside $BACKEND"
             exit 1
           fi
-          echo "Verified clean mobile worker bundle: $WORKER"
+          echo "Verified clean mobile backend bundle: $BACKEND"
 
       - name: Install prebuilt XcodeGen & CI tool shims
         run: |
