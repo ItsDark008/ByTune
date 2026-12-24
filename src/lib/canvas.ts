@@ -42,10 +42,15 @@ export function useCanvas(track: Track | null): CanvasClip | null {
  * playlist), and a plain src can't loop one: its timeline starts ten seconds
  * in, so a loop back to 0 lands where there is no picture. Media Source can:
  * the file streams in while it plays, and every loop goes back to its first
- * frame. Returns the cleanup.
+ * frame. Returns the cleanup. iPhones only have the managed kind, which stays
+ * closed unless the video gives up AirPlay; with neither, the still art stays.
  */
 export function playFragmented(video: HTMLVideoElement, url: string, canPlay: () => boolean = () => true): () => void {
-  const source = new MediaSource();
+  const managed = (globalThis as { ManagedMediaSource?: typeof MediaSource }).ManagedMediaSource;
+  const Source = typeof MediaSource !== "undefined" ? MediaSource : managed;
+  if (!Source) return () => undefined;
+  if (Source === managed) video.disableRemotePlayback = true;
+  const source = new Source();
   const abort = new AbortController();
   const src = URL.createObjectURL(source);
   const first = (): number => (video.buffered.length ? video.buffered.start(0) : 0);

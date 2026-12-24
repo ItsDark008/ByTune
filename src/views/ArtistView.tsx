@@ -164,7 +164,7 @@ function MotionVideo({ url }: { url: string }) {
   const [playing, setPlaying] = useState(false);
   useEffect(() => {
     const video = ref.current;
-    if (video && typeof MediaSource !== "undefined") return playFragmented(video, url);
+    if (video) return playFragmented(video, url);
   }, [url]);
   return (
     <video ref={ref} autoPlay muted playsInline aria-hidden="true" onPlaying={() => setPlaying(true)} onError={() => setPlaying(false)}
