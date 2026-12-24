@@ -635,3 +635,68 @@ test("background pre-arming, remote commands, route-unplug, background-advanced,
     "http://127.0.0.1:4567/?id=dQw4w9WgXcQ"
   );
 });
+
+test("audio-duration sanitizes inflated fMP4 duration, clamps position, and warns once on mismatch", async () => {
+  const {
+    appendDurationHint,
+    clampPlaybackPosition,
+    readDurationHint,
+    sanitizePlaybackDuration,
+  } = await import("../.test-build/audio-duration.mjs");
+
+  // 2x inflated YouTube fMP4 duration clamps back to authoritative track duration
+  const inflated = sanitizePlaybackDuration(400, 200);
+  assert.equal(inflated.duration, 200);
+  assert.equal(inflated.inflated, true);
+  assert.equal(inflated.mismatchSec, 200);
+
+  // Small natural drift stays on stream duration
+  const slight = sanitizePlaybackDuration(202.4, 200);
+  assert.equal(slight.duration, 202.4);
+  assert.equal(slight.inflated, false);
+
+  // Non-finite / zero handling
+  assert.equal(sanitizePlaybackDuration(NaN, 180).duration, 180);
+  assert.equal(sanitizePlaybackDuration(Infinity, 180).duration, 180);
+  assert.equal(sanitizePlaybackDuration(185, 0).duration, 185);
+  assert.equal(sanitizePlaybackDuration(0, 0).duration, 0);
+
+  // Position clamp
+  assert.equal(clampPlaybackPosition(-4, 200), 0);
+  assert.equal(clampPlaybackPosition(240, 200), 200);
+  assert.equal(clampPlaybackPosition(NaN, 200), 0);
+  assert.equal(clampPlaybackPosition(42, 0), 42);
+
+  // URL duration hint round-trip
+  const hinted = appendDurationHint("http://127.0.0.1:4567/?id=dQw4w9WgXcQ", 212.34);
+  assert.equal(hinted, "http://127.0.0.1:4567/?id=dQw4w9WgXcQ&dur=212.3");
+  assert.equal(readDurationHint(hinted), 212.3);
+  assert.equal(appendDurationHint(hinted, 999), hinted, "must not overwrite existing dur hint");
+
+  // AudioEngine clamps inflated stream duration and emits numeric diagnostic warning once
+  resetAll({ crossfadeSeconds: 0 });
+  const driver = createMockDriver();
+  initAudioEngine(driver);
+  const warnings = [];
+  const origWarn = console.warn;
+  console.warn = (...args) => warnings.push(args.join(" "));
+  try {
+    usePlayer.getState().playQueue([mkTrack("dur00000001", 180)], 0);
+    await flushMicrotasks(20);
+    driver.decks[0].duration = 360; // simulated 2x YouTube fMP4 report
+    driver.decks[0].currentTime = 210;
+    driver.decks[0].emit("timeupdate");
+    driver.decks[0].emit("timeupdate");
+    await flushMicrotasks(8);
+
+    assert.equal(usePlayer.getState().duration, 180, "inflated 2x duration must clamp to metadata duration");
+    assert.equal(usePlayer.getState().position, 180, "position past clamped duration must clamp to 180");
+    const durWarns = warnings.filter((w) => w.includes("[audio-duration] mismatch"));
+    assert.equal(durWarns.length, 1, "mismatch diagnostic warning must log once per track");
+    assert.match(durWarns[0], /metaDuration=180/);
+    assert.match(durWarns[0], /playerDuration=360/);
+    assert.match(durWarns[0], /effectiveDuration=180/);
+  } finally {
+    console.warn = origWarn;
+  }
+});

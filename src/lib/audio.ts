@@ -40,6 +40,11 @@ import type {
 import { createWebAudioDeckDriver } from "./audio-driver-web";
 import { createIosAudioDeckDriver } from "./audio-driver-ios";
 import {
+  clampPlaybackPosition,
+  DURATION_MISMATCH_WARN_SEC,
+  sanitizePlaybackDuration,
+} from "./audio-duration";
+import {
   deviceChoices,
   outputChangeAction,
   snapshotOutputs,
@@ -251,7 +256,7 @@ let lastPreArmSig = "";
 async function syncBackgroundPreArm(track: Track | null): Promise<void> {
   if (!driver || (!driver.preArmNext && !driver.syncQueueWindow)) return;
   const st = usePlayer.getState();
-  if (!track || st.queue.length === 0) {
+  if (!track || st.queue.length === 0 || useSleepTimer.getState().endOfSong) {
     lastPreArmSig = "";
     driver.preArmNext?.(null);
     return;
@@ -539,10 +544,26 @@ function updateBuffered(): void {
 function onTimeUpdate(): void {
   if (!driver) return;
   const a = el();
-  usePlayer.getState()._setTime(a.currentTime, a.duration);
-  updateBuffered();
   const cur = usePlayer.getState().queue[usePlayer.getState().index];
-  if (cur) accumulate(cur.id, a.currentTime);
+  const expected = cur?.duration ?? 0;
+  const sanitized = sanitizePlaybackDuration(a.duration, expected);
+  const effectiveDuration = sanitized.duration;
+  const clampedPos = clampPlaybackPosition(a.currentTime, effectiveDuration);
+  if (
+    cur &&
+    a.duration > 0 &&
+    expected > 0 &&
+    sanitized.mismatchSec > DURATION_MISMATCH_WARN_SEC &&
+    durationWarnedForId !== cur.id
+  ) {
+    durationWarnedForId = cur.id;
+    console.warn(
+      `[audio-duration] mismatch track=${cur.id} metaDuration=${expected} playerDuration=${Number(a.duration.toFixed(2))} effectiveDuration=${Number(effectiveDuration.toFixed(2))} rate=${a.playbackRate}`
+    );
+  }
+  usePlayer.getState()._setTime(clampedPos, effectiveDuration);
+  updateBuffered();
+  if (cur) accumulate(cur.id, clampedPos);
   maybeArmTransition();
 }
 
@@ -1211,6 +1232,7 @@ export function resetAudioEngineForTest(): void {
   needsMeasuring.clear();
   eqPeakDb = 0;
   lastPositionState = 0;
+  durationWarnedForId = null;
   lastPreArmSig = "";
   loadSeq += 1;
 }
@@ -1265,6 +1287,7 @@ async function loadTrack(track: Track | null, autoplay: boolean): Promise<void> 
   }
   loadedId = null;
   historyForId = null;
+  durationWarnedForId = null;
   glides.clear();
   retryCount = 0;
   retriedAt = -Infinity;
@@ -1431,6 +1454,7 @@ function handleFailure(track: Track, err?: unknown, seq = loadSeq): void {
 /* ------------------------- MediaSession ------------------------- */
 
 let lastPositionState = 0;
+let durationWarnedForId: string | null = null;
 
 function updateNowPlayingDriver(track: Track | null, playing: boolean): void {
   if (!driver?.updateNowPlaying) return;

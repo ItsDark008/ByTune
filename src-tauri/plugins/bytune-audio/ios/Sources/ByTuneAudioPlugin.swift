@@ -463,13 +463,22 @@ public final class ByTuneAudioPlugin: Plugin {
     emit("bytune-audio://state", DeckStateEvent(deck: deckIdx, state: "ended"))
   }
 
+  private func urlWithDurationHint(_ urlString: String, duration: Double) -> String {
+    guard duration.isFinite && duration > 0, !urlString.contains("dur=") else {
+      return urlString
+    }
+    let sep = urlString.contains("?") ? "&" : "?"
+    return "\(urlString)\(sep)dur=\(String(format: "%.1f", duration))"
+  }
+
   private func preArmFromWindow(after idx: Int, deck: Int) {
     let nextIdx = idx + 1
     guard nextIdx >= 0 && nextIdx < queueWindow.count else { return }
     let item = queueWindow[nextIdx]
+    let hintedUrl = urlWithDurationHint(item.url, duration: item.duration)
     preArmedNext = PreArmPayloadArgs(
       deck: deck,
-      url: item.url,
+      url: hintedUrl,
       trackId: item.id,
       title: item.title,
       artist: item.artist,
@@ -479,7 +488,7 @@ public final class ByTuneAudioPlugin: Plugin {
       lufs: nil,
       seekSec: 0
     )
-    loadDeckInternal(deck, urlString: item.url, startAt: 0)
+    loadDeckInternal(deck, urlString: hintedUrl, startAt: 0)
   }
 
   // MARK: - Remote Commands & Session Observers
@@ -600,6 +609,7 @@ public final class ByTuneAudioPlugin: Plugin {
         let idx = self.activeDeckIndex
         if self.deckUsesAVPlayer[idx] {
           let av = self.avDecks[idx]
+          av.checkSyntheticEndIfNeeded()
           guard av.isPlaying() else { return }
           self.emit(
             "bytune-audio://timeupdate",
@@ -833,7 +843,8 @@ public final class ByTuneAudioPlugin: Plugin {
       self.preArmedNext = args.next
       if let next = args.next {
         let idx = self.clampDeck(next.deck)
-        self.loadDeckInternal(idx, urlString: next.url, startAt: next.seekSec ?? 0)
+        let hintedUrl = self.urlWithDurationHint(next.url, duration: next.duration)
+        self.loadDeckInternal(idx, urlString: hintedUrl, startAt: next.seekSec ?? 0)
       }
       invoke.resolve()
     }

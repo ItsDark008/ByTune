@@ -34,12 +34,15 @@ final class AVPlayerDeck {
   private var playingEmitted = false
   private var endedEmitted = false
   private var failedEmitted = false
+  private var expectedDurationSec: Double = 0
+  private var reportedRawDuration: Double = 0
   private var knownDuration: Double = 0
   private var lastBufferedFraction: Double = 0
 
   init(deckId: Int) {
     self.deckId = deckId
     player.automaticallyWaitsToMinimizeStalling = true
+    player.defaultRate = desiredRate
     player.volume = desiredVolume
     observePlayerTimeControl()
   }
@@ -117,6 +120,8 @@ final class AVPlayerDeck {
     playingEmitted = false
     endedEmitted = false
     failedEmitted = false
+    expectedDurationSec = 0
+    reportedRawDuration = 0
     knownDuration = 0
     lastBufferedFraction = 0
 
@@ -125,7 +130,12 @@ final class AVPlayerDeck {
       return
     }
 
-    let asset = AVURLAsset(url: url)
+    expectedDurationSec = parseDurationHint(from: url)
+    knownDuration = expectedDurationSec
+    player.defaultRate = desiredRate
+
+    // Request precise timing metadata for fragmented MP4 streams (YouTube itag 140).
+    let asset = AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
     let item = AVPlayerItem(asset: asset)
     item.preferredForwardBufferDuration = 15
     currentItem = item
@@ -150,11 +160,7 @@ final class AVPlayerDeck {
     durationObservation = item.observe(\.duration, options: [.new]) { [weak self] item, _ in
       DispatchQueue.main.async { [weak self] in
         guard let self = self, gen == self.generation, item === self.currentItem else { return }
-        let secs = CMTimeGetSeconds(item.duration)
-        if secs.isFinite && secs > 0 && abs(secs - self.knownDuration) > 0.05 {
-          self.knownDuration = secs
-          self.onMetadata?(secs)
-        }
+        self.applyItemDuration(item)
       }
     }
 
@@ -237,9 +243,11 @@ final class AVPlayerDeck {
   }
 
   func setRate(_ rate: Float) {
-    desiredRate = min(2.0, max(0.5, rate))
+    let clamped = min(2.0, max(0.5, rate))
+    desiredRate = clamped
+    player.defaultRate = clamped
     if wantsPlay && currentItem?.status == .readyToPlay && player.timeControlStatus != .paused {
-      player.rate = desiredRate
+      player.rate = clamped
     }
   }
 
@@ -251,6 +259,8 @@ final class AVPlayerDeck {
     endedEmitted = false
     failedEmitted = false
     pendingSeekSec = 0
+    expectedDurationSec = 0
+    reportedRawDuration = 0
     knownDuration = 0
     lastBufferedFraction = 0
     cleanupItem()
@@ -261,11 +271,34 @@ final class AVPlayerDeck {
   }
 
   func currentPosition() -> Double {
-    let secs = CMTimeGetSeconds(player.currentTime())
-    if secs.isFinite && secs >= 0 {
-      return secs
+    let t = player.currentTime()
+    guard t.isNumeric && !t.isIndefinite else {
+      return pendingSeekSec
     }
-    return pendingSeekSec
+    let secs = CMTimeGetSeconds(t)
+    guard secs.isFinite && secs >= 0 else {
+      return pendingSeekSec
+    }
+    if knownDuration > 0 {
+      return min(secs, knownDuration)
+    }
+    return secs
+  }
+
+  /// Safety net for YouTube fMP4 streams whose container reports inflated duration (e.g. 2x).
+  /// When raw duration is > 1.35x the authoritative duration hint, stop cleanly at track end.
+  func checkSyntheticEndIfNeeded() {
+    guard isPlaying(),
+          !endedEmitted,
+          expectedDurationSec > 0,
+          reportedRawDuration > expectedDurationSec * 1.35,
+          currentPosition() >= expectedDurationSec - 0.15
+    else { return }
+    endedEmitted = true
+    wantsPlay = false
+    playingEmitted = false
+    player.pause()
+    onEnded?()
   }
 
   func durationSeconds() -> Double {
@@ -278,16 +311,53 @@ final class AVPlayerDeck {
 
   // MARK: - Helpers
 
+  private func parseDurationHint(from url: URL) -> Double {
+    guard let comps = URLComponents(url: url, resolvingAgainstBaseURL: false),
+          let raw = comps.queryItems?.first(where: { $0.name == "dur" })?.value,
+          let val = Double(raw),
+          val.isFinite && val > 0
+    else { return 0 }
+    return val
+  }
+
+  private func resolveEffectiveDuration(_ raw: Double) -> Double {
+    if expectedDurationSec > 0 && raw > expectedDurationSec * 1.35 {
+      return expectedDurationSec
+    }
+    return raw
+  }
+
+  private func applyItemDuration(_ item: AVPlayerItem) {
+    let durTime = item.duration
+    guard durTime.isNumeric && !durTime.isIndefinite else { return }
+    let raw = CMTimeGetSeconds(durTime)
+    guard raw.isFinite && raw > 0 else { return }
+    reportedRawDuration = raw
+    if expectedDurationSec > 0 && raw > expectedDurationSec * 1.35 {
+      let cap = CMTime(seconds: expectedDurationSec, preferredTimescale: 600)
+      if item.forwardPlaybackEndTime != cap {
+        item.forwardPlaybackEndTime = cap
+      }
+      NSLog(
+        "[bytune-audio] AVPlayerDeck(%d) inflated fMP4 duration detected: raw=%.2fs hint=%.2fs -> capped",
+        deckId,
+        raw,
+        expectedDurationSec
+      )
+    }
+    let effective = resolveEffectiveDuration(raw)
+    if abs(effective - knownDuration) > 0.05 {
+      knownDuration = effective
+      onMetadata?(effective)
+    }
+  }
+
   private func handleReadyToPlay(item: AVPlayerItem, gen: Int) {
     if !readyEmitted {
       readyEmitted = true
       onState?("ready")
     }
-    let secs = CMTimeGetSeconds(item.duration)
-    if secs.isFinite && secs > 0 {
-      knownDuration = secs
-      onMetadata?(secs)
-    }
+    applyItemDuration(item)
     updateBufferedFraction(item)
     if pendingSeekSec > 0 {
       let target = pendingSeekSec
@@ -310,6 +380,7 @@ final class AVPlayerDeck {
 
   private func startPlayback() {
     player.volume = desiredVolume
+    player.defaultRate = desiredRate
     if player.rate != desiredRate {
       player.rate = desiredRate
     }

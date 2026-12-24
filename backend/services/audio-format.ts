@@ -64,6 +64,8 @@ export interface PickedAudio {
       ranges keep coming from the file the player opened. */
   itag?: number;
   clen?: number;
+  /** Authoritative track duration in seconds from InnerTube metadata. */
+  durationSec?: number;
 }
 
 export async function pickAudio(
@@ -117,15 +119,19 @@ export async function pickAudio(
     if (mp4s.length) candidates = mp4s;
   }
   const num = (v: unknown): number | undefined => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : undefined);
+  const infoDurationSec = num(info?.basic_info?.duration);
   for (const candidate of candidates) {
     const url = await formatUrl(candidate, yt);
     if (!url) continue;
+    const approxMs = num(candidate.approx_duration_ms);
+    const durationSec = approxMs ? Math.round((approxMs / 1000) * 10) / 10 : infoDurationSec;
     return {
       url,
       mime: String(candidate.mime_type ?? "audio/mp4"),
       lufs: formatLufs(candidate),
       itag: num(candidate.itag),
       clen: num(candidate.content_length),
+      ...(durationSec ? { durationSec } : {}),
     };
   }
   return null;

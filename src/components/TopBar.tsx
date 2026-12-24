@@ -450,7 +450,7 @@ export function TopBar({
         }}
       >
         <GlassBackdrop recipe="chrome" />
-        <div className={`${isCompactLandscape ? "h-[44px]" : "h-[52px]"} px-3 flex items-center gap-2 min-w-0`}>
+        <div className={`${isCompactLandscape ? "h-[44px] px-3" : "h-[54px] px-3.5"} flex items-center gap-2 min-w-0`}>
           {isSearchView ? (
             <>
               {canBack && (
@@ -458,7 +458,7 @@ export function TopBar({
                   type="button"
                   onClick={() => goBack()}
                   aria-label="Go back"
-                  className="w-9 h-9 shrink-0 grid place-items-center rounded-full text-ink-hi/85 active:bg-ink-hi/10"
+                  className="w-11 h-11 -ml-2 shrink-0 grid place-items-center rounded-full text-ink-hi/85 active:bg-ink-hi/10"
                 >
                   <ChevronLeft className="w-5 h-5" strokeWidth={2.4} />
                 </button>
@@ -577,13 +577,13 @@ export function TopBar({
             </>
           ) : (
             <>
-              <div className="flex items-center gap-1.5 min-w-0 flex-1">
+              <div className="flex items-center gap-1 min-w-0 flex-1">
                 {canBack && (
                   <button
                     type="button"
                     onClick={() => goBack()}
                     aria-label="Go back"
-                    className="w-9 h-9 -ml-1.5 shrink-0 grid place-items-center rounded-full text-ink-hi/85 active:bg-ink-hi/10"
+                    className="w-11 h-11 -ml-2 shrink-0 grid place-items-center rounded-full text-ink-hi/85 active:bg-ink-hi/10"
                   >
                     <ChevronLeft className="w-5 h-5" strokeWidth={2.4} />
                   </button>
@@ -593,7 +593,7 @@ export function TopBar({
                     <BrandHeader />
                   </button>
                 ) : (
-                  <span className="font-display text-[17px] font-bold tracking-tight text-ink-hi truncate">
+                  <span className="font-display text-[18px] font-bold tracking-tight text-ink-hi truncate">
                     {COMPACT_TITLES[view.name] ?? "ByTune"}
                   </span>
                 )}
@@ -606,17 +606,17 @@ export function TopBar({
                     window.setTimeout(() => inputRef.current?.focus(), 60);
                   }}
                   aria-label="Search"
-                  className="w-9 h-9 grid place-items-center rounded-full text-ink-hi/80 active:bg-ink-hi/10"
+                  className="w-11 h-11 grid place-items-center rounded-full text-ink-hi/85 active:bg-ink-hi/10"
                 >
-                  <Search className="w-[18px] h-[18px]" />
+                  <Search className="w-[19px] h-[19px]" />
                 </button>
                 <button
                   type="button"
                   onClick={refreshCurrentView}
                   aria-label="Refresh"
-                  className="w-9 h-9 grid place-items-center rounded-full text-ink-hi/70 active:bg-ink-hi/10"
+                  className="w-11 h-11 grid place-items-center rounded-full text-ink-hi/75 active:bg-ink-hi/10"
                 >
-                  <RefreshCw className={`w-4 h-4 ${feedRefreshing ? "animate-spin" : ""}`} />
+                  <RefreshCw className={`w-[18px] h-[18px] ${feedRefreshing ? "animate-spin" : ""}`} />
                 </button>
                 <Avatar onClick={toggleSettings} active={settingsShown} />
               </div>

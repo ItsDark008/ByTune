@@ -733,6 +733,7 @@ pub struct PcmStreamMeta {
     pub sample_rate: u32,
     pub channels: u16,
     pub total_frames: Option<u64>,
+    pub duration_sec: Option<f64>,
 }
 
 /// Builds a standard 44-byte RIFF/WAVE 16-bit signed LE PCM header.
@@ -764,6 +765,10 @@ pub fn build_wav_header(sample_rate: u32, channels: u16, data_bytes: u32) -> [u8
 
 /// Spawns a blocking `symphonia` decoder that progressively emits a RIFF/WAVE
 /// 16-bit LE PCM stream over a bounded Tokio channel.
+///
+/// Decodes the first non-empty packet before writing the WAV header so the
+/// sample rate and channel count always match the real decoded `AudioBuffer`
+/// spec (avoiding stretched/slowed playback on containers with stale headers).
 ///
 /// Used by `stream_proxy.rs` (`/?lid=<id>&pcm=1&seek=<sec>`) so iOS `AVAudioEngine`
 /// can play and seek `.ogg` / `.opus` / `.webm` tracks seamlessly.
@@ -803,8 +808,8 @@ pub fn spawn_symphonia_pcm_stream(
         .make(&codec_params, &DecoderOptions::default())
         .map_err(|e| format!("symphonia decoder init failed: {e}"))?;
 
-    let sample_rate = codec_params.sample_rate.unwrap_or(44_100);
-    let channels = codec_params.channels.map(|c| c.count() as u16).unwrap_or(2).max(1);
+    let mut sample_rate = codec_params.sample_rate.unwrap_or(44_100);
+    let mut channels = codec_params.channels.map(|c| c.count() as u16).unwrap_or(2).max(1);
     let total_frames = codec_params.n_frames;
 
     if let Some(s) = seek_sec {
@@ -821,10 +826,47 @@ pub fn spawn_symphonia_pcm_stream(
         }
     }
 
+    // Prime the decoder with the first valid packet so WAV header sample rate and
+    // channel count come from the actual decoded spec, keeping every sample intact.
+    let mut sample_buf: Option<SampleBuffer<i16>> = None;
+    let mut initial_pcm = Vec::new();
+    while let Ok(packet) = format.next_packet() {
+        if packet.track_id() != track_id {
+            continue;
+        }
+        let decoded = match decoder.decode(&packet) {
+            Ok(d) => d,
+            Err(_) => continue,
+        };
+        let spec = *decoded.spec();
+        if spec.rate >= 8_000 {
+            sample_rate = spec.rate;
+        }
+        let spec_ch = spec.channels.count() as u16;
+        if spec_ch > 0 {
+            channels = spec_ch;
+        }
+        let cap = decoded.capacity() as u64;
+        let mut buf = SampleBuffer::<i16>::new(cap, spec);
+        buf.copy_interleaved_ref(decoded);
+        for &sample in buf.samples() {
+            initial_pcm.extend_from_slice(&sample.to_le_bytes());
+        }
+        sample_buf = Some(buf);
+        if !initial_pcm.is_empty() {
+            break;
+        }
+    }
+
+    let duration_sec = total_frames
+        .map(|f| f as f64 / sample_rate.max(1) as f64)
+        .filter(|d| d.is_finite() && *d > 0.0);
+
     let meta = PcmStreamMeta {
         sample_rate,
         channels,
         total_frames,
+        duration_sec,
     };
     let (tx, rx) = tokio::sync::mpsc::channel::<Result<bytes::Bytes, std::io::Error>>(8);
     let meta_clone = meta.clone();
@@ -836,8 +878,17 @@ pub fn spawn_symphonia_pcm_stream(
             return;
         }
 
-        let mut sample_buf: Option<SampleBuffer<i16>> = None;
-        let mut out_bytes = Vec::with_capacity(CHUNK_BYTES);
+        let mut out_bytes = Vec::with_capacity(CHUNK_BYTES.max(initial_pcm.len()));
+        if !initial_pcm.is_empty() {
+            out_bytes.extend_from_slice(&initial_pcm);
+            while out_bytes.len() >= CHUNK_BYTES {
+                let chunk = bytes::Bytes::copy_from_slice(&out_bytes[..CHUNK_BYTES]);
+                out_bytes.drain(..CHUNK_BYTES);
+                if tx.blocking_send(Ok(chunk)).is_err() {
+                    return;
+                }
+            }
+        }
 
         loop {
             let packet = match format.next_packet() {

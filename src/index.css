@@ -5722,8 +5722,21 @@ html.vp-compact .tl-album {
 }
 
 html.vp-compact .tl-row {
-  padding-inline: 8px;
-  gap: 10px;
+  min-height: 62px;
+  height: auto;
+  padding: 8px 10px;
+  gap: 12px;
+}
+
+/* Align row dividers with compact artwork + gap */
+html.vp-compact .tl > div > div.h-px {
+  margin-left: 68px;
+  margin-right: 10px;
+}
+
+/* Generous vertical rhythm between sections on compact screens */
+html.vp-compact .view-page section + section {
+  margin-top: 28px;
 }
 
 html.vp-compact .dl-status-col {
@@ -5741,16 +5754,26 @@ html.vp-compact .dl-status-col {
   }
 }
 
-/* Ensure touch devices always see action menu affordance without hover */
+/* Ensure touch devices always see action menu affordance with 44px hit targets */
 html.platform-touch .tl-actions {
   opacity: 1 !important;
 }
+html.platform-touch .tl-actions button,
 html.platform-touch .tl-more {
   opacity: 1 !important;
-  min-width: 36px;
-  min-height: 36px;
+  min-width: 44px;
+  min-height: 44px;
   display: grid;
   place-items: center;
+}
+/* Comfortable thumb scrubbing without thickening the visual track */
+html.platform-touch input[type="range"].slider {
+  min-height: 36px;
+  touch-action: none;
+}
+/* Slightly stronger secondary contrast inside compact lists for mobile readability */
+html.vp-compact .tl-row .text-ink-dim {
+  color: rgb(var(--ink-hi) / 0.68);
 }
 @media (hover: none) {
   .tl-actions {

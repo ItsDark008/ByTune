@@ -31,6 +31,10 @@ final class AudioStreamDecoder: NSObject, URLSessionDataDelegate {
   private var wavSampleRate: Double = 44_100
   private var wavChannels: AVAudioChannelCount = 2
   private var wavResidualByte: Data = Data()
+  private var wavConverter: AVAudioConverter?
+  private var wavConverterSampleRate: Double = 0
+  private var wavConverterChannels: AVAudioChannelCount = 0
+  private var pausedPositionSec: Double = 0
 
   private var sourceASBD = AudioStreamBasicDescription()
   private var sourceFormat: AVAudioFormat?
@@ -83,6 +87,7 @@ final class AudioStreamDecoder: NSObject, URLSessionDataDelegate {
       self.sourceURL = url
       self.isPcmWavMode = urlString.contains("pcm=1")
       self.seekBaseSeconds = max(0, seekSec)
+      self.pausedPositionSec = max(0, seekSec)
       self.knownDuration = 0
       self.lastBufferedFraction = 0
       self.streamFinished = false
@@ -112,6 +117,7 @@ final class AudioStreamDecoder: NSObject, URLSessionDataDelegate {
   func pause() {
     queue.async { [weak self] in
       guard let self = self else { return }
+      self.pausedPositionSec = self.currentPosition()
       self.isPlaying = false
       self.playingStateEmitted = false
       self.playerNode.pause()
@@ -127,6 +133,7 @@ final class AudioStreamDecoder: NSObject, URLSessionDataDelegate {
       self.streamGeneration += 1
       self.cancelTaskAndFlushPlayer()
       self.seekBaseSeconds = target
+      self.pausedPositionSec = target
       self.framesScheduled = 0
       self.streamFinished = false
       self.playingStateEmitted = false
@@ -175,14 +182,18 @@ final class AudioStreamDecoder: NSObject, URLSessionDataDelegate {
   }
 
   func currentPosition() -> Double {
+    if !isPlaying {
+      return knownDuration > 0 ? min(pausedPositionSec, knownDuration) : pausedPositionSec
+    }
     guard let nodeTime = playerNode.lastRenderTime,
           let playerTime = playerNode.playerTime(forNodeTime: nodeTime),
           playerTime.sampleRate > 0
     else {
-      return seekBaseSeconds
+      return knownDuration > 0 ? min(seekBaseSeconds, knownDuration) : seekBaseSeconds
     }
     let elapsed = Double(playerTime.sampleTime) / playerTime.sampleRate
-    return max(0, seekBaseSeconds + max(0, elapsed))
+    let raw = max(0, seekBaseSeconds + max(0, elapsed))
+    return knownDuration > 0 ? min(raw, knownDuration) : raw
   }
 
   func durationSeconds() -> Double {
@@ -223,6 +234,10 @@ final class AudioStreamDecoder: NSObject, URLSessionDataDelegate {
     wavHeaderParsed = false
     sourceFormat = nil
     converter = nil
+    wavConverter = nil
+    wavConverterSampleRate = 0
+    wavConverterChannels = 0
+    pausedPositionSec = 0
   }
 
   private func resetBufferSemaphore() {
@@ -304,6 +319,11 @@ final class AudioStreamDecoder: NSObject, URLSessionDataDelegate {
           if let chHeader = http.value(forHTTPHeaderField: "X-ByTune-Channels"),
              let ch = AVAudioChannelCount(chHeader), ch > 0 {
             self.wavChannels = ch
+          }
+          if let durHeader = http.value(forHTTPHeaderField: "X-ByTune-Duration"),
+             let dur = Double(durHeader), dur.isFinite && dur > 0 {
+            self.knownDuration = dur
+            self.onMetadata?(dur)
           }
         }
         if http.expectedContentLength > 0 {
@@ -532,23 +552,30 @@ final class AudioStreamDecoder: NSObject, URLSessionDataDelegate {
 
     if srcFmt.sampleRate == canonicalFormat.sampleRate && srcFmt.channelCount == canonicalFormat.channelCount {
       schedulePcmBuffer(srcBuf, generation: generation)
-    } else if let conv = AVAudioConverter(from: srcFmt, to: canonicalFormat) {
-      let ratio = canonicalFormat.sampleRate / max(1.0, srcFmt.sampleRate)
-      let cap = AVAudioFrameCount(max(64, Int(ceil(Double(frameCount) * ratio)) + 32))
-      if let outBuf = AVAudioPCMBuffer(pcmFormat: canonicalFormat, frameCapacity: cap) {
-        var fed = false
-        var err: NSError?
-        conv.convert(to: outBuf, error: &err) { _, outStatus in
-          if fed {
-            outStatus.pointee = .noDataNow
-            return nil
+    } else {
+      if wavConverter == nil || wavConverterSampleRate != srcFmt.sampleRate || wavConverterChannels != srcFmt.channelCount {
+        wavConverter = AVAudioConverter(from: srcFmt, to: canonicalFormat)
+        wavConverterSampleRate = srcFmt.sampleRate
+        wavConverterChannels = srcFmt.channelCount
+      }
+      if let conv = wavConverter {
+        let ratio = canonicalFormat.sampleRate / max(1.0, srcFmt.sampleRate)
+        let cap = AVAudioFrameCount(max(64, Int(ceil(Double(frameCount) * ratio)) + 32))
+        if let outBuf = AVAudioPCMBuffer(pcmFormat: canonicalFormat, frameCapacity: cap) {
+          var fed = false
+          var err: NSError?
+          conv.convert(to: outBuf, error: &err) { _, outStatus in
+            if fed {
+              outStatus.pointee = .noDataNow
+              return nil
+            }
+            fed = true
+            outStatus.pointee = .haveData
+            return srcBuf
           }
-          fed = true
-          outStatus.pointee = .haveData
-          return srcBuf
-        }
-        if outBuf.frameLength > 0 {
-          schedulePcmBuffer(outBuf, generation: generation)
+          if outBuf.frameLength > 0 {
+            schedulePcmBuffer(outBuf, generation: generation)
+          }
         }
       }
     }

@@ -32,6 +32,7 @@ import { SeekBar } from "./Controls";
 import { SpNext, SpPause, SpPlay, SpPrev, SpRepeat, SpRepeatOne, SpShuffle } from "./SpotifyIcons";
 import { isAppleMobile } from "../lib/platform";
 import { useViewport } from "../lib/viewport";
+import { attachEdgeSwipeBack } from "../lib/edgeSwipeBack";
 import { trackMenuItems } from "../lib/trackActions";
 import { addSongsToPlaylists } from "../lib/devicePlaylists";
 import { rejoinRoomPlayback } from "../lib/rooms";
@@ -348,7 +349,9 @@ export function NowPlaying() {
   const open = useUI((s) => s.nowPlayingOpen);
   const close = useUI((s) => s.toggleNowPlaying);
   const [sheetTab, setSheetTab] = useState<"player" | "lyrics" | "queue">("player");
+  const sheetRef = useRef<HTMLDivElement | null>(null);
   const sheetDragStartY = useRef<number | null>(null);
+  const sheetDragStartTs = useRef<number>(0);
   const [sheetDragY, setSheetDragY] = useState(0);
   const roomView = useRoom((s) => s.view);
   const sittingOut = useRoom((s) => s.sittingOut);
@@ -496,6 +499,19 @@ export function NowPlaying() {
   // The artwork tile the lyrics panel (FsLyrics) measures its anchor against.
   const artRef = useRef<HTMLDivElement | null>(null);
 
+  // Inside the mobile sheet, left-edge swipe-back returns from Lyrics/Queue to Player
+  // without navigating the underlying route.
+  useEffect(() => {
+    if (!open || !useSheet || sheetTab === "player") return;
+    const el = sheetRef.current;
+    if (!el) return;
+    return attachEdgeSwipeBack({
+      surfaceEl: el,
+      getAction: () => "nav-back",
+      onCommit: () => setSheetTab("player"),
+    });
+  }, [open, useSheet, sheetTab]);
+
   // YouTube's rule: while music plays and the pointer rests, the controls
   // and the cursor go and the room re-centres on the whole screen (the
   // .fs-idle rules in index.css); a move brings them back. Paused, or under
@@ -535,14 +551,37 @@ export function NowPlaying() {
     const canPlay = !roomCaps.inRoom || roomCaps.canPlayback || sittingOut;
     const canSkip = !roomCaps.inRoom || roomCaps.canSkip;
     const canSeek = !roomCaps.inRoom || roomCaps.canPlayback;
+    const beginSheetDrag = (e: React.PointerEvent<HTMLDivElement>): void => {
+      if ((e.target as HTMLElement).closest('button, input[type="range"], .slider')) return;
+      sheetDragStartY.current = e.clientY;
+      sheetDragStartTs.current = e.timeStamp || performance.now();
+      e.currentTarget.setPointerCapture?.(e.pointerId);
+    };
+    const moveSheetDrag = (e: React.PointerEvent<HTMLDivElement>): void => {
+      if (sheetDragStartY.current === null) return;
+      const dy = e.clientY - sheetDragStartY.current;
+      setSheetDragY(dy > 0 ? dy : 0);
+    };
+    const endSheetDrag = (e: React.PointerEvent<HTMLDivElement>): void => {
+      if (sheetDragStartY.current === null) return;
+      const dy = e.clientY - sheetDragStartY.current;
+      const dt = Math.max(1, (e.timeStamp || performance.now()) - sheetDragStartTs.current);
+      const vy = dy / dt;
+      sheetDragStartY.current = null;
+      setSheetDragY(0);
+      if (dy > 80 || (dy > 36 && vy > 0.45)) {
+        close();
+      }
+    };
     return (
       <div
+        ref={sheetRef}
         className={`fixed inset-0 z-fullscreen overflow-hidden bg-base animate-fade-in ${
           exiting ? "fs-exiting" : ""
         }`}
         style={{
-          transform: sheetDragY > 0 ? `translateY(${sheetDragY}px)` : undefined,
-          transition: sheetDragStartY.current === null ? "transform 200ms ease" : "none",
+          transform: sheetDragY > 0 ? `translate3d(0, ${sheetDragY}px, 0)` : undefined,
+          transition: sheetDragStartY.current === null ? "transform 220ms cubic-bezier(0.22, 1, 0.36, 1)" : "none",
         }}
       >
         <FsBackdrop artwork={shown?.thumb ?? null} boost={boost} legacy={legacyMesh} playing={playing} />
@@ -558,30 +597,10 @@ export function NowPlaying() {
           {/* Sheet grabber + header */}
           <div
             className="shrink-0 touch-none"
-            onPointerDown={(e) => {
-              if ((e.target as HTMLElement).closest("button")) return;
-              sheetDragStartY.current = e.clientY;
-              e.currentTarget.setPointerCapture?.(e.pointerId);
-            }}
-            onPointerMove={(e) => {
-              if (sheetDragStartY.current === null) return;
-              const dy = e.clientY - sheetDragStartY.current;
-              setSheetDragY(dy > 0 ? dy : 0);
-            }}
-            onPointerUp={() => {
-              if (sheetDragY > 72) {
-                setSheetDragY(0);
-                sheetDragStartY.current = null;
-                close();
-              } else {
-                setSheetDragY(0);
-                sheetDragStartY.current = null;
-              }
-            }}
-            onPointerCancel={() => {
-              setSheetDragY(0);
-              sheetDragStartY.current = null;
-            }}
+            onPointerDown={beginSheetDrag}
+            onPointerMove={moveSheetDrag}
+            onPointerUp={endSheetDrag}
+            onPointerCancel={endSheetDrag}
           >
             <div className={`${isCompactLandscape ? "pt-1.5 pb-0.5" : "pt-2 pb-1"} flex justify-center`}>
               <span className="w-10 h-1 rounded-full bg-white/30" />
@@ -804,9 +823,15 @@ export function NowPlaying() {
               </div>
             </div>
           ) : sheetTab === "player" ? (
-            <div className="flex-1 min-h-0 flex flex-col justify-between px-6 pt-3 pb-4 overflow-y-auto">
-              {/* Centered square artwork */}
-              <div className="flex-1 min-h-[160px] flex items-center justify-center py-2">
+            <div className="flex-1 min-h-0 flex flex-col justify-between px-6 pt-2 pb-5 overflow-y-auto">
+              {/* Centered square artwork (also supports swipe-down to dismiss) */}
+              <div
+                className="flex-1 min-h-[156px] flex items-center justify-center py-2 touch-none"
+                onPointerDown={beginSheetDrag}
+                onPointerMove={moveSheetDrag}
+                onPointerUp={endSheetDrag}
+                onPointerCancel={endSheetDrag}
+              >
                 <div
                   className={`relative w-[min(78vw,40vh,360px)] aspect-square rounded-2xl overflow-hidden shadow-art art-hairline bg-white/[0.04] transition-transform duration-300 ${
                     playing ? "scale-100" : "scale-[0.93]"
@@ -841,7 +866,7 @@ export function NowPlaying() {
               </div>
 
               {/* Metadata & controls */}
-              <div className="shrink-0 space-y-5 pt-2">
+              <div className="shrink-0 space-y-4 pt-2">
                 <div className="flex items-center gap-3 min-w-0">
                   <div className="min-w-0 flex-1">
                     <div className="font-display text-[22px] font-extrabold tracking-tight text-white truncate">
@@ -871,7 +896,7 @@ export function NowPlaying() {
 
                 {/* Seekbar */}
                 <div className="py-1">
-                  <SeekBar disabled={!canSeek} disabledTitle="Only the host or DJs can seek in this room" />
+                  <SeekBar large disabled={!canSeek} disabledTitle="Only the host or DJs can seek in this room" />
                 </div>
 
                 {/* Primary transport */}
@@ -936,7 +961,7 @@ export function NowPlaying() {
                   <button
                     type="button"
                     onClick={() => setSheetTab("lyrics")}
-                    className="px-3.5 h-9 rounded-full bg-white/[0.08] text-[12.5px] font-semibold text-white/85"
+                    className="px-4 h-10 min-w-[44px] rounded-full bg-white/[0.08] text-[13px] font-semibold text-white/90"
                   >
                     Lyrics
                   </button>
@@ -947,7 +972,7 @@ export function NowPlaying() {
                         close();
                         useUI.getState().navigate({ name: "room" });
                       }}
-                      className="inline-flex items-center gap-1.5 px-3 h-9 rounded-full bg-white/[0.08] text-[12.5px] font-semibold text-white/90"
+                      className="inline-flex items-center gap-1.5 px-3.5 h-10 min-w-[44px] rounded-full bg-white/[0.08] text-[13px] font-semibold text-white/90"
                     >
                       <Users className="w-3.5 h-3.5" />
                       <span>{roomView.state.members.length}</span>
@@ -957,7 +982,7 @@ export function NowPlaying() {
                     <button
                       type="button"
                       onClick={rejoinRoomPlayback}
-                      className="inline-flex items-center gap-1.5 px-3.5 h-9 rounded-full bg-white text-black text-[12.5px] font-semibold"
+                      className="inline-flex items-center gap-1.5 px-4 h-10 min-w-[44px] rounded-full bg-white text-black text-[13px] font-semibold"
                     >
                       <Play className="w-3 h-3 fill-current" />
                       <span>Rejoin</span>
@@ -966,7 +991,7 @@ export function NowPlaying() {
                     <button
                       type="button"
                       onClick={() => setSheetTab("queue")}
-                      className="px-3.5 h-9 rounded-full bg-white/[0.08] text-[12.5px] font-semibold text-white/85"
+                      className="px-4 h-10 min-w-[44px] rounded-full bg-white/[0.08] text-[13px] font-semibold text-white/90"
                     >
                       Queue
                     </button>

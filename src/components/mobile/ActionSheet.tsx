@@ -6,6 +6,7 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { Check, ChevronLeft, ChevronRight } from "lucide-react";
 import { Artwork } from "../primitives";
+import { attachEdgeSwipeBack } from "../../lib/edgeSwipeBack";
 import type { ContextMenuState, MenuItem } from "../../stores/ui";
 
 interface StackFrame {
@@ -21,6 +22,7 @@ export function ActionSheet({
   onClose: () => void;
 }) {
   const [stack, setStack] = useState<StackFrame[]>([]);
+  const sheetRef = useRef<HTMLDivElement | null>(null);
   const dragStartY = useRef<number | null>(null);
   const [dragOffset, setDragOffset] = useState(0);
 
@@ -28,6 +30,17 @@ export function ActionSheet({
     setStack([]);
     setDragOffset(0);
   }, [menu]);
+
+  // Allow left-edge swipe-back to pop nested ActionSheet submenus.
+  useEffect(() => {
+    const el = sheetRef.current;
+    if (!el || stack.length === 0) return;
+    return attachEdgeSwipeBack({
+      surfaceEl: el,
+      getAction: () => (stack.length > 0 ? "nav-back" : "none"),
+      onCommit: () => setStack((prev) => prev.slice(0, -1)),
+    });
+  }, [stack.length]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
@@ -78,6 +91,7 @@ export function ActionSheet({
 
       {/* Bottom sheet */}
       <div
+        ref={sheetRef}
         role="menu"
         aria-label={current?.title || subject?.title || "Actions"}
         className="relative z-10 w-full rounded-t-[24px] bg-[#18181b] border-t border-white/10 max-h-[82vh] flex flex-col shadow-float animate-rise-in"

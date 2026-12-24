@@ -428,15 +428,17 @@ async fn serve_local_file_pcm(
     let stream = futures_util::stream::unfold(rx, |mut rx| async move {
         rx.recv().await.map(|item| (item.map(Frame::data), rx))
     });
-    Response::builder()
+    let mut builder = Response::builder()
         .status(StatusCode::OK)
         .header(ACCESS_CONTROL_ALLOW_ORIGIN, "*")
         .header(CACHE_CONTROL, "no-store")
         .header(CONTENT_TYPE, "audio/wav")
         .header("x-bytune-sample-rate", meta.sample_rate.to_string())
-        .header("x-bytune-channels", meta.channels.to_string())
-        .body(BodyExt::boxed(StreamBody::new(stream)))
-        .unwrap()
+        .header("x-bytune-channels", meta.channels.to_string());
+    if let Some(dur) = meta.duration_sec {
+        builder = builder.header("x-bytune-duration", format!("{dur:.3}"));
+    }
+    builder.body(BodyExt::boxed(StreamBody::new(stream))).unwrap()
 }
 
 async fn fetch_upstream(

@@ -120,7 +120,15 @@ export interface PlatformRuntime {
   onStreamResolved?(
     videoId: string,
     maxKbps: number | undefined,
-    stream: { url: string; mime: string; lufs: number | null; itag?: number; clen?: number }
+    stream: {
+      url: string;
+      mime: string;
+      lufs: number | null;
+      itag?: number;
+      clen?: number;
+      durationSec?: number;
+      client?: string;
+    }
   ): void;
 }
 

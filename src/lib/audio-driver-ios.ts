@@ -9,6 +9,7 @@
  */
 import { invoke as rawInvoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { clampPlaybackPosition, readDurationHint, sanitizePlaybackDuration } from "./audio-duration";
 import type {
   AudioDeckDriver,
   AudioDeckEvent,
@@ -49,6 +50,7 @@ interface DeckMirrorState {
   volume: number;
   currentTime: number;
   duration: number;
+  expectedDuration: number;
   playbackRate: number;
   ended: boolean;
   readyState: number;
@@ -67,6 +69,7 @@ function createMirror(id: 0 | 1): { state: DeckMirrorState; emit: (ev: AudioDeck
     volume: 1,
     currentTime: 0,
     duration: 0,
+    expectedDuration: 0,
     playbackRate: 1,
     ended: false,
     readyState: 0,
@@ -96,7 +99,8 @@ function createMirror(id: 0 | 1): { state: DeckMirrorState; emit: (ev: AudioDeck
       state.ended = false;
       state.errorCode = null;
       state.currentTime = 0;
-      state.duration = 0;
+      state.expectedDuration = readDurationHint(url);
+      state.duration = state.expectedDuration;
       state.playedAccSec = 0;
       state.lastReportedTime = 0;
       state.bufferedFrac = -1;
@@ -171,6 +175,7 @@ function createMirror(id: 0 | 1): { state: DeckMirrorState; emit: (ev: AudioDeck
       state.ended = false;
       state.errorCode = null;
       state.currentTime = 0;
+      state.expectedDuration = 0;
       state.duration = 0;
       state.readyState = 0;
       state.playedAccSec = 0;
@@ -230,8 +235,14 @@ export function createIosAudioDeckDriver(): AudioDeckDriver {
       ({ payload }) => {
         if (!payload) return;
         const m = getMirror(payload.deck);
-        const ct = Number.isFinite(payload.currentTime) ? Math.max(0, payload.currentTime) : m.state.currentTime;
-        const dur = Number.isFinite(payload.duration) && payload.duration > 0 ? payload.duration : m.state.duration;
+        const rawDur = Number.isFinite(payload.duration) && payload.duration > 0 ? payload.duration : 0;
+        const sanitized = sanitizePlaybackDuration(
+          rawDur > 0 ? rawDur : m.state.duration,
+          m.state.expectedDuration
+        );
+        const dur = sanitized.duration > 0 ? sanitized.duration : m.state.duration;
+        const rawCt = Number.isFinite(payload.currentTime) ? Math.max(0, payload.currentTime) : m.state.currentTime;
+        const ct = clampPlaybackPosition(rawCt, dur);
         const delta = ct - m.state.lastReportedTime;
         if (delta > 0 && delta < 2.5) {
           m.state.playedAccSec += delta;

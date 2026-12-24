@@ -3,6 +3,7 @@ import { BottomTabBar } from "./components/mobile/BottomTabBar";
 import { MiniPlayerBar } from "./components/mobile/MiniPlayerBar";
 import { isAppleMobile, isTouch } from "./lib/platform";
 import { useTouchContextMenu } from "./lib/useTouchContextMenu";
+import { attachEdgeSwipeBack, resolveEdgeSwipeAction } from "./lib/edgeSwipeBack";
 import { useViewport } from "./lib/viewport";
 import { ContextMenu } from "./components/ContextMenu";
 import { Dialog } from "./components/primitives";
@@ -340,6 +341,8 @@ export default function App() {
   const pendingScroll = useUI((s) => s.pendingScroll);
   const lyricsCenter = useUI((s) => s.lyricsCenter);
   const shellRef = useRef<HTMLDivElement | null>(null);
+  const mainPaneRef = useRef<HTMLElement | null>(null);
+  const edgeShadowRef = useRef<HTMLDivElement | null>(null);
   const viewScrollRef = useRef<HTMLDivElement | null>(null);
   const session = useSession();
   const panelDrop = usePanelDrop();
@@ -356,6 +359,31 @@ export default function App() {
       setMediumRightOpen(false);
     }
   }, [isMedium]);
+
+  // Native-feel iOS edge swipe-back gesture (left edge -> right). Zero setState per frame.
+  useEffect(() => {
+    if (!isTouch && !isAppleMobile) return;
+    const surfaceEl = mainPaneRef.current;
+    if (!surfaceEl) return;
+    return attachEdgeSwipeBack({
+      surfaceEl,
+      shadowEl: edgeShadowRef.current,
+      getAction: () => {
+        const ui = useUI.getState();
+        return resolveEdgeSwipeAction({
+          navPastLength: ui.navPast.length,
+          lyricsCenter: ui.lyricsCenter,
+          nowPlayingOpen: ui.nowPlayingOpen,
+          hasBlockingOverlay: hasBlockingOverlay(ui),
+        });
+      },
+      onCommit: (action) => {
+        const ui = useUI.getState();
+        if (action === "lyrics-close") ui.toggleLyrics();
+        else if (action === "nav-back") ui.goBack();
+      },
+    });
+  }, [session.loaded, session.mode, isCompact, isMedium]);
   // In medium mode, opening queue/room drawer also opens the slide-over RightRail.
   useEffect(() => {
     if (isMedium && (rightPanel === "queue" || rightPanel === "room") && !(viewName === "room" && rightRailHiddenInRoom)) {
@@ -527,13 +555,14 @@ export default function App() {
   // Usernames are retiring with ByTune accounts: an account that never picked one goes straight in (and is offered the move).
 
   const pagePaddingClass = isCompact
-    ? "view-page animate-rise-in px-4 pt-3 pb-4"
+    ? "view-page animate-rise-in px-4 pt-3.5 pb-10"
     : isMedium
       ? "view-page animate-rise-in px-6 pt-4 pb-5"
       : "view-page animate-rise-in px-10 pt-5 pb-6";
 
   const mainPane = (
     <main
+      ref={mainPaneRef}
       className={`flex-1 min-w-0 flex flex-col bg-surface overflow-hidden relative ${
         isCompact ? "rounded-xl" : "rounded-2xl"
       }`}
@@ -604,12 +633,20 @@ export default function App() {
           <>
             <TopBar />
             <div
-              className="flex-1 min-h-0 flex flex-col pb-1 overflow-hidden"
+              className="flex-1 min-h-0 flex flex-col pb-2 overflow-hidden relative"
               style={{
-                paddingLeft: "calc(6px + var(--safe-left))",
-                paddingRight: "calc(6px + var(--safe-right))",
+                paddingLeft: "calc(8px + var(--safe-left))",
+                paddingRight: "calc(8px + var(--safe-right))",
               }}
             >
+              <div
+                ref={edgeShadowRef}
+                aria-hidden
+                className="pointer-events-none fixed inset-y-0 left-0 w-6 z-chrome opacity-0"
+                style={{
+                  background: "linear-gradient(to left, rgb(0 0 0 / 0.35), transparent)",
+                }}
+              />
               {mainPane}
             </div>
             <MiniPlayerBar />

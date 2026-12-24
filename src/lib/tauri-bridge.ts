@@ -12,6 +12,7 @@
 import { invoke as rawInvoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { appendDurationHint } from "./audio-duration";
 import type { ByTuneApi, LocalTrack, UpdateState } from "../shared/api";
 import type {
   ApplePlaylistInfo,
@@ -186,6 +187,12 @@ function createMobileBackendClient(platform: string) {
   };
 }
 
+const lastResolvedClient = new Map<string, string>();
+
+export function getLastResolvedClient(id: string): string | undefined {
+  return lastResolvedClient.get(id);
+}
+
 export function createTauriApi(runtime?: InjectedRuntime): ByTuneApi {
   const platform = runtime?.platform || detectPlatformFallback();
   const isMobilePlatform = platform === "ios" || platform === "ipados" || platform === "android";
@@ -253,9 +260,14 @@ export function createTauriApi(runtime?: InjectedRuntime): ByTuneApi {
         if (forceRotate) {
           await sidecar("stream:retry", id).catch(() => undefined);
         }
-        let resolved: { url?: string; mime?: string } | null = null;
+        let resolved: { url?: string; mime?: string; durationSec?: number; client?: string } | null = null;
         try {
-          resolved = await sidecar<{ url?: string; mime?: string }>("stream:resolve", id, forceRotate, maxKbps);
+          resolved = await sidecar<{ url?: string; mime?: string; durationSec?: number; client?: string }>(
+            "stream:resolve",
+            id,
+            forceRotate,
+            maxKbps
+          );
         } catch (err) {
           const msg = err instanceof Error ? err.message : String(err ?? "stream resolve failed");
           console.error(`[bytune-ios] stream:resolve failed for ${id}: ${msg}`);
@@ -271,7 +283,15 @@ export function createTauriApi(runtime?: InjectedRuntime): ByTuneApi {
             `[bytune-ios] Non-MP4 stream selected for ${id} (${resolved.mime}); AVPlayer may reject this codec on iOS.`
           );
         }
-        return invoke<string>("music_stream", { id, forceRotate: false, quality });
+        if (resolved.client) {
+          lastResolvedClient.set(id, resolved.client);
+          if (lastResolvedClient.size > 128) {
+            const oldest = lastResolvedClient.keys().next().value;
+            if (oldest !== undefined) lastResolvedClient.delete(oldest);
+          }
+        }
+        const proxyUrl = await invoke<string>("music_stream", { id, forceRotate: false, quality });
+        return appendDurationHint(proxyUrl, resolved.durationSec);
       }
       return invoke<string>("music_stream", { id, forceRotate, quality });
     },

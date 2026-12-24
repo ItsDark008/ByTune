@@ -1208,6 +1208,10 @@ export interface ResolvedStream {
   /** the picked file (see PickedAudio) */
   itag?: number;
   clen?: number;
+  /** Authoritative track duration in seconds from InnerTube metadata. */
+  durationSec?: number;
+  /** InnerTube client that resolved this stream (for diagnostics). */
+  client?: string;
 }
 
 /**
@@ -1274,6 +1278,8 @@ export function resolveStream(
             lufs: picked.lufs,
             itag: picked.itag,
             clen: picked.clen,
+            ...(picked.durationSec ? { durationSec: picked.durationSec } : {}),
+            client,
           };
           const ts = Date.now();
           for (const [k, entry] of resolveCache) {

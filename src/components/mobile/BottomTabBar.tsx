@@ -89,7 +89,7 @@ export function BottomTabBar() {
         paddingRight: "var(--safe-right)",
       }}
     >
-      <div className={`flex items-stretch px-1 ${isCompactLandscape ? "h-[44px]" : "h-[56px]"}`}>
+      <div className={`flex items-stretch px-1.5 ${isCompactLandscape ? "h-[46px]" : "h-[60px]"}`}>
         {TABS.map((tab) => {
           const active = tab.matches(viewName);
           const Icon = tab.icon;
@@ -100,13 +100,13 @@ export function BottomTabBar() {
               type="button"
               onClick={() => navigate({ name: tab.id })}
               aria-current={active ? "page" : undefined}
-              className={`relative flex-1 min-w-0 flex items-center justify-center rounded-xl transition-colors active:scale-95 ${
-                isCompactLandscape ? "min-h-[38px] flex-row gap-1.5" : "min-h-[44px] flex-col gap-0.5"
-              } ${active ? "text-ink-hi" : "text-ink-dim"}`}
+              className={`relative flex-1 min-w-0 min-h-[44px] flex items-center justify-center rounded-xl transition-colors active:scale-95 ${
+                isCompactLandscape ? "flex-row gap-1.5" : "flex-col gap-1"
+              } ${active ? "text-ink-hi" : "text-ink-hi/55"}`}
             >
               <span className="relative">
                 <Icon
-                  className={isCompactLandscape ? "w-[18px] h-[18px]" : "w-[21px] h-[21px]"}
+                  className={isCompactLandscape ? "w-[18px] h-[18px]" : "w-[22px] h-[22px]"}
                   strokeWidth={active ? 2.4 : 1.9}
                 />
                 {isRoom && inRoom && (
@@ -120,7 +120,7 @@ export function BottomTabBar() {
               </span>
               <span
                 className={`font-medium leading-none truncate max-w-full px-0.5 ${
-                  isCompactLandscape ? "text-[11.5px]" : "text-[10.5px]"
+                  isCompactLandscape ? "text-[11.5px]" : "text-[11px]"
                 }`}
               >
                 {tab.label}
