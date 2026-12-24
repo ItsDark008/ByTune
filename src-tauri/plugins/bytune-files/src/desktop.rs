@@ -14,46 +14,46 @@ pub fn init<R: Runtime, C: DeserializeOwned>(
 pub struct ByTuneFiles<R: Runtime>(PhantomData<fn() -> R>);
 
 impl<R: Runtime> ByTuneFiles<R> {
-    pub fn pick_folder(&self) -> Result<PickFolderResult, String> {
+    pub async fn pick_folder(&self) -> Result<PickFolderResult, String> {
         Ok(PickFolderResult {
             path: None,
             cancelled: Some(true),
         })
     }
-    pub fn pick_audio_files(&self) -> Result<PickAudioFilesResult, String> {
+    pub async fn pick_audio_files(&self) -> Result<PickAudioFilesResult, String> {
         Ok(PickAudioFilesResult {
             paths: vec![],
             cancelled: Some(true),
         })
     }
-    pub fn resolve_bookmarks(&self) -> Result<Vec<String>, String> {
+    pub async fn resolve_bookmarks(&self) -> Result<Vec<String>, String> {
         Ok(vec![])
     }
-    pub fn keychain_get(&self, _args: KeychainKeyArgs) -> Result<Option<String>, String> {
+    pub async fn keychain_get(&self, _args: KeychainKeyArgs) -> Result<Option<String>, String> {
         Ok(None)
     }
-    pub fn keychain_set(&self, _args: KeychainSetArgs) -> Result<(), String> {
+    pub async fn keychain_set(&self, _args: KeychainSetArgs) -> Result<(), String> {
         Ok(())
     }
-    pub fn keychain_delete(&self, _args: KeychainKeyArgs) -> Result<(), String> {
+    pub async fn keychain_delete(&self, _args: KeychainKeyArgs) -> Result<(), String> {
         Ok(())
     }
-    pub fn share_text(&self, _args: ShareTextArgs) -> Result<(), String> {
+    pub async fn share_text(&self, _args: ShareTextArgs) -> Result<(), String> {
         Ok(())
     }
-    pub fn share_image(&self, _args: ImageArgs) -> Result<(), String> {
+    pub async fn share_image(&self, _args: ImageArgs) -> Result<(), String> {
         Ok(())
     }
-    pub fn save_image_to_photos(&self, _args: ImageArgs) -> Result<SaveImageResult, String> {
+    pub async fn save_image_to_photos(&self, _args: ImageArgs) -> Result<SaveImageResult, String> {
         Ok(SaveImageResult {
             path: None,
             cancelled: Some(true),
         })
     }
-    pub fn copy_image(&self, _args: ImageArgs) -> Result<bool, String> {
+    pub async fn copy_image(&self, _args: ImageArgs) -> Result<bool, String> {
         Ok(false)
     }
-    pub fn trigger_haptic(&self, _args: HapticArgs) -> Result<(), String> {
+    pub async fn trigger_haptic(&self, _args: HapticArgs) -> Result<(), String> {
         Ok(())
     }
 }

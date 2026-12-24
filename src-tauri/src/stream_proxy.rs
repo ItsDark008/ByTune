@@ -47,6 +47,8 @@ pub struct ResolvedStream {
     pub lufs: Option<f64>,
     pub itag: Option<u32>,
     pub clen: Option<u64>,
+    #[serde(default)]
+    pub user_agent: Option<String>,
 }
 
 pub trait StreamBackend: Send + Sync + 'static {
@@ -111,6 +113,9 @@ impl StreamProxy {
 
         let client = reqwest::Client::builder()
             .connect_timeout(UPSTREAM_TIMEOUT)
+            .no_gzip()
+            .no_brotli()
+            .no_deflate()
             .pool_max_idle_per_host(2)
             .pool_idle_timeout(Duration::from_secs(30))
             .build()
@@ -438,8 +443,10 @@ async fn fetch_upstream(
     client: &reqwest::Client,
     stream_url: &str,
     range: Option<&str>,
+    user_agent: Option<&str>,
 ) -> Result<reqwest::Response, String> {
-    let mut req = client.get(stream_url).header(USER_AGENT, CHROME_UA);
+    let ua = user_agent.filter(|s| !s.is_empty()).unwrap_or(CHROME_UA);
+    let mut req = client.get(stream_url).header(USER_AGENT, ua);
     if let Some(r) = range {
         req = req.header(RANGE, r);
     }
@@ -557,7 +564,14 @@ async fn handle_request(
         Err(_) => return text_response(StatusCode::BAD_GATEWAY, "proxy error"),
     };
 
-    let mut upstream = match fetch_upstream(&inner.client, &stream.url, range.as_deref()).await {
+    let mut upstream = match fetch_upstream(
+        &inner.client,
+        &stream.url,
+        range.as_deref(),
+        stream.user_agent.as_deref(),
+    )
+    .await
+    {
         Ok(r) => r,
         Err(_) => return text_response(StatusCode::BAD_GATEWAY, "proxy error"),
     };
@@ -565,7 +579,14 @@ async fn handle_request(
     if upstream.status() == reqwest::StatusCode::FORBIDDEN {
         if let Ok(fresh) = inner.backend.resolve_stream(tid.clone(), true, max_kbps).await {
             stream = fresh;
-            match fetch_upstream(&inner.client, &stream.url, range.as_deref()).await {
+            match fetch_upstream(
+                &inner.client,
+                &stream.url,
+                range.as_deref(),
+                stream.user_agent.as_deref(),
+            )
+            .await
+            {
                 Ok(r) => upstream = r,
                 Err(_) => return text_response(StatusCode::BAD_GATEWAY, "proxy error"),
             }
@@ -613,14 +634,21 @@ async fn handle_request(
         .header(ACCESS_CONTROL_ALLOW_ORIGIN, "*")
         .header(CACHE_CONTROL, "no-store");
 
+    let mut saw_accept_ranges = false;
     for h in PASSTHROUGH_HEADERS {
         if let Some(val) = upstream.headers().get(h) {
             if let Ok(s) = val.to_str() {
                 if let Ok(hv) = HeaderValue::from_str(s) {
+                    if h == "accept-ranges" {
+                        saw_accept_ranges = true;
+                    }
                     builder = builder.header(h, hv);
                 }
             }
         }
+    }
+    if !saw_accept_ranges {
+        builder = builder.header(ACCEPT_RANGES, "bytes");
     }
 
     // Stream upstream chunks with a 20s idle watchdog and backpressure.
@@ -835,6 +863,7 @@ mod tests {
             lufs: Some(-14.2),
             itag: Some(251),
             clen: Some(1000),
+            user_agent: None,
         });
         streams.push_back(ResolvedStream {
             url: format!("http://127.0.0.1:{up_port}/b"),
@@ -842,6 +871,7 @@ mod tests {
             lufs: Some(-14.2),
             itag: Some(140),
             clen: Some(900),
+            user_agent: None,
         });
 
         let backend = Arc::new(MockBackend {
@@ -887,6 +917,7 @@ mod tests {
             lufs: None,
             itag: Some(140),
             clen: Some(6),
+            user_agent: None,
         });
         streams.push_back(ResolvedStream {
             url: format!("http://127.0.0.1:{up_port}/fresh"),
@@ -894,6 +925,7 @@ mod tests {
             lufs: None,
             itag: Some(140),
             clen: Some(6),
+            user_agent: None,
         });
 
         let backend = Arc::new(MockBackend {
@@ -920,6 +952,7 @@ mod tests {
             lufs: Some(-13.5),
             itag: Some(140),
             clen: Some(100),
+            user_agent: None,
         });
         let backend = Arc::new(MockBackend {
             local_map: HashMap::new(),
@@ -988,6 +1021,72 @@ mod tests {
         assert_eq!(&seek_bytes[0..4], b"RIFF");
         assert_eq!(&seek_bytes[8..12], b"WAVE");
         assert!(seek_bytes.len() <= bytes.len());
+
+        let _ = std::fs::remove_dir_all(&tmp_dir);
+    }
+
+    #[tokio::test]
+    async fn avurlasset_probe_range_0_1_returns_206_with_exact_headers() {
+        // 1. Local file path
+        let tmp_dir = std::env::temp_dir().join(format!(
+            "bytune-probe-range-test-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&tmp_dir).unwrap();
+        let file = tmp_dir.join("probe.m4a");
+        std::fs::write(&file, b"ABCDEFGH12345678").unwrap();
+
+        let mut local_map = HashMap::new();
+        local_map.insert("local:probe".to_string(), file.to_string_lossy().to_string());
+
+        // 2. Upstream proxy path (upstream omits Accept-Ranges to test proxy fallback)
+        let up_port = spawn_mock_upstream(|req| {
+            let range = req.headers().get(RANGE).and_then(|v| v.to_str().ok()).unwrap_or("");
+            if range == "bytes=0-1" {
+                return Response::builder()
+                    .status(StatusCode::PARTIAL_CONTENT)
+                    .header(CONTENT_TYPE, "audio/mp4")
+                    .header(CONTENT_RANGE, "bytes 0-1/16")
+                    .header(CONTENT_LENGTH, "2")
+                    .body(Full::new(Bytes::from_static(b"AB")).map_err(|never| match never {}).boxed())
+                    .unwrap();
+            }
+            text_response(StatusCode::BAD_REQUEST, "unexpected range")
+        })
+        .await;
+
+        let mut streams = VecDeque::new();
+        streams.push_back(ResolvedStream {
+            url: format!("http://127.0.0.1:{up_port}/audio"),
+            mime: "audio/mp4".into(),
+            lufs: None,
+            itag: Some(140),
+            clen: Some(16),
+            user_agent: None,
+        });
+
+        let backend = Arc::new(MockBackend {
+            local_map,
+            streams: std::sync::Mutex::new(streams),
+            resolve_calls: AtomicUsize::new(0),
+        });
+        let proxy = StreamProxy::start(backend).await.unwrap();
+        let client = reqwest::Client::new();
+
+        for url in [
+            proxy.proxy_url_for_local("local:probe"),
+            proxy.proxy_url_for("dQw4w9WgXcQ", false, None),
+        ] {
+            let res = client.get(&url).header("Range", "bytes=0-1").send().await.unwrap();
+            assert_eq!(res.status(), 206);
+            assert_eq!(res.headers().get("accept-ranges").and_then(|v| v.to_str().ok()), Some("bytes"));
+            assert_eq!(res.headers().get("content-range").and_then(|v| v.to_str().ok()), Some("bytes 0-1/16"));
+            assert_eq!(res.headers().get("content-length").and_then(|v| v.to_str().ok()), Some("2"));
+            assert_eq!(res.bytes().await.unwrap().len(), 2);
+        }
 
         let _ = std::fs::remove_dir_all(&tmp_dir);
     }

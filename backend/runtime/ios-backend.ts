@@ -425,7 +425,14 @@ export function createIosBackendHost(opts: IosBackendHostOptions) {
         const id = strArg(params[0]);
         const refresh = params[1] === true;
         const maxKbps = typeof params[2] === "number" ? params[2] : undefined;
-        return s.music.resolveStream(id, refresh, maxKbps, true);
+        const resolved = await s.music.resolveStream(id, refresh, maxKbps, true);
+        // Ensure MobileQueueCache is populated before the caller hits music_stream / StreamProxy.
+        await invokeRust("mobile_stream_cache_put", {
+          videoId: id,
+          maxKbps: maxKbps ?? null,
+          stream: resolved,
+        });
+        return resolved;
       }
       case "stream:retry":
         s.music.retryStream(strArg(params[0]));

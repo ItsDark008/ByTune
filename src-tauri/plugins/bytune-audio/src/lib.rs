@@ -17,42 +17,42 @@ pub use mobile::ByTuneAudio;
 use models::*;
 
 #[tauri::command]
-fn load_deck<R: Runtime>(_app: AppHandle<R>, audio: State<'_, ByTuneAudio<R>>, deck: u8, url: String) -> Result<(), String> {
-    audio.load_deck(LoadDeckArgs { deck, url })
+async fn load_deck<R: Runtime>(_app: AppHandle<R>, audio: State<'_, ByTuneAudio<R>>, deck: u8, url: String) -> Result<(), String> {
+    audio.load_deck(LoadDeckArgs { deck, url }).await
 }
 
 #[tauri::command]
-fn play_deck<R: Runtime>(_app: AppHandle<R>, audio: State<'_, ByTuneAudio<R>>, deck: u8) -> Result<(), String> {
-    audio.play_deck(DeckArgs { deck })
+async fn play_deck<R: Runtime>(_app: AppHandle<R>, audio: State<'_, ByTuneAudio<R>>, deck: u8) -> Result<(), String> {
+    audio.play_deck(DeckArgs { deck }).await
 }
 
 #[tauri::command]
-fn pause_deck<R: Runtime>(_app: AppHandle<R>, audio: State<'_, ByTuneAudio<R>>, deck: u8) -> Result<(), String> {
-    audio.pause_deck(DeckArgs { deck })
+async fn pause_deck<R: Runtime>(_app: AppHandle<R>, audio: State<'_, ByTuneAudio<R>>, deck: u8) -> Result<(), String> {
+    audio.pause_deck(DeckArgs { deck }).await
 }
 
 #[tauri::command]
-fn seek_deck<R: Runtime>(_app: AppHandle<R>, audio: State<'_, ByTuneAudio<R>>, deck: u8, position: f64) -> Result<(), String> {
-    audio.seek_deck(SeekDeckArgs { deck, position })
+async fn seek_deck<R: Runtime>(_app: AppHandle<R>, audio: State<'_, ByTuneAudio<R>>, deck: u8, position: f64) -> Result<(), String> {
+    audio.seek_deck(SeekDeckArgs { deck, position }).await
 }
 
 #[tauri::command]
-fn set_deck_volume<R: Runtime>(_app: AppHandle<R>, audio: State<'_, ByTuneAudio<R>>, deck: u8, volume: f64) -> Result<(), String> {
-    audio.set_deck_volume(SetDeckVolumeArgs { deck, volume })
+async fn set_deck_volume<R: Runtime>(_app: AppHandle<R>, audio: State<'_, ByTuneAudio<R>>, deck: u8, volume: f64) -> Result<(), String> {
+    audio.set_deck_volume(SetDeckVolumeArgs { deck, volume }).await
 }
 
 #[tauri::command]
-fn set_deck_rate<R: Runtime>(_app: AppHandle<R>, audio: State<'_, ByTuneAudio<R>>, deck: u8, rate: f64) -> Result<(), String> {
-    audio.set_deck_rate(SetDeckRateArgs { deck, rate })
+async fn set_deck_rate<R: Runtime>(_app: AppHandle<R>, audio: State<'_, ByTuneAudio<R>>, deck: u8, rate: f64) -> Result<(), String> {
+    audio.set_deck_rate(SetDeckRateArgs { deck, rate }).await
 }
 
 #[tauri::command]
-fn clear_deck<R: Runtime>(_app: AppHandle<R>, audio: State<'_, ByTuneAudio<R>>, deck: u8) -> Result<(), String> {
-    audio.clear_deck(DeckArgs { deck })
+async fn clear_deck<R: Runtime>(_app: AppHandle<R>, audio: State<'_, ByTuneAudio<R>>, deck: u8) -> Result<(), String> {
+    audio.clear_deck(DeckArgs { deck }).await
 }
 
 #[tauri::command]
-fn set_eq<R: Runtime>(
+async fn set_eq<R: Runtime>(
     _app: AppHandle<R>,
     audio: State<'_, ByTuneAudio<R>>,
     enabled: bool,
@@ -60,42 +60,46 @@ fn set_eq<R: Runtime>(
     headroom_db: f64,
     auto_headroom: bool,
 ) -> Result<(), String> {
-    audio.set_eq(SetEqArgs {
-        enabled,
-        gains,
-        headroom_db,
-        auto_headroom,
-    })
+    audio
+        .set_eq(SetEqArgs {
+            enabled,
+            gains,
+            headroom_db,
+            auto_headroom,
+        })
+        .await
 }
 
 #[tauri::command]
-fn set_headroom<R: Runtime>(_app: AppHandle<R>, audio: State<'_, ByTuneAudio<R>>, headroom_db: f64) -> Result<(), String> {
-    audio.set_headroom(SetHeadroomArgs { headroom_db })
+async fn set_headroom<R: Runtime>(_app: AppHandle<R>, audio: State<'_, ByTuneAudio<R>>, headroom_db: f64) -> Result<(), String> {
+    audio.set_headroom(SetHeadroomArgs { headroom_db }).await
 }
 
 #[tauri::command]
-fn set_now_playing<R: Runtime>(_app: AppHandle<R>, audio: State<'_, ByTuneAudio<R>>, meta: Option<NowPlayingMeta>) -> Result<(), String> {
-    audio.set_now_playing(SetNowPlayingArgs { meta })
+async fn set_now_playing<R: Runtime>(_app: AppHandle<R>, audio: State<'_, ByTuneAudio<R>>, meta: Option<NowPlayingMeta>) -> Result<(), String> {
+    audio.set_now_playing(SetNowPlayingArgs { meta }).await
 }
 
 #[tauri::command]
-fn pre_arm_next<R: Runtime>(_app: AppHandle<R>, audio: State<'_, ByTuneAudio<R>>, next: Option<PreArmPayload>) -> Result<(), String> {
-    audio.pre_arm_next(PreArmArgs { next })
+async fn pre_arm_next<R: Runtime>(_app: AppHandle<R>, audio: State<'_, ByTuneAudio<R>>, next: Option<PreArmPayload>) -> Result<(), String> {
+    audio.pre_arm_next(PreArmArgs { next }).await
 }
 
 #[tauri::command]
-fn set_queue_window<R: Runtime>(
+async fn set_queue_window<R: Runtime>(
     _app: AppHandle<R>,
     audio: State<'_, ByTuneAudio<R>>,
     items: Vec<QueueWindowItem>,
     current_index: usize,
 ) -> Result<(), String> {
-    audio.set_queue_window(SetQueueWindowArgs { items, current_index })
+    audio
+        .set_queue_window(SetQueueWindowArgs { items, current_index })
+        .await
 }
 
 #[tauri::command]
-fn open_route_picker<R: Runtime>(_app: AppHandle<R>, audio: State<'_, ByTuneAudio<R>>) -> Result<(), String> {
-    audio.open_route_picker()
+async fn open_route_picker<R: Runtime>(_app: AppHandle<R>, audio: State<'_, ByTuneAudio<R>>) -> Result<(), String> {
+    audio.open_route_picker().await
 }
 
 pub fn init<R: Runtime>() -> TauriPlugin<R> {

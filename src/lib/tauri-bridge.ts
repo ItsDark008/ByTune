@@ -247,8 +247,34 @@ export function createTauriApi(runtime?: InjectedRuntime): ByTuneApi {
     playbackEvent: (event: { type: string; track?: unknown; positionSec: number; playedSec: number; deltaMs: number }) =>
       fireAndForget(sidecar("playback:event", event)),
     statsSummary: (period: string) => sidecar("stats:summary", period),
-    getStreamUrl: (id: string, forceRotate = false, quality?: string) =>
-      invoke<string>("music_stream", { id, forceRotate, quality }),
+    getStreamUrl: async (id: string, forceRotate = false, quality?: string) => {
+      if (isMobilePlatform) {
+        const maxKbps = quality === "low" ? 64 : undefined;
+        if (forceRotate) {
+          await sidecar("stream:retry", id).catch(() => undefined);
+        }
+        let resolved: { url?: string; mime?: string } | null = null;
+        try {
+          resolved = await sidecar<{ url?: string; mime?: string }>("stream:resolve", id, forceRotate, maxKbps);
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err ?? "stream resolve failed");
+          console.error(`[bytune-ios] stream:resolve failed for ${id}: ${msg}`);
+          throw err instanceof Error ? err : new Error(msg);
+        }
+        if (!resolved?.url) {
+          const msg = `No playable stream URL resolved for ${id}`;
+          console.error(`[bytune-ios] ${msg}`);
+          throw new Error(msg);
+        }
+        if (resolved.mime && /webm|opus/i.test(resolved.mime) && !/mp4|aac/i.test(resolved.mime)) {
+          console.warn(
+            `[bytune-ios] Non-MP4 stream selected for ${id} (${resolved.mime}); AVPlayer may reject this codec on iOS.`
+          );
+        }
+        return invoke<string>("music_stream", { id, forceRotate: false, quality });
+      }
+      return invoke<string>("music_stream", { id, forceRotate, quality });
+    },
 
     // Local library & artwork
     localLibrary: () => sidecar("library:get"),

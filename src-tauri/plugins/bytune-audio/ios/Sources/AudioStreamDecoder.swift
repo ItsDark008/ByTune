@@ -46,6 +46,7 @@ final class AudioStreamDecoder: NSObject, URLSessionDataDelegate {
   private let bufferSemaphore = DispatchSemaphore(value: 6)
   private var streamFinished = false
   private var isPlaying = false
+  private var playingStateEmitted = false
   private var isCancelled = false
   private var streamGeneration: Int = 0
   private var pendingSeekRequest = false
@@ -85,6 +86,7 @@ final class AudioStreamDecoder: NSObject, URLSessionDataDelegate {
       self.knownDuration = 0
       self.lastBufferedFraction = 0
       self.streamFinished = false
+      self.playingStateEmitted = false
       self.isCancelled = false
       self.streamGeneration += 1
       self.startRequest(url: url, byteOffset: nil, seekSeconds: seekSec)
@@ -98,7 +100,12 @@ final class AudioStreamDecoder: NSObject, URLSessionDataDelegate {
       if !self.playerNode.isPlaying {
         self.playerNode.play()
       }
-      self.onState?("playing")
+      // Never emit "playing" before real PCM frames are scheduled, or audio.ts
+      // resets consecutiveFailures and loops infinitely across unplayable tracks.
+      if self.framesScheduled > 0 && !self.playingStateEmitted {
+        self.playingStateEmitted = true
+        self.onState?("playing")
+      }
     }
   }
 
@@ -106,6 +113,7 @@ final class AudioStreamDecoder: NSObject, URLSessionDataDelegate {
     queue.async { [weak self] in
       guard let self = self else { return }
       self.isPlaying = false
+      self.playingStateEmitted = false
       self.playerNode.pause()
       self.onState?("paused")
     }
@@ -121,6 +129,7 @@ final class AudioStreamDecoder: NSObject, URLSessionDataDelegate {
       self.seekBaseSeconds = target
       self.framesScheduled = 0
       self.streamFinished = false
+      self.playingStateEmitted = false
       self.isCancelled = false
 
       if self.isPcmWavMode {
@@ -205,6 +214,7 @@ final class AudioStreamDecoder: NSObject, URLSessionDataDelegate {
   private func cancelInternal() {
     isCancelled = true
     isPlaying = false
+    playingStateEmitted = false
     streamGeneration += 1
     cancelTaskAndFlushPlayer()
     closeAudioFileStream()
@@ -571,6 +581,10 @@ final class AudioStreamDecoder: NSObject, URLSessionDataDelegate {
     }
     if isPlaying && !playerNode.isPlaying {
       playerNode.play()
+    }
+    if isPlaying && !playingStateEmitted {
+      playingStateEmitted = true
+      onState?("playing")
     }
   }
 }

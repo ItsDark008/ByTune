@@ -29,11 +29,12 @@ async fn oauth_authorize<R: Runtime>(
         callback_scheme,
         state,
     })
+    .await
 }
 
 #[tauri::command]
-fn oauth_cancel<R: Runtime>(_app: AppHandle<R>, auth: State<'_, ByTuneAuth<R>>) -> Result<(), String> {
-    auth.oauth_cancel()
+async fn oauth_cancel<R: Runtime>(_app: AppHandle<R>, auth: State<'_, ByTuneAuth<R>>) -> Result<(), String> {
+    auth.oauth_cancel().await
 }
 
 #[tauri::command]
@@ -42,12 +43,12 @@ async fn mint_po_token<R: Runtime>(
     auth: State<'_, ByTuneAuth<R>>,
     visitor_data: String,
 ) -> Result<Option<String>, String> {
-    auth.mint_po_token(MintPoTokenArgs { visitor_data })
+    auth.mint_po_token(MintPoTokenArgs { visitor_data }).await
 }
 
 #[tauri::command]
-fn invalidate_po_token<R: Runtime>(_app: AppHandle<R>, auth: State<'_, ByTuneAuth<R>>) -> Result<(), String> {
-    auth.invalidate_po_token()
+async fn invalidate_po_token<R: Runtime>(_app: AppHandle<R>, auth: State<'_, ByTuneAuth<R>>) -> Result<(), String> {
+    auth.invalidate_po_token().await
 }
 
 #[tauri::command]
@@ -55,7 +56,7 @@ async fn spotify_connect<R: Runtime>(
     _app: AppHandle<R>,
     auth: State<'_, ByTuneAuth<R>>,
 ) -> Result<SpotifyConnectResult, String> {
-    auth.spotify_connect()
+    auth.spotify_connect().await
 }
 
 #[tauri::command]
@@ -63,12 +64,12 @@ async fn apple_connect<R: Runtime>(
     _app: AppHandle<R>,
     auth: State<'_, ByTuneAuth<R>>,
 ) -> Result<AppleConnectResult, String> {
-    auth.apple_connect()
+    auth.apple_connect().await
 }
 
 #[tauri::command]
-fn clear_auth_cookies<R: Runtime>(_app: AppHandle<R>, auth: State<'_, ByTuneAuth<R>>) -> Result<(), String> {
-    auth.clear_auth_cookies()
+async fn clear_auth_cookies<R: Runtime>(_app: AppHandle<R>, auth: State<'_, ByTuneAuth<R>>) -> Result<(), String> {
+    auth.clear_auth_cookies().await
 }
 
 pub fn init<R: Runtime>() -> TauriPlugin<R> {

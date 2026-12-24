@@ -454,3 +454,140 @@ test("config.ts and ios-backend readBuildEnv read __BYTUNE_*__ globals when proc
   assert.equal(env.BYTUNE_GOOGLE_IOS_CLIENT_ID, "12345.apps.googleusercontent.com");
   assert.equal(env.BYTUNE_GOOGLE_IOS_REVERSED_CLIENT_ID, "com.googleusercontent.apps.12345");
 });
+
+test("oauth.cancel skips plugin IPC when no flow is active and fires only while in-flight", async () => {
+  const calls = [];
+  let releaseAuth;
+  const rt = createIosRuntime({
+    invoke: async (cmd, args) => {
+      calls.push({ cmd, args });
+      if (cmd === "plugin:bytune-auth|oauth_authorize") {
+        return new Promise((resolve) => {
+          releaseAuth = () => resolve({ error: "access_denied" });
+        });
+      }
+      return null;
+    },
+    paths: { userData: "/data", appData: "/data", downloads: "/data/dl", music: "/data/music", appPath: "/app" },
+    locale: "en-US",
+    countryCode: "US",
+    version: "1.5.0",
+    isPackaged: true,
+    env: {
+      BYTUNE_GOOGLE_IOS_CLIENT_ID: "test.apps.googleusercontent.com",
+      BYTUNE_GOOGLE_IOS_REVERSED_CLIENT_ID: "com.googleusercontent.apps.test",
+    },
+  });
+
+  // Before any authorize() call, cancel() must be a no-op (prevents racing a new authorize()).
+  rt.oauth.cancel();
+  assert.equal(calls.filter((c) => c.cmd === "plugin:bytune-auth|oauth_cancel").length, 0);
+
+  // While authorize() is in flight, cancel() invokes the native plugin command.
+  const authPromise = rt.oauth.authorize({
+    authUrl: (r) => `https://accounts.google.com/o/oauth2/v2/auth?redirect_uri=${encodeURIComponent(r)}`,
+    state: "st1",
+  });
+  await new Promise((r) => setTimeout(r, 10));
+  rt.oauth.cancel();
+  assert.equal(calls.filter((c) => c.cmd === "plugin:bytune-auth|oauth_cancel").length, 1);
+  releaseAuth();
+  await assert.rejects(() => authPromise);
+
+  // After settling, cancel() is a no-op again.
+  rt.oauth.cancel();
+  assert.equal(calls.filter((c) => c.cmd === "plugin:bytune-auth|oauth_cancel").length, 1);
+});
+
+test("mobile getStreamUrl awaits stream:resolve (and stream:retry on forceRotate) before music_stream", async () => {
+  const events = [];
+  const bridgeBuild = await build({
+    entryPoints: [fileURLToPath(new URL("../src/lib/tauri-bridge.ts", import.meta.url))],
+    bundle: true,
+    platform: "browser",
+    format: "esm",
+    write: false,
+    logLevel: "silent",
+    define: {
+      __BYTUNE_SUPABASE_URL__: JSON.stringify(""),
+      __BYTUNE_SUPABASE_KEY__: JSON.stringify(""),
+      __BYTUNE_GOOGLE_IOS_CLIENT_ID__: JSON.stringify(""),
+      __BYTUNE_GOOGLE_IOS_REVERSED_CLIENT_ID__: JSON.stringify(""),
+    },
+    plugins: [
+      {
+        name: "mock-tauri-core",
+        setup(b) {
+          b.onResolve({ filter: /^@tauri-apps\/api\// }, (args) => ({ path: args.path, namespace: "mock" }));
+          b.onLoad({ filter: /.*/, namespace: "mock" }, (args) => {
+            if (args.path === "@tauri-apps/api/core") {
+              return {
+                contents: `export const invoke = (...a) => globalThis.__MOCK_TAURI_INVOKE__(...a);`,
+              };
+            }
+            if (args.path === "@tauri-apps/api/event") {
+              return { contents: `export const listen = async () => () => {};` };
+            }
+            return { contents: `export const getCurrentWindow = () => ({});` };
+          });
+          b.onResolve({ filter: /ios-backend$/ }, () => ({ path: "ios-backend", namespace: "mock-backend" }));
+          b.onLoad({ filter: /.*/, namespace: "mock-backend" }, () => ({
+            contents: `
+              export const createIosBackendHost = () => ({
+                async dispatch(method, params) {
+                  return globalThis.__MOCK_IOS_DISPATCH__(method, params);
+                }
+              });
+            `,
+          }));
+        },
+      },
+    ],
+  });
+
+  const modUrl = `data:text/javascript;base64,${Buffer.from(bridgeBuild.outputFiles[0].text).toString("base64")}`;
+  globalThis.__MOCK_TAURI_INVOKE__ = async (cmd, args) => {
+    events.push({ kind: "invoke", cmd, args });
+    if (cmd === "music_stream") return `http://127.0.0.1:9999/?id=${args.id}`;
+    return null;
+  };
+  globalThis.__MOCK_IOS_DISPATCH__ = async (method, params) => {
+    events.push({ kind: "sidecar", method, params });
+    if (method === "stream:resolve") {
+      if (params[0] === "FAIL0000000") throw new Error("No playable stream");
+      return { url: "https://rr1.googlevideo.com/audio", mime: 'audio/mp4; codecs="mp4a.40.2"', lufs: -12 };
+    }
+    return true;
+  };
+
+  try {
+    const { createTauriApi } = await import(modUrl);
+    const api = createTauriApi({ platform: "ios", versions: { app: "1.5.0" } });
+
+    const u1 = await api.getStreamUrl("dQw4w9WgXcQ", false, "low");
+    assert.equal(u1, "http://127.0.0.1:9999/?id=dQw4w9WgXcQ");
+    assert.deepEqual(
+      events.map((e) => (e.kind === "sidecar" ? `sidecar:${e.method}` : `invoke:${e.cmd}`)),
+      ["sidecar:stream:resolve", "invoke:music_stream"]
+    );
+    assert.deepEqual(events[0].params, ["dQw4w9WgXcQ", false, 64]);
+    assert.equal(events[1].args.forceRotate, false);
+
+    events.length = 0;
+    const u2 = await api.getStreamUrl("dQw4w9WgXcQ", true, "high");
+    assert.equal(u2, "http://127.0.0.1:9999/?id=dQw4w9WgXcQ");
+    assert.deepEqual(
+      events.map((e) => (e.kind === "sidecar" ? `sidecar:${e.method}` : `invoke:${e.cmd}`)),
+      ["sidecar:stream:retry", "sidecar:stream:resolve", "invoke:music_stream"]
+    );
+    assert.deepEqual(events[1].params, ["dQw4w9WgXcQ", true, undefined]);
+    assert.equal(events[2].args.forceRotate, false);
+
+    events.length = 0;
+    await assert.rejects(() => api.getStreamUrl("FAIL0000000", false), /No playable stream/);
+    assert.equal(events.some((e) => e.cmd === "music_stream"), false, "must not call music_stream if resolve fails");
+  } finally {
+    delete globalThis.__MOCK_TAURI_INVOKE__;
+    delete globalThis.__MOCK_IOS_DISPATCH__;
+  }
+});

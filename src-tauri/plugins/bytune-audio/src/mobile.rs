@@ -57,49 +57,50 @@ pub fn init<R: Runtime, C: DeserializeOwned>(
 pub struct ByTuneAudio<R: Runtime>(PluginHandle<R>);
 
 impl<R: Runtime> ByTuneAudio<R> {
-    fn call<T: serde::Serialize>(&self, cmd: &str, args: T) -> Result<(), String> {
+    async fn call<T: serde::Serialize>(&self, cmd: &str, args: T) -> Result<(), String> {
         self.0
-            .run_mobile_plugin::<()>(cmd, args)
+            .run_mobile_plugin_async::<()>(cmd, args)
+            .await
             .map_err(|e| format!("bytune-audio.{cmd} failed: {e}"))
     }
 
-    pub fn load_deck(&self, args: LoadDeckArgs) -> Result<(), String> {
-        self.call("loadDeck", args)
+    pub async fn load_deck(&self, args: LoadDeckArgs) -> Result<(), String> {
+        self.call("loadDeck", args).await
     }
-    pub fn play_deck(&self, args: DeckArgs) -> Result<(), String> {
-        self.call("playDeck", args)
+    pub async fn play_deck(&self, args: DeckArgs) -> Result<(), String> {
+        self.call("playDeck", args).await
     }
-    pub fn pause_deck(&self, args: DeckArgs) -> Result<(), String> {
-        self.call("pauseDeck", args)
+    pub async fn pause_deck(&self, args: DeckArgs) -> Result<(), String> {
+        self.call("pauseDeck", args).await
     }
-    pub fn seek_deck(&self, args: SeekDeckArgs) -> Result<(), String> {
-        self.call("seekDeck", args)
+    pub async fn seek_deck(&self, args: SeekDeckArgs) -> Result<(), String> {
+        self.call("seekDeck", args).await
     }
-    pub fn set_deck_volume(&self, args: SetDeckVolumeArgs) -> Result<(), String> {
-        self.call("setDeckVolume", args)
+    pub async fn set_deck_volume(&self, args: SetDeckVolumeArgs) -> Result<(), String> {
+        self.call("setDeckVolume", args).await
     }
-    pub fn set_deck_rate(&self, args: SetDeckRateArgs) -> Result<(), String> {
-        self.call("setDeckRate", args)
+    pub async fn set_deck_rate(&self, args: SetDeckRateArgs) -> Result<(), String> {
+        self.call("setDeckRate", args).await
     }
-    pub fn clear_deck(&self, args: DeckArgs) -> Result<(), String> {
-        self.call("clearDeck", args)
+    pub async fn clear_deck(&self, args: DeckArgs) -> Result<(), String> {
+        self.call("clearDeck", args).await
     }
-    pub fn set_eq(&self, args: SetEqArgs) -> Result<(), String> {
-        self.call("setEq", args)
+    pub async fn set_eq(&self, args: SetEqArgs) -> Result<(), String> {
+        self.call("setEq", args).await
     }
-    pub fn set_headroom(&self, args: SetHeadroomArgs) -> Result<(), String> {
-        self.call("setHeadroom", args)
+    pub async fn set_headroom(&self, args: SetHeadroomArgs) -> Result<(), String> {
+        self.call("setHeadroom", args).await
     }
-    pub fn set_now_playing(&self, args: SetNowPlayingArgs) -> Result<(), String> {
-        self.call("setNowPlaying", args)
+    pub async fn set_now_playing(&self, args: SetNowPlayingArgs) -> Result<(), String> {
+        self.call("setNowPlaying", args).await
     }
-    pub fn pre_arm_next(&self, args: PreArmArgs) -> Result<(), String> {
-        self.call("preArmNext", args)
+    pub async fn pre_arm_next(&self, args: PreArmArgs) -> Result<(), String> {
+        self.call("preArmNext", args).await
     }
-    pub fn set_queue_window(&self, args: SetQueueWindowArgs) -> Result<(), String> {
-        self.call("setQueueWindow", args)
+    pub async fn set_queue_window(&self, args: SetQueueWindowArgs) -> Result<(), String> {
+        self.call("setQueueWindow", args).await
     }
-    pub fn open_route_picker(&self) -> Result<(), String> {
-        self.call("openRoutePicker", serde_json::json!({}))
+    pub async fn open_route_picker(&self) -> Result<(), String> {
+        self.call("openRoutePicker", serde_json::json!({})).await
     }
 }

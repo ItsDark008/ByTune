@@ -268,22 +268,33 @@ public final class ByTuneFilesPlugin: Plugin {
 
   @objc public func saveImageToPhotos(_ invoke: Invoke) throws {
     let args = try invoke.parseArgs(ImageArgs.self)
+    var settled = false
+    let finish: (Result<[String: Any], String>) -> Void = { outcome in
+      guard !settled else { return }
+      settled = true
+      switch outcome {
+      case .success(let payload):
+        invoke.resolve(payload)
+      case .failure(let message):
+        invoke.reject(message)
+      }
+    }
     guard let data = Data(base64Encoded: args.pngBase64), let image = UIImage(data: data) else {
-      invoke.reject("Invalid PNG image data")
+      finish(.failure("Invalid PNG image data"))
       return
     }
     PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
       guard status == .authorized || status == .limited else {
-        invoke.resolve(["path": NSNull(), "cancelled": true])
+        finish(.success(["path": NSNull(), "cancelled": true]))
         return
       }
       PHPhotoLibrary.shared().performChanges({
         PHAssetChangeRequest.creationRequestForAsset(from: image)
       }) { success, error in
         if success {
-          invoke.resolve(["path": "photos://saved", "cancelled": false])
+          finish(.success(["path": "photos://saved", "cancelled": false]))
         } else {
-          invoke.reject(error?.localizedDescription ?? "Failed to save image to Photos")
+          finish(.failure(error?.localizedDescription ?? "Failed to save image to Photos"))
         }
       }
     }

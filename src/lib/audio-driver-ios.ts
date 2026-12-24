@@ -301,6 +301,9 @@ export function createIosAudioDeckDriver(): AudioDeckDriver {
   trackUnlisten(
     listen<{ deck: number; code?: number; message?: string }>("bytune-audio://error", ({ payload }) => {
       if (!payload) return;
+      console.warn(
+        `[audio-driver-ios] deck ${payload.deck} error (code=${payload.code ?? 2}): ${payload.message ?? "unknown"}`
+      );
       const m = getMirror(payload.deck);
       m.state.errorCode = typeof payload.code === "number" ? payload.code : 2;
       m.emit("error");

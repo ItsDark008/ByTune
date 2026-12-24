@@ -1168,6 +1168,7 @@ pub fn parse_innertube_player_response(
         lufs,
         itag,
         clen,
+        user_agent: None,
     })
 }
 
@@ -1179,47 +1180,109 @@ pub async fn refresh_stream_via_innertube(
     max_kbps: Option<u32>,
     prefer_mp4: bool,
 ) -> Result<ResolvedStream, String> {
-    let mut client_obj = serde_json::json!({
-        "clientName": "IOS",
-        "clientVersion": "19.45.4",
-        "deviceMake": "Apple",
-        "deviceModel": "iPhone16,2",
-        "osName": "iOS",
-        "osVersion": "18.1.0.22B83",
-        "hl": ctx.hl.clone().unwrap_or_else(|| "en".to_string()),
-        "gl": ctx.gl.clone().unwrap_or_else(|| "US".to_string()),
-    });
-    if let Some(vd) = ctx.visitor_data.as_deref().filter(|s| !s.is_empty()) {
-        client_obj["visitorData"] = Value::String(vd.to_string());
-    }
-    let mut payload = serde_json::json!({
-        "videoId": video_id,
-        "context": { "client": client_obj },
-        "contentCheckOk": true,
-        "racyCheckOk": true,
-    });
-    if let Some(pot) = ctx.po_token.as_deref().filter(|s| !s.is_empty()) {
-        payload["serviceIntegrityDimensions"] = serde_json::json!({ "poToken": pot });
-    }
+    let hl = ctx.hl.clone().unwrap_or_else(|| "en".to_string());
+    let gl = ctx.gl.clone().unwrap_or_else(|| "US".to_string());
 
-    let resp = client
-        .post(player_url)
-        .header(reqwest::header::USER_AGENT, CHROME_UA)
-        .header(reqwest::header::CONTENT_TYPE, "application/json")
-        .timeout(Duration::from_secs(15))
-        .json(&payload)
-        .send()
-        .await
-        .map_err(|e| format!("InnerTube refresh failed: {e}"))?;
-    if !resp.status().is_success() {
-        return Err(format!("InnerTube HTTP {}", resp.status()));
+    let clients: [(&str, &str, &str, serde_json::Value); 3] = [
+        (
+            "101",
+            "0.1",
+            CHROME_UA,
+            serde_json::json!({
+                "clientName": "VISIONOS",
+                "clientVersion": "0.1",
+                "deviceMake": "Apple",
+                "deviceModel": "RealityDevice14,1",
+                "osName": "visionOS",
+                "osVersion": "1.3.21O771",
+                "hl": hl,
+                "gl": gl,
+            }),
+        ),
+        (
+            "28",
+            "1.61.48",
+            "com.google.android.apps.youtube.vr.oculus/1.61.48 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
+            serde_json::json!({
+                "clientName": "ANDROID_VR",
+                "clientVersion": "1.61.48",
+                "deviceMake": "Oculus",
+                "deviceModel": "Quest 3",
+                "osName": "Android",
+                "osVersion": "12L",
+                "androidSdkVersion": 32,
+                "hl": hl,
+                "gl": gl,
+            }),
+        ),
+        (
+            "5",
+            "20.10.4",
+            "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
+            serde_json::json!({
+                "clientName": "IOS",
+                "clientVersion": "20.10.4",
+                "deviceMake": "Apple",
+                "deviceModel": "iPhone16,2",
+                "osName": "iOS",
+                "osVersion": "18.3.2.22D82",
+                "hl": hl,
+                "gl": gl,
+            }),
+        ),
+    ];
+
+    let mut last_err = "No playable audio format in InnerTube response".to_string();
+    for (client_name_id, client_version, ua, mut client_obj) in clients {
+        if let Some(vd) = ctx.visitor_data.as_deref().filter(|s| !s.is_empty()) {
+            client_obj["visitorData"] = Value::String(vd.to_string());
+        }
+        let mut payload = serde_json::json!({
+            "videoId": video_id,
+            "context": { "client": client_obj },
+            "contentCheckOk": true,
+            "racyCheckOk": true,
+        });
+        if let Some(pot) = ctx.po_token.as_deref().filter(|s| !s.is_empty()) {
+            payload["serviceIntegrityDimensions"] = serde_json::json!({ "poToken": pot });
+        }
+
+        let resp = match client
+            .post(player_url)
+            .header(reqwest::header::USER_AGENT, ua)
+            .header(reqwest::header::ORIGIN, "https://www.youtube.com")
+            .header("X-YouTube-Client-Name", client_name_id)
+            .header("X-YouTube-Client-Version", client_version)
+            .header(reqwest::header::CONTENT_TYPE, "application/json")
+            .timeout(Duration::from_secs(15))
+            .json(&payload)
+            .send()
+            .await
+        {
+            Ok(r) => r,
+            Err(e) => {
+                last_err = format!("InnerTube refresh failed ({client_name_id}): {e}");
+                continue;
+            }
+        };
+        if !resp.status().is_success() {
+            last_err = format!("InnerTube HTTP {} ({client_name_id})", resp.status());
+            continue;
+        }
+        let json: Value = match resp.json().await {
+            Ok(j) => j,
+            Err(e) => {
+                last_err = format!("InnerTube JSON parse failed ({client_name_id}): {e}");
+                continue;
+            }
+        };
+        if let Some(mut stream) = parse_innertube_player_response(&json, max_kbps, prefer_mp4) {
+            stream.user_agent = Some(ua.to_string());
+            return Ok(stream);
+        }
+        last_err = format!("No playable audio format for client {client_name_id}");
     }
-    let json: Value = resp
-        .json()
-        .await
-        .map_err(|e| format!("InnerTube JSON parse failed: {e}"))?;
-    parse_innertube_player_response(&json, max_kbps, prefer_mp4)
-        .ok_or_else(|| "No playable audio format in InnerTube response".to_string())
+    Err(last_err)
 }
 
 #[derive(Default)]
@@ -2038,6 +2101,7 @@ mod tests {
                 lufs: Some(-13.5),
                 itag: Some(140),
                 clen: Some(8),
+                user_agent: None,
             },
         );
         cache.register_local_tracks(vec![(

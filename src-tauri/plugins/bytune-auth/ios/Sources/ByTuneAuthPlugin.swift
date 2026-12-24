@@ -23,13 +23,22 @@ private final class OAuthAnchorProvider: NSObject, ASWebAuthenticationPresentati
   }
 
   func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
-    if let win = anchorWindow {
+    if let win = anchorWindow, win.windowScene != nil {
       return win
     }
-    let scene = UIApplication.shared.connectedScenes
-      .compactMap { $0 as? UIWindowScene }
-      .first
-    return scene?.windows.first(where: { $0.isKeyWindow }) ?? ASPresentationAnchor()
+    let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+    let preferredScene =
+      scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first
+    if let scene = preferredScene {
+      if let key = scene.windows.first(where: { $0.isKeyWindow }) {
+        return key
+      }
+      if let firstWin = scene.windows.first {
+        return firstWin
+      }
+      return UIWindow(windowScene: scene)
+    }
+    return ASPresentationAnchor()
   }
 }
 
@@ -131,14 +140,26 @@ public final class ByTuneAuthPlugin: Plugin {
 
   @objc public func oauthAuthorize(_ invoke: Invoke) throws {
     let args = try invoke.parseArgs(OAuthAuthorizeArgs.self)
+    var settled = false
+    let resolveOnce: ([String: String]) -> Void = { payload in
+      guard !settled else { return }
+      settled = true
+      invoke.resolve(payload)
+    }
+    let rejectOnce: (String) -> Void = { message in
+      guard !settled else { return }
+      settled = true
+      invoke.reject(message)
+    }
+
     guard let authURL = URL(string: args.url) else {
-      invoke.resolve(["error": "invalid_url"])
+      resolveOnce(["error": "invalid_url"])
       return
     }
 
     DispatchQueue.main.async { [weak self] in
       guard let self = self else {
-        invoke.resolve(["error": "deallocated"])
+        resolveOnce(["error": "deallocated"])
         return
       }
       self.authSession?.cancel()
@@ -148,41 +169,41 @@ public final class ByTuneAuthPlugin: Plugin {
       let session = ASWebAuthenticationSession(
         url: authURL,
         callbackURLScheme: args.callbackScheme
-      ) { callbackURL, error in
+      ) { [weak self] callbackURL, error in
         defer {
-          self.authSession = nil
-          self.anchorProvider = nil
+          self?.authSession = nil
+          self?.anchorProvider = nil
         }
         if let err = error as? ASWebAuthenticationSessionError, err.code == .canceledLogin {
-          invoke.resolve(["error": "access_denied"])
+          resolveOnce(["error": "access_denied"])
           return
         }
         if let error = error {
-          invoke.reject(error.localizedDescription)
+          rejectOnce(error.localizedDescription)
           return
         }
         guard let url = callbackURL,
               let comps = URLComponents(url: url, resolvingAgainstBaseURL: false)
         else {
-          invoke.resolve(["error": "missing_callback"])
+          resolveOnce(["error": "missing_callback"])
           return
         }
         let items = comps.queryItems ?? []
         if let oauthErr = items.first(where: { $0.name == "error" })?.value {
-          invoke.resolve(["error": oauthErr])
+          resolveOnce(["error": oauthErr])
           return
         }
         let returnedState = items.first(where: { $0.name == "state" })?.value ?? ""
         if !args.state.isEmpty && returnedState != args.state {
-          invoke.resolve(["error": "state_mismatch"])
+          resolveOnce(["error": "state_mismatch"])
           return
         }
         let code = items.first(where: { $0.name == "code" })?.value ?? ""
         if code.isEmpty {
-          invoke.resolve(["error": "missing_code"])
+          resolveOnce(["error": "missing_code"])
           return
         }
-        invoke.resolve([
+        resolveOnce([
           "code": code,
           "redirect": "\(args.callbackScheme):/oauth2redirect"
         ])
@@ -193,7 +214,7 @@ public final class ByTuneAuthPlugin: Plugin {
       if !session.start() {
         self.authSession = nil
         self.anchorProvider = nil
-        invoke.resolve(["error": "session_start_failed"])
+        resolveOnce(["error": "session_start_failed"])
       }
     }
   }

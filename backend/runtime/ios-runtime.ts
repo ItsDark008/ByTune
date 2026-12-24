@@ -363,6 +363,7 @@ export function createIosRuntime(opts: IosRuntimeInitOptions): PlatformRuntime {
   const target = opts.target ?? "ios";
 
   let oauthCancelled = false;
+  let oauthInFlight = false;
 
   const runtime: PlatformRuntime = {
     capabilities: {
@@ -393,25 +394,31 @@ export function createIosRuntime(opts: IosRuntimeInitOptions): PlatformRuntime {
     oauth: {
       authorize: async ({ authUrl, state, redirectUri }) => {
         oauthCancelled = false;
-        const cbScheme = opts.env?.BYTUNE_GOOGLE_IOS_REVERSED_CLIENT_ID || "bytune";
-        const resolvedRedirect = redirectUri || `${cbScheme}:/oauth2redirect`;
-        const url = authUrl(resolvedRedirect);
-        const res = await invoke<{ code?: string; redirect?: string; error?: string }>(
-          "plugin:bytune-auth|oauth_authorize",
-          { url, callbackScheme: cbScheme, state }
-        );
-        if (oauthCancelled) {
-          throw { message: "Sign-in was cancelled.", problem: "cancelled" };
+        oauthInFlight = true;
+        try {
+          const cbScheme = opts.env?.BYTUNE_GOOGLE_IOS_REVERSED_CLIENT_ID || "bytune";
+          const resolvedRedirect = redirectUri || `${cbScheme}:/oauth2redirect`;
+          const url = authUrl(resolvedRedirect);
+          const res = await invoke<{ code?: string; redirect?: string; error?: string }>(
+            "plugin:bytune-auth|oauth_authorize",
+            { url, callbackScheme: cbScheme, state }
+          );
+          if (oauthCancelled) {
+            throw { message: "Sign-in was cancelled.", problem: "cancelled" };
+          }
+          if (res?.error === "access_denied") {
+            throw { message: "Sign-in was cancelled in the browser.", problem: "denied" };
+          }
+          if (!res?.code) {
+            throw { message: "Google sign-in didn't finish. Please try again.", problem: "failed" };
+          }
+          return { code: res.code, redirect: res.redirect || resolvedRedirect };
+        } finally {
+          oauthInFlight = false;
         }
-        if (res?.error === "access_denied") {
-          throw { message: "Sign-in was cancelled in the browser.", problem: "denied" };
-        }
-        if (!res?.code) {
-          throw { message: "Google sign-in didn't finish. Please try again.", problem: "failed" };
-        }
-        return { code: res.code, redirect: res.redirect || resolvedRedirect };
       },
       cancel: () => {
+        if (!oauthInFlight) return;
         oauthCancelled = true;
         void invoke("plugin:bytune-auth|oauth_cancel").catch(() => undefined);
       },

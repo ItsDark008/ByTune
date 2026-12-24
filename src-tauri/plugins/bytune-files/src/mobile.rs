@@ -21,73 +21,84 @@ pub fn init<R: Runtime, C: DeserializeOwned>(
 pub struct ByTuneFiles<R: Runtime>(PluginHandle<R>);
 
 impl<R: Runtime> ByTuneFiles<R> {
-    pub fn pick_folder(&self) -> Result<PickFolderResult, String> {
+    pub async fn pick_folder(&self) -> Result<PickFolderResult, String> {
         self.0
-            .run_mobile_plugin("pickFolder", serde_json::json!({}))
+            .run_mobile_plugin_async("pickFolder", serde_json::json!({}))
+            .await
             .map_err(|e| format!("bytune-files.pickFolder failed: {e}"))
     }
-    pub fn pick_audio_files(&self) -> Result<PickAudioFilesResult, String> {
+    pub async fn pick_audio_files(&self) -> Result<PickAudioFilesResult, String> {
         self.0
-            .run_mobile_plugin("pickAudioFiles", serde_json::json!({}))
+            .run_mobile_plugin_async("pickAudioFiles", serde_json::json!({}))
+            .await
             .map_err(|e| format!("bytune-files.pickAudioFiles failed: {e}"))
     }
-    pub fn resolve_bookmarks(&self) -> Result<Vec<String>, String> {
+    pub async fn resolve_bookmarks(&self) -> Result<Vec<String>, String> {
         #[derive(serde::Deserialize)]
         struct Res {
             paths: Vec<String>,
         }
         let r: Res = self
             .0
-            .run_mobile_plugin("resolveBookmarks", serde_json::json!({}))
+            .run_mobile_plugin_async("resolveBookmarks", serde_json::json!({}))
+            .await
             .map_err(|e| format!("bytune-files.resolveBookmarks failed: {e}"))?;
         Ok(r.paths)
     }
-    pub fn keychain_get(&self, args: KeychainKeyArgs) -> Result<Option<String>, String> {
+    pub async fn keychain_get(&self, args: KeychainKeyArgs) -> Result<Option<String>, String> {
         let r: KeychainValueResult = self
             .0
-            .run_mobile_plugin("keychainGet", args)
+            .run_mobile_plugin_async("keychainGet", args)
+            .await
             .map_err(|e| format!("bytune-files.keychainGet failed: {e}"))?;
         Ok(r.value)
     }
-    pub fn keychain_set(&self, args: KeychainSetArgs) -> Result<(), String> {
+    pub async fn keychain_set(&self, args: KeychainSetArgs) -> Result<(), String> {
         self.0
-            .run_mobile_plugin("keychainSet", args)
+            .run_mobile_plugin_async("keychainSet", args)
+            .await
             .map_err(|e| format!("bytune-files.keychainSet failed: {e}"))
     }
-    pub fn keychain_delete(&self, args: KeychainKeyArgs) -> Result<(), String> {
+    pub async fn keychain_delete(&self, args: KeychainKeyArgs) -> Result<(), String> {
         self.0
-            .run_mobile_plugin("keychainDelete", args)
+            .run_mobile_plugin_async("keychainDelete", args)
+            .await
             .map_err(|e| format!("bytune-files.keychainDelete failed: {e}"))
     }
-    pub fn share_text(&self, args: ShareTextArgs) -> Result<(), String> {
+    pub async fn share_text(&self, args: ShareTextArgs) -> Result<(), String> {
         self.0
-            .run_mobile_plugin("shareText", args)
+            .run_mobile_plugin_async("shareText", args)
+            .await
             .map_err(|e| format!("bytune-files.shareText failed: {e}"))
     }
-    pub fn share_image(&self, args: ImageArgs) -> Result<(), String> {
+    pub async fn share_image(&self, args: ImageArgs) -> Result<(), String> {
         self.0
-            .run_mobile_plugin("shareImage", args)
+            .run_mobile_plugin_async("shareImage", args)
+            .await
             .map_err(|e| format!("bytune-files.shareImage failed: {e}"))
     }
-    pub fn save_image_to_photos(&self, args: ImageArgs) -> Result<SaveImageResult, String> {
+    pub async fn save_image_to_photos(&self, args: ImageArgs) -> Result<SaveImageResult, String> {
         self.0
-            .run_mobile_plugin("saveImageToPhotos", args)
+            .run_mobile_plugin_async("saveImageToPhotos", args)
+            .await
             .map_err(|e| format!("bytune-files.saveImageToPhotos failed: {e}"))
     }
-    pub fn copy_image(&self, args: ImageArgs) -> Result<bool, String> {
+    pub async fn copy_image(&self, args: ImageArgs) -> Result<bool, String> {
         #[derive(serde::Deserialize)]
         struct Res {
             ok: bool,
         }
         let r: Res = self
             .0
-            .run_mobile_plugin("copyImage", args)
+            .run_mobile_plugin_async("copyImage", args)
+            .await
             .map_err(|e| format!("bytune-files.copyImage failed: {e}"))?;
         Ok(r.ok)
     }
-    pub fn trigger_haptic(&self, args: HapticArgs) -> Result<(), String> {
+    pub async fn trigger_haptic(&self, args: HapticArgs) -> Result<(), String> {
         self.0
-            .run_mobile_plugin("triggerHaptic", args)
+            .run_mobile_plugin_async("triggerHaptic", args)
+            .await
             .map_err(|e| format!("bytune-files.triggerHaptic failed: {e}"))
     }
 }

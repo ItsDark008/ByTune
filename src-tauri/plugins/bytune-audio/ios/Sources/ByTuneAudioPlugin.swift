@@ -159,7 +159,11 @@ public final class ByTuneAudioPlugin: Plugin {
     )
   )
 
+  private var avDecks: [AVPlayerDeck] = []
   private var decoders: [AudioStreamDecoder] = []
+  private var deckUsesAVPlayer: [Bool] = [true, true]
+  private var deckVolumes: [Float] = [1.0, 0.0]
+  private var deckRates: [Float] = [1.0, 1.0]
   private var activeDeckIndex = 0
   private var preArmedNext: PreArmPayloadArgs?
   private var queueWindow: [QueueWindowItemArgs] = []
@@ -267,32 +271,133 @@ public final class ByTuneAudioPlugin: Plugin {
   }
 
   private func configureDecoders() {
-    decoders = (0..<2).map { deckIdx in
-      let dec = AudioStreamDecoder(deckId: deckIdx, playerNode: deckPlayers[deckIdx], canonicalFormat: canonicalFormat)
-      dec.onState = { [weak self] state in
-        self?.emit("bytune-audio://state", DeckStateEvent(deck: deckIdx, state: state))
+    avDecks = (0..<2).map { deckIdx in
+      let av = AVPlayerDeck(deckId: deckIdx)
+      av.setVolume(deckVolumes[deckIdx])
+      av.setRate(deckRates[deckIdx])
+      av.onState = { [weak self] state in
+        guard let self = self, self.deckUsesAVPlayer[deckIdx] else { return }
+        self.emit("bytune-audio://state", DeckStateEvent(deck: deckIdx, state: state))
       }
-      dec.onError = { [weak self] code, message in
-        self?.emit("bytune-audio://error", DeckErrorEvent(deck: deckIdx, code: code, message: message))
+      av.onError = { [weak self] code, message in
+        guard let self = self, self.deckUsesAVPlayer[deckIdx] else { return }
+        self.emit("bytune-audio://error", DeckErrorEvent(deck: deckIdx, code: code, message: message))
       }
-      dec.onEnded = { [weak self] in
-        self?.handleDeckEnded(deckIdx)
+      av.onEnded = { [weak self] in
+        guard let self = self, self.deckUsesAVPlayer[deckIdx] else { return }
+        self.handleDeckEnded(deckIdx)
       }
-      dec.onMetadata = { [weak self] duration in
-        guard let self = self else { return }
-        let decRef = self.decoders[deckIdx]
+      av.onMetadata = { [weak self] duration in
+        guard let self = self, self.deckUsesAVPlayer[deckIdx] else { return }
         self.emit(
           "bytune-audio://timeupdate",
           TimeUpdateEvent(
             deck: deckIdx,
-            currentTime: decRef.currentPosition(),
+            currentTime: av.currentPosition(),
             duration: duration,
-            bufferedFraction: decRef.bufferedFraction()
+            bufferedFraction: av.bufferedFraction()
           )
         )
       }
+      return av
+    }
+
+    decoders = (0..<2).map { deckIdx in
+      let dec = AudioStreamDecoder(deckId: deckIdx, playerNode: deckPlayers[deckIdx], canonicalFormat: canonicalFormat)
+      dec.onState = { [weak self] state in
+        DispatchQueue.main.async { [weak self] in
+          guard let self = self, !self.deckUsesAVPlayer[deckIdx] else { return }
+          self.emit("bytune-audio://state", DeckStateEvent(deck: deckIdx, state: state))
+        }
+      }
+      dec.onError = { [weak self] code, message in
+        DispatchQueue.main.async { [weak self] in
+          guard let self = self, !self.deckUsesAVPlayer[deckIdx] else { return }
+          self.emit("bytune-audio://error", DeckErrorEvent(deck: deckIdx, code: code, message: message))
+        }
+      }
+      dec.onEnded = { [weak self] in
+        DispatchQueue.main.async { [weak self] in
+          guard let self = self, !self.deckUsesAVPlayer[deckIdx] else { return }
+          self.handleDeckEnded(deckIdx)
+        }
+      }
+      dec.onMetadata = { [weak self] duration in
+        DispatchQueue.main.async { [weak self] in
+          guard let self = self, !self.deckUsesAVPlayer[deckIdx] else { return }
+          let decRef = self.decoders[deckIdx]
+          self.emit(
+            "bytune-audio://timeupdate",
+            TimeUpdateEvent(
+              deck: deckIdx,
+              currentTime: decRef.currentPosition(),
+              duration: duration,
+              bufferedFraction: decRef.bufferedFraction()
+            )
+          )
+        }
+      }
       return dec
     }
+  }
+
+  private func loadDeckInternal(_ idx: Int, urlString: String, startAt seekSec: Double = 0) {
+    let useAV = !urlString.contains("pcm=1")
+    deckUsesAVPlayer[idx] = useAV
+    if useAV {
+      decoders[idx].clear()
+      deckMixers[idx].outputVolume = 0.0
+      avDecks[idx].setVolume(deckVolumes[idx])
+      avDecks[idx].setRate(deckRates[idx])
+      avDecks[idx].load(urlString: urlString, startAt: seekSec)
+    } else {
+      avDecks[idx].clear()
+      deckMixers[idx].outputVolume = deckVolumes[idx]
+      deckTimePitch[idx].rate = deckRates[idx]
+      deckTimePitch[idx].pitch = 0
+      startEngineIfNeeded()
+      decoders[idx].load(urlString: urlString, startAt: seekSec)
+    }
+  }
+
+  private func playDeckInternal(_ idx: Int) {
+    configureAudioSession()
+    if deckUsesAVPlayer[idx] {
+      avDecks[idx].setVolume(deckVolumes[idx])
+      avDecks[idx].setRate(deckRates[idx])
+      avDecks[idx].play()
+    } else {
+      startEngineIfNeeded()
+      decoders[idx].play()
+    }
+  }
+
+  private func pauseDeckInternal(_ idx: Int) {
+    if deckUsesAVPlayer[idx] {
+      avDecks[idx].pause()
+    } else {
+      decoders[idx].pause()
+    }
+  }
+
+  private func clearDeckInternal(_ idx: Int) {
+    avDecks[idx].clear()
+    decoders[idx].clear()
+  }
+
+  private func applyDeckVolume(_ idx: Int, volume: Float) {
+    let clamped = min(1.0, max(0.0, volume))
+    deckVolumes[idx] = clamped
+    avDecks[idx].setVolume(clamped)
+    deckMixers[idx].outputVolume = deckUsesAVPlayer[idx] ? 0.0 : clamped
+  }
+
+  private func applyDeckRate(_ idx: Int, rate: Float) {
+    let clamped = min(2.0, max(0.5, rate))
+    deckRates[idx] = clamped
+    avDecks[idx].setRate(clamped)
+    deckTimePitch[idx].rate = clamped
+    deckTimePitch[idx].pitch = 0
   }
 
   private func handleDeckEnded(_ deckIdx: Int) {
@@ -303,10 +408,9 @@ public final class ByTuneAudioPlugin: Plugin {
         let targetDeck = max(0, min(1, next.deck))
         activeDeckIndex = targetDeck
         preArmedNext = nil
-        deckMixers[targetDeck].outputVolume = 1.0
-        deckMixers[targetDeck == 0 ? 1 : 0].outputVolume = 0.0
-        startEngineIfNeeded()
-        decoders[targetDeck].play()
+        applyDeckVolume(targetDeck, volume: 1.0)
+        applyDeckVolume(targetDeck == 0 ? 1 : 0, volume: 0.0)
+        playDeckInternal(targetDeck)
         updateNowPlayingInfo(
           title: next.title,
           artist: next.artist,
@@ -314,7 +418,7 @@ public final class ByTuneAudioPlugin: Plugin {
           thumb: next.thumb,
           duration: next.duration,
           position: next.seekSec ?? 0,
-          rate: Double(deckTimePitch[targetDeck].rate),
+          rate: Double(deckRates[targetDeck]),
           playing: true
         )
         let matchedIdx = queueWindow.firstIndex(where: { $0.id == next.trackId })
@@ -334,11 +438,10 @@ public final class ByTuneAudioPlugin: Plugin {
         queueWindowIndex = nextIdx
         let targetDeck = activeDeckIndex == 0 ? 1 : 0
         activeDeckIndex = targetDeck
-        deckMixers[targetDeck].outputVolume = 1.0
-        deckMixers[targetDeck == 0 ? 1 : 0].outputVolume = 0.0
-        startEngineIfNeeded()
-        decoders[targetDeck].load(urlString: item.url, startAt: 0)
-        decoders[targetDeck].play()
+        applyDeckVolume(targetDeck, volume: 1.0)
+        applyDeckVolume(targetDeck == 0 ? 1 : 0, volume: 0.0)
+        loadDeckInternal(targetDeck, urlString: item.url, startAt: 0)
+        playDeckInternal(targetDeck)
         updateNowPlayingInfo(
           title: item.title,
           artist: item.artist,
@@ -346,7 +449,7 @@ public final class ByTuneAudioPlugin: Plugin {
           thumb: item.thumb ?? "",
           duration: item.duration,
           position: 0,
-          rate: Double(deckTimePitch[targetDeck].rate),
+          rate: Double(deckRates[targetDeck]),
           playing: true
         )
         preArmFromWindow(after: nextIdx, deck: targetDeck == 0 ? 1 : 0)
@@ -376,7 +479,7 @@ public final class ByTuneAudioPlugin: Plugin {
       lufs: nil,
       seekSec: 0
     )
-    decoders[deck].load(urlString: item.url, startAt: 0)
+    loadDeckInternal(deck, urlString: item.url, startAt: 0)
   }
 
   // MARK: - Remote Commands & Session Observers
@@ -445,9 +548,12 @@ public final class ByTuneAudioPlugin: Plugin {
           let reason = AVAudioSession.RouteChangeReason(rawValue: reasonRaw)
     else { return }
     if reason == .oldDeviceUnavailable {
-      decoders[0].pause()
-      decoders[1].pause()
-      emit("bytune-audio://route-unplug", EmptyPayload())
+      DispatchQueue.main.async { [weak self] in
+        guard let self = self else { return }
+        self.pauseDeckInternal(0)
+        self.pauseDeckInternal(1)
+        self.emit("bytune-audio://route-unplug", EmptyPayload())
+      }
     }
   }
 
@@ -457,44 +563,66 @@ public final class ByTuneAudioPlugin: Plugin {
     else { return }
     switch type {
     case .began:
-      decoders[0].pause()
-      decoders[1].pause()
-      emit("bytune-audio://interruption", InterruptionEvent(phase: "began", shouldResume: false))
+      DispatchQueue.main.async { [weak self] in
+        guard let self = self else { return }
+        self.pauseDeckInternal(0)
+        self.pauseDeckInternal(1)
+        self.emit("bytune-audio://interruption", InterruptionEvent(phase: "began", shouldResume: false))
+      }
     case .ended:
       let optsRaw = note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
       let opts = AVAudioSession.InterruptionOptions(rawValue: optsRaw)
       let shouldResume = opts.contains(.shouldResume)
-      if shouldResume {
-        configureAudioSession()
-        startEngineIfNeeded()
+      DispatchQueue.main.async { [weak self] in
+        guard let self = self else { return }
+        if shouldResume {
+          self.configureAudioSession()
+          self.startEngineIfNeeded()
+        }
+        self.emit("bytune-audio://interruption", InterruptionEvent(phase: "ended", shouldResume: shouldResume))
       }
-      emit("bytune-audio://interruption", InterruptionEvent(phase: "ended", shouldResume: shouldResume))
     @unknown default:
       break
     }
   }
 
   @objc private func handleEngineConfigChange(_ note: Notification) {
-    startEngineIfNeeded()
+    DispatchQueue.main.async { [weak self] in
+      self?.startEngineIfNeeded()
+    }
   }
 
   private func startProgressTimer() {
     DispatchQueue.main.async { [weak self] in
       self?.progressTimer?.invalidate()
       self?.progressTimer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
-        guard let self = self, self.engineReady else { return }
+        guard let self = self else { return }
         let idx = self.activeDeckIndex
-        let dec = self.decoders[idx]
-        guard self.deckPlayers[idx].isPlaying else { return }
-        self.emit(
-          "bytune-audio://timeupdate",
-          TimeUpdateEvent(
-            deck: idx,
-            currentTime: dec.currentPosition(),
-            duration: dec.durationSeconds(),
-            bufferedFraction: dec.bufferedFraction()
+        if self.deckUsesAVPlayer[idx] {
+          let av = self.avDecks[idx]
+          guard av.isPlaying() else { return }
+          self.emit(
+            "bytune-audio://timeupdate",
+            TimeUpdateEvent(
+              deck: idx,
+              currentTime: av.currentPosition(),
+              duration: av.durationSeconds(),
+              bufferedFraction: av.bufferedFraction()
+            )
           )
-        )
+        } else {
+          guard self.engineReady, self.deckPlayers[idx].isPlaying else { return }
+          let dec = self.decoders[idx]
+          self.emit(
+            "bytune-audio://timeupdate",
+            TimeUpdateEvent(
+              deck: idx,
+              currentTime: dec.currentPosition(),
+              duration: dec.durationSeconds(),
+              bufferedFraction: dec.bufferedFraction()
+            )
+          )
+        }
       }
     }
   }
@@ -547,118 +675,189 @@ public final class ByTuneAudioPlugin: Plugin {
     return d == 1 ? 1 : 0
   }
 
-  // MARK: - Tauri Commands
+  // MARK: - Tauri Commands (serialized FIFO on MainActor/main queue; Rust uses run_mobile_plugin_async)
 
   @objc public func loadDeck(_ invoke: Invoke) throws {
     let args = try invoke.parseArgs(LoadDeckArgs.self)
-    let idx = clampDeck(args.deck)
-    activeDeckIndex = idx
-    startEngineIfNeeded()
-    decoders[idx].load(urlString: args.url)
-    invoke.resolve()
+    DispatchQueue.main.async { [weak self] in
+      guard let self = self else {
+        invoke.resolve()
+        return
+      }
+      let idx = self.clampDeck(args.deck)
+      self.activeDeckIndex = idx
+      self.loadDeckInternal(idx, urlString: args.url)
+      invoke.resolve()
+    }
   }
 
   @objc public func playDeck(_ invoke: Invoke) throws {
     let args = try invoke.parseArgs(DeckArgs.self)
-    let idx = clampDeck(args.deck)
-    configureAudioSession()
-    startEngineIfNeeded()
-    decoders[idx].play()
-    invoke.resolve()
+    DispatchQueue.main.async { [weak self] in
+      guard let self = self else {
+        invoke.resolve()
+        return
+      }
+      let idx = self.clampDeck(args.deck)
+      self.playDeckInternal(idx)
+      invoke.resolve()
+    }
   }
 
   @objc public func pauseDeck(_ invoke: Invoke) throws {
     let args = try invoke.parseArgs(DeckArgs.self)
-    decoders[clampDeck(args.deck)].pause()
-    invoke.resolve()
+    DispatchQueue.main.async { [weak self] in
+      self?.pauseDeckInternal(self?.clampDeck(args.deck) ?? 0)
+      invoke.resolve()
+    }
   }
 
   @objc public func seekDeck(_ invoke: Invoke) throws {
     let args = try invoke.parseArgs(SeekDeckArgs.self)
-    decoders[clampDeck(args.deck)].seek(to: args.position)
-    invoke.resolve()
+    DispatchQueue.main.async { [weak self] in
+      guard let self = self else {
+        invoke.resolve()
+        return
+      }
+      let idx = self.clampDeck(args.deck)
+      if self.deckUsesAVPlayer[idx] {
+        self.avDecks[idx].seek(to: args.position)
+      } else {
+        self.decoders[idx].seek(to: args.position)
+      }
+      invoke.resolve()
+    }
   }
 
   @objc public func setDeckVolume(_ invoke: Invoke) throws {
     let args = try invoke.parseArgs(SetDeckVolumeArgs.self)
-    let idx = clampDeck(args.deck)
-    deckMixers[idx].outputVolume = Float(min(1.0, max(0.0, args.volume)))
-    invoke.resolve()
+    DispatchQueue.main.async { [weak self] in
+      guard let self = self else {
+        invoke.resolve()
+        return
+      }
+      self.applyDeckVolume(self.clampDeck(args.deck), volume: Float(args.volume))
+      invoke.resolve()
+    }
   }
 
   @objc public func setDeckRate(_ invoke: Invoke) throws {
     let args = try invoke.parseArgs(SetDeckRateArgs.self)
-    let idx = clampDeck(args.deck)
-    deckTimePitch[idx].rate = Float(min(2.0, max(0.5, args.rate)))
-    deckTimePitch[idx].pitch = 0
-    invoke.resolve()
+    DispatchQueue.main.async { [weak self] in
+      guard let self = self else {
+        invoke.resolve()
+        return
+      }
+      self.applyDeckRate(self.clampDeck(args.deck), rate: Float(args.rate))
+      invoke.resolve()
+    }
   }
 
   @objc public func clearDeck(_ invoke: Invoke) throws {
     let args = try invoke.parseArgs(DeckArgs.self)
-    decoders[clampDeck(args.deck)].clear()
-    invoke.resolve()
+    DispatchQueue.main.async { [weak self] in
+      guard let self = self else {
+        invoke.resolve()
+        return
+      }
+      self.clearDeckInternal(self.clampDeck(args.deck))
+      invoke.resolve()
+    }
   }
 
   @objc public func setEq(_ invoke: Invoke) throws {
     let args = try invoke.parseArgs(SetEqArgs.self)
-    eqNode.bypass = !args.enabled
-    for idx in 0..<eqNode.bands.count {
-      let g = idx < args.gains.count ? Float(args.gains[idx]) : 0
-      eqNode.bands[idx].gain = max(-12.0, min(12.0, args.enabled ? g : 0))
+    DispatchQueue.main.async { [weak self] in
+      guard let self = self else {
+        invoke.resolve()
+        return
+      }
+      self.eqNode.bypass = !args.enabled
+      for idx in 0..<self.eqNode.bands.count {
+        let g = idx < args.gains.count ? Float(args.gains[idx]) : 0
+        self.eqNode.bands[idx].gain = max(-12.0, min(12.0, args.enabled ? g : 0))
+      }
+      let db = args.autoHeadroom ? max(0.0, args.headroomDb) : 0.0
+      self.headroomMixer.outputVolume = Float(pow(10.0, -db / 20.0))
+      invoke.resolve()
     }
-    let db = args.autoHeadroom ? max(0.0, args.headroomDb) : 0.0
-    headroomMixer.outputVolume = Float(pow(10.0, -db / 20.0))
-    invoke.resolve()
   }
 
   @objc public func setHeadroom(_ invoke: Invoke) throws {
     let args = try invoke.parseArgs(SetHeadroomArgs.self)
-    let db = max(0.0, args.headroomDb)
-    headroomMixer.outputVolume = Float(pow(10.0, -db / 20.0))
-    invoke.resolve()
+    DispatchQueue.main.async { [weak self] in
+      guard let self = self else {
+        invoke.resolve()
+        return
+      }
+      let db = max(0.0, args.headroomDb)
+      self.headroomMixer.outputVolume = Float(pow(10.0, -db / 20.0))
+      invoke.resolve()
+    }
   }
 
   @objc public func setNowPlaying(_ invoke: Invoke) throws {
     let args = try invoke.parseArgs(SetNowPlayingArgs.self)
-    if let m = args.meta {
-      updateNowPlayingInfo(
-        title: m.title,
-        artist: m.artist,
-        album: m.album,
-        thumb: m.thumb,
-        duration: m.duration,
-        position: m.position,
-        rate: m.rate,
-        playing: m.playing
-      )
-    } else {
-      cachedArtworkURL = nil
-      cachedArtwork = nil
-      MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+    DispatchQueue.main.async { [weak self] in
+      guard let self = self else {
+        invoke.resolve()
+        return
+      }
+      if let m = args.meta {
+        self.updateNowPlayingInfo(
+          title: m.title,
+          artist: m.artist,
+          album: m.album,
+          thumb: m.thumb,
+          duration: m.duration,
+          position: m.position,
+          rate: m.rate,
+          playing: m.playing
+        )
+      } else {
+        self.cachedArtworkURL = nil
+        self.cachedArtwork = nil
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+      }
+      invoke.resolve()
     }
-    invoke.resolve()
   }
 
   @objc public func preArmNext(_ invoke: Invoke) throws {
     let args = try invoke.parseArgs(PreArmArgs.self)
-    preArmedNext = args.next
-    if let next = args.next {
-      let idx = clampDeck(next.deck)
-      decoders[idx].load(urlString: next.url, startAt: next.seekSec ?? 0)
+    DispatchQueue.main.async { [weak self] in
+      guard let self = self else {
+        invoke.resolve()
+        return
+      }
+      self.preArmedNext = args.next
+      if let next = args.next {
+        let idx = self.clampDeck(next.deck)
+        self.loadDeckInternal(idx, urlString: next.url, startAt: next.seekSec ?? 0)
+      }
+      invoke.resolve()
     }
-    invoke.resolve()
   }
 
   @objc public func setQueueWindow(_ invoke: Invoke) throws {
     let args = try invoke.parseArgs(SetQueueWindowArgs.self)
-    queueWindow = args.items
-    queueWindowIndex = max(0, min(args.currentIndex, max(0, args.items.count - 1)))
-    invoke.resolve()
+    DispatchQueue.main.async { [weak self] in
+      guard let self = self else {
+        invoke.resolve()
+        return
+      }
+      self.queueWindow = args.items
+      self.queueWindowIndex = max(0, min(args.currentIndex, max(0, args.items.count - 1)))
+      invoke.resolve()
+    }
   }
 
   @objc public func openRoutePicker(_ invoke: Invoke) {
-    DispatchQueue.main.async {
+    DispatchQueue.main.async { [weak self] in
+      guard let self = self else {
+        invoke.resolve()
+        return
+      }
       let picker = AVRoutePickerView(frame: .zero)
       picker.prioritizesVideoDevices = false
       if let rootView = self.manager.viewController?.view {

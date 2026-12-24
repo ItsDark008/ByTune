@@ -14,43 +14,43 @@ pub fn init<R: Runtime, C: DeserializeOwned>(
 pub struct ByTuneAudio<R: Runtime>(PhantomData<fn() -> R>);
 
 impl<R: Runtime> ByTuneAudio<R> {
-    pub fn load_deck(&self, _args: LoadDeckArgs) -> Result<(), String> {
+    pub async fn load_deck(&self, _args: LoadDeckArgs) -> Result<(), String> {
         Err("bytune-audio native plugin is only available on iOS/iPadOS".into())
     }
-    pub fn play_deck(&self, _args: DeckArgs) -> Result<(), String> {
+    pub async fn play_deck(&self, _args: DeckArgs) -> Result<(), String> {
         Err("bytune-audio native plugin is only available on iOS/iPadOS".into())
     }
-    pub fn pause_deck(&self, _args: DeckArgs) -> Result<(), String> {
+    pub async fn pause_deck(&self, _args: DeckArgs) -> Result<(), String> {
         Ok(())
     }
-    pub fn seek_deck(&self, _args: SeekDeckArgs) -> Result<(), String> {
+    pub async fn seek_deck(&self, _args: SeekDeckArgs) -> Result<(), String> {
         Ok(())
     }
-    pub fn set_deck_volume(&self, _args: SetDeckVolumeArgs) -> Result<(), String> {
+    pub async fn set_deck_volume(&self, _args: SetDeckVolumeArgs) -> Result<(), String> {
         Ok(())
     }
-    pub fn set_deck_rate(&self, _args: SetDeckRateArgs) -> Result<(), String> {
+    pub async fn set_deck_rate(&self, _args: SetDeckRateArgs) -> Result<(), String> {
         Ok(())
     }
-    pub fn clear_deck(&self, _args: DeckArgs) -> Result<(), String> {
+    pub async fn clear_deck(&self, _args: DeckArgs) -> Result<(), String> {
         Ok(())
     }
-    pub fn set_eq(&self, _args: SetEqArgs) -> Result<(), String> {
+    pub async fn set_eq(&self, _args: SetEqArgs) -> Result<(), String> {
         Ok(())
     }
-    pub fn set_headroom(&self, _args: SetHeadroomArgs) -> Result<(), String> {
+    pub async fn set_headroom(&self, _args: SetHeadroomArgs) -> Result<(), String> {
         Ok(())
     }
-    pub fn set_now_playing(&self, _args: SetNowPlayingArgs) -> Result<(), String> {
+    pub async fn set_now_playing(&self, _args: SetNowPlayingArgs) -> Result<(), String> {
         Ok(())
     }
-    pub fn pre_arm_next(&self, _args: PreArmArgs) -> Result<(), String> {
+    pub async fn pre_arm_next(&self, _args: PreArmArgs) -> Result<(), String> {
         Ok(())
     }
-    pub fn set_queue_window(&self, _args: SetQueueWindowArgs) -> Result<(), String> {
+    pub async fn set_queue_window(&self, _args: SetQueueWindowArgs) -> Result<(), String> {
         Ok(())
     }
-    pub fn open_route_picker(&self) -> Result<(), String> {
+    pub async fn open_route_picker(&self) -> Result<(), String> {
         Ok(())
     }
 }
