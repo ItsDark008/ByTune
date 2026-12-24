@@ -370,47 +370,64 @@ export function createIosBackendHost(opts: IosBackendHostOptions) {
       stats.onStoreWrite(() => sync.noteLocalWrite(stats.HISTORY_STORE));
       stats.initStats();
 
-      // Re-register any existing local & downloaded tracks with Rust StreamProxy.
-      const lib = persist.readData("local-library") as { tracks?: Array<{ id: string; path: string }> } | null;
-      if (Array.isArray(lib?.tracks)) {
-        void invokeRust("mobile_local_register", {
-          tracks: lib.tracks.map((t) => ({ id: t.id, path: t.path })),
-        }).catch(() => undefined);
-      }
-      const libStore = persist.readData("library") as {
-        state?: { downloads?: Record<string, { status?: string; path?: string }> };
-      } | null;
-      if (libStore?.state?.downloads) {
-        const pairs = Object.entries(libStore.state.downloads)
-          .filter(([, d]) => d?.status === "done" && typeof d.path === "string" && d.path)
-          .map(([id, d]) => ({ id, path: d.path as string }));
-        if (pairs.length) {
-          void invokeRust("mobile_downloads_register", { files: pairs }).catch(() => undefined);
+      const deferAfterFirstFrame = <T,>(fn: () => T | Promise<T>): Promise<T> => {
+        if (typeof requestAnimationFrame !== "function") {
+          return Promise.resolve().then(fn);
         }
-      }
+        return new Promise<T>((resolve, reject) => {
+          requestAnimationFrame(() => {
+            setTimeout(() => {
+              Promise.resolve().then(fn).then(resolve, reject);
+            }, 0);
+          });
+        });
+      };
+
+      // Re-register any existing local & downloaded tracks with Rust StreamProxy after first frame.
+      void deferAfterFirstFrame(() => {
+        const lib = persist.readData("local-library") as { tracks?: Array<{ id: string; path: string }> } | null;
+        if (Array.isArray(lib?.tracks)) {
+          void invokeRust("mobile_local_register", {
+            tracks: lib.tracks.map((t) => ({ id: t.id, path: t.path })),
+          }).catch(() => undefined);
+        }
+        const libStore = persist.readData("library") as {
+          state?: { downloads?: Record<string, { status?: string; path?: string }> };
+        } | null;
+        if (libStore?.state?.downloads) {
+          const pairs = Object.entries(libStore.state.downloads)
+            .filter(([, d]) => d?.status === "done" && typeof d.path === "string" && d.path)
+            .map(([id, d]) => ({ id, path: d.path as string }));
+          if (pairs.length) {
+            void invokeRust("mobile_downloads_register", { files: pairs }).catch(() => undefined);
+          }
+        }
+      });
 
       const bootAuth = auth
         .initAuth()
-        .then(() => {
-          const info = auth.sessionInfo();
-          if (info.mode === "account") {
-            void sync.syncNow().catch((err) => {
-              const msg = err instanceof Error ? err.message : String(err);
-              console.warn("[ios-backend] boot sync failed:", msg);
-              sync.noteSyncFailure(err);
-            });
-            if (info.kind === "drive") {
-              sync.startWatching(isDocVisible);
+        .then(() =>
+          deferAfterFirstFrame(() => {
+            const info = auth.sessionInfo();
+            if (info.mode === "account") {
+              void sync.syncNow().catch((err) => {
+                const msg = err instanceof Error ? err.message : String(err);
+                console.warn("[ios-backend] boot sync failed:", msg);
+                sync.noteSyncFailure(err);
+              });
+              if (info.kind === "drive") {
+                sync.startWatching(isDocVisible);
+              }
             }
-          }
-          void auth
-            .syncDisplayName()
-            .then((changed) => {
-              if (changed) emitEvent("auth:changed", sessionView(booted));
-            })
-            .catch(() => undefined);
-          return rooms.recover().catch(() => undefined);
-        })
+            void auth
+              .syncDisplayName()
+              .then((changed) => {
+                if (changed) emitEvent("auth:changed", sessionView(booted));
+              })
+              .catch(() => undefined);
+            return rooms.recover().catch(() => undefined);
+          })
+        )
         .catch(() => undefined);
       rooms.registerBootRecovery(bootAuth);
 

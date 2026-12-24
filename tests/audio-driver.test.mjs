@@ -700,3 +700,42 @@ test("audio-duration sanitizes inflated fMP4 duration, clamps position, and warn
     console.warn = origWarn;
   }
 });
+
+test("IosPlaybackClock interpolates smoothly between native ticks, clamps, pauses, and changes rate without jumps", async () => {
+  const { createIosPlaybackClock } = await import("../.test-build/audio-duration.mjs");
+  const clock = createIosPlaybackClock();
+
+  clock.reset(120, 1000);
+  assert.equal(clock.positionAt(1200), 0, "must stay at 0 while paused");
+
+  clock.setPlaying(true, 1000);
+  assert.equal(clock.positionAt(1100), 0.1, "interpolates 100ms at 1x");
+  assert.ok(Math.abs(clock.positionAt(1250) - 0.25) < 1e-9, "interpolates 250ms at 1x");
+
+  // Rate change preserves position at the exact moment of change
+  clock.setRate(1.5, 1200);
+  assert.ok(Math.abs(clock.positionAt(1200) - 0.2) < 1e-9, "no jump at setRate moment");
+  assert.ok(Math.abs(clock.positionAt(1300) - 0.35) < 1e-9, "advances at 1.5x after setRate");
+
+  // Sync re-anchors to authoritative native tick
+  clock.sync(10, 120, 2000);
+  assert.equal(clock.positionAt(2000), 10);
+  assert.ok(Math.abs(clock.positionAt(2100) - 10.15) < 1e-9);
+
+  // Pause freezes immediately at interpolated position
+  clock.setPlaying(false, 2200);
+  const frozen = clock.positionAt(2200);
+  assert.ok(Math.abs(frozen - 10.3) < 1e-9);
+  assert.equal(clock.positionAt(5000), frozen, "must remain frozen while paused/waiting/stalled/ended");
+
+  // Seek updates position immediately and re-anchors
+  clock.seek(119.5, 6000);
+  assert.equal(clock.positionAt(6000), 119.5);
+  clock.setRate(1, 6000);
+  clock.setPlaying(true, 6000);
+  assert.equal(clock.positionAt(7500), 120, "must clamp to duration");
+
+  // Reset clears playing state and position
+  clock.reset(180, 8000);
+  assert.equal(clock.positionAt(9000), 0);
+});

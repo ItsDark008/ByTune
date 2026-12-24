@@ -169,3 +169,21 @@ html.noglass .chrome-glass {
   -webkit-backdrop-filter: none;
   background: rgb(var(--base) / 0.96);
 }
+
+/* ---------- Touch / WKWebView GPU cleanup ---------- */
+html.platform-touch :is(.glass, .glass-pill, .chrome-glass, .crop-shade, [class*="backdrop-blur"]) {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+html.platform-touch :is(.glass, .glass-pill) {
+  background: rgba(16, 16, 19, 0.94);
+}
+
+html.platform-touch .chrome-glass {
+  background: rgba(10, 10, 12, 0.94);
+}
+
+html.platform-touch :is(.by-tooltip, .cover-wall-row, .st-id-wall-row) {
+  will-change: auto;
+}

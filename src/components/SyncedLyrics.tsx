@@ -25,6 +25,7 @@ import {
   type CSSProperties,
 } from "react";
 import { getPlaybackPosition } from "../lib/audio";
+import { isTouch } from "../lib/platform";
 import { visibleLyricLines } from "../lib/lyricsLines";
 import { romanize } from "../lib/romanize";
 import { LYRICS_LOADING_LINES, pickLyricsLine } from "../lib/lyricsPhrases";
@@ -187,6 +188,7 @@ export function LyricsView({
   }
 
   if (synced && syncedOn && lines) {
+    const allowBlur = !isTouch && blurOn && !reduceBlur;
     return (
       <SyncedLines
         lines={lines}
@@ -195,8 +197,8 @@ export function LyricsView({
         offset={offset}
         source={lyrics.source}
         romanOn={romanOn}
-        blurOn={blurOn && !reduceBlur}
-        glowOn={blurOn && !reduceMotion && !reduceBlur}
+        blurOn={allowBlur}
+        glowOn={allowBlur && !reduceMotion}
         still={reduceMotion}
       />
     );
@@ -286,7 +288,10 @@ function SyncedLines({ lines, variant, anchor, offset, source, romanOn, blurOn, 
   }, []);
 
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const listRef = useRef<HTMLDivElement | null>(null);
   const rowEls = useRef<Array<HTMLElement | null>>([]);
+  const rowMidsRef = useRef<number[]>([]);
+  const scrollerMetricsRef = useRef({ clientHeight: 0, scrollHeight: 0 });
   const glide = useRef<Glide | null>(null);
   /** Rows currently trailing a glide, by index, with the offset they were last given. */
   const fanned = useRef(new Map<number, number>());
@@ -294,6 +299,41 @@ function SyncedLines({ lines, variant, anchor, offset, source, romanOn, blurOn, 
   const browsingRef = useRef(false);
   browsingRef.current = browsing;
   const lastHandScroll = useRef(0);
+
+  const measureRows = useCallback((): void => {
+    const container = containerRef.current;
+    if (!container) return;
+    const cRect = container.getBoundingClientRect();
+    const scrollTop = container.scrollTop;
+    const mids: number[] = [];
+    for (let i = 0; i < linesRef.current.length; i++) {
+      const el = rowEls.current[i];
+      if (!el) continue;
+      const r = el.getBoundingClientRect();
+      const trailing = fanned.current.get(i) ?? 0;
+      mids[i] = scrollTop + r.top - cRect.top + r.height / 2 - trailing;
+    }
+    rowMidsRef.current = mids;
+    scrollerMetricsRef.current = {
+      clientHeight: container.clientHeight,
+      scrollHeight: container.scrollHeight,
+    };
+  }, []);
+
+  useLayoutEffect(() => {
+    measureRows();
+    const container = containerRef.current;
+    const list = listRef.current;
+    if (!container || typeof ResizeObserver !== "function") return;
+    const ro = new ResizeObserver(measureRows);
+    ro.observe(container);
+    if (list) ro.observe(list);
+    return () => {
+      ro.unobserve(container);
+      if (list) ro.unobserve(list);
+      ro.disconnect?.();
+    };
+  }, [lines, variant, romanOn, measureRows]);
 
   const clearFans = useCallback((): void => {
     for (const index of fanned.current.keys()) rowEls.current[index]?.style.removeProperty("translate");
@@ -306,15 +346,19 @@ function SyncedLines({ lines, variant, anchor, offset, source, romanOn, blurOn, 
       const container = containerRef.current;
       const el = rowEls.current[index];
       if (!container || !el) return null;
-      // Measured against the scroller itself: offsetTop would count from the
-      // list instead while the list has a layer of its own (fullscreen's
-      // .fs-moving). A trailing row's own offset is taken back out.
-      const r = el.getBoundingClientRect();
-      const trailing = fanned.current.get(index) ?? 0;
-      const mid = container.scrollTop + r.top - container.getBoundingClientRect().top + r.height / 2 - trailing;
-      const target = Math.max(0, mid - container.clientHeight * anchor);
+      let mid = rowMidsRef.current[index];
+      let { clientHeight, scrollHeight } = scrollerMetricsRef.current;
+      if (!Number.isFinite(mid) || clientHeight <= 0) {
+        // Fallback if cache isn't warm yet: measure against the scroller directly.
+        const r = el.getBoundingClientRect();
+        const trailing = fanned.current.get(index) ?? 0;
+        mid = container.scrollTop + r.top - container.getBoundingClientRect().top + r.height / 2 - trailing;
+        clientHeight = container.clientHeight;
+        scrollHeight = container.scrollHeight;
+      }
+      const target = Math.max(0, mid - clientHeight * anchor);
       // Past the end the browser would stop the list anyway; a glide aimed there would fan rows for nothing.
-      const room = container.scrollHeight - container.clientHeight;
+      const room = scrollHeight - clientHeight;
       return room > 0 ? Math.min(room, target) : target;
     },
     [anchor],
@@ -512,6 +556,7 @@ function SyncedLines({ lines, variant, anchor, offset, source, romanOn, blurOn, 
       >
         <div aria-hidden="true" style={{ height: topSpacer, flexShrink: 0 }} />
         <div
+          ref={listRef}
           className="lyrics-lines"
           data-still={still ? "" : undefined}
           style={{ "--ly-pad": ROW_PAD[variant] } as CSSProperties}

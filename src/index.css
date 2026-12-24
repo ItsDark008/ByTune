@@ -1725,7 +1725,7 @@ select:focus-visible,
 .st-nav-item[aria-current] svg {
   color: rgb(var(--ink-hi));
 }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .st-nav-item:hover {
     color: rgb(var(--ink-hi));
     background: rgb(var(--ink-hi) / 0.05);
@@ -1880,7 +1880,7 @@ select:focus-visible,
   cursor: pointer;
   transition: background-color 0.16s var(--st-ease);
 }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .st-row.is-action:hover:not(:has(.st-row-wide:hover, .st-row-body:hover)) {
     background: rgb(var(--ink-hi) / 0.035);
   }
@@ -1955,7 +1955,7 @@ select:focus-visible,
   color: rgb(var(--ink-hi) / 0.4);
   transition: transform 0.25s var(--st-ease), color 0.16s var(--st-ease);
 }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .st-row.is-action:hover .st-pick {
     background: rgb(var(--ink-hi) / 0.12);
   }
@@ -2000,7 +2000,7 @@ select:focus-visible,
   background: transparent;
   box-shadow: inset 0 0 0 1px rgb(229 72 77 / 0.35);
 }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .st-btn:hover:not(:disabled) {
     background: rgb(var(--ink-hi) / 0.14);
   }
@@ -2064,7 +2064,7 @@ select:focus-visible,
 .st-choice-option[aria-checked="true"] {
   color: rgb(var(--ink-hi));
 }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .st-choice-option:hover {
     color: rgb(var(--ink-hi) / 0.92);
   }
@@ -2387,7 +2387,7 @@ select:focus-visible,
   background: rgb(14 14 16 / 0.74);
   box-shadow: inset 0 0 0 1px rgb(var(--ink-hi) / 0.12);
 }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .st-id .st-btn:hover:not(:disabled) {
     background: rgb(38 38 42 / 0.86);
   }
@@ -2480,7 +2480,7 @@ select:focus-visible,
 .st-eq:not(.is-off) .st-chip:disabled {
   opacity: 0.4;
 }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .st-chip:hover:not(:disabled):not([aria-pressed="true"]) {
     color: rgb(var(--ink-hi));
     background: rgb(var(--ink-hi) / 0.12);
@@ -2551,7 +2551,7 @@ select:focus-visible,
   border-radius: 10px;
   transition: background-color 0.16s var(--st-ease);
 }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .st-eq:not(.is-off) .st-eq-band:hover::before {
     background: rgb(var(--ink-hi) / 0.045);
   }
@@ -2939,7 +2939,7 @@ select:focus-visible,
 .ob-back-link svg {
   transition: transform 0.25s var(--ob-ease);
 }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .ob-back-link:hover:not(:disabled) {
     color: rgb(var(--ink-hi));
     background: rgb(var(--ink-hi) / 0.06);
@@ -3028,7 +3028,7 @@ select:focus-visible,
   color: rgb(var(--ink-hi) / 0.3);
   transition: transform 0.25s var(--ob-ease), color 0.2s var(--ob-ease);
 }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .ob-way:hover:not(:disabled) {
     background: rgb(var(--ink-hi) / 0.05);
   }
@@ -3201,7 +3201,7 @@ select:focus-visible,
   color: rgb(var(--ink-hi));
   box-shadow: inset 0 0 0 1px rgb(var(--ink-hi) / 0.12);
 }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .ob-btn-primary:hover:not(:disabled) {
     background: rgb(var(--ink-hi) / 0.88);
   }
@@ -3425,7 +3425,7 @@ select:focus-visible,
 .ob-tile.is-lit {
   --lift: 14px;
 }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .ob-tile:hover {
     --lift: 30px;
   }
@@ -3743,10 +3743,10 @@ html.reduce-motion .ob-way-go {
   pointer-events: none;
   visibility: hidden;
   opacity: 0;
-  will-change: transform, opacity;
 }
 .swipe-arrow.is-on {
   visibility: visible;
+  will-change: transform, opacity;
 }
 .swipe-arrow[data-dir="back"] {
   left: 0;
@@ -5650,7 +5650,7 @@ html.reduce-motion .edge-fades {
   color: rgb(var(--ink-hi) / 0.78);
   background: transparent;
 }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .mv-btn-primary:hover:not(:disabled) { background: rgb(var(--ink-hi) / 0.88); }
   .mv-btn-quiet:hover:not(:disabled) { color: rgb(var(--ink-hi)); background: rgb(var(--ink-hi) / 0.08); }
 }
@@ -5755,6 +5755,25 @@ html.vp-compact .dl-status-col {
 }
 
 /* Ensure touch devices always see action menu affordance with 44px hit targets */
+html.platform-touch body {
+  touch-action: manipulation;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+html.platform-touch :is(input, textarea, [contenteditable="true"], [data-allow-select], [data-allow-select] *) {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
+html.platform-touch :is(input:not([type="range"]):not([type="checkbox"]):not([type="radio"]), textarea, select) {
+  font-size: max(16px, 1rem);
+}
+html.platform-touch .ly-row {
+  transition:
+    opacity 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    scale 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
 html.platform-touch .tl-actions {
   opacity: 1 !important;
 }

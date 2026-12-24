@@ -59,3 +59,60 @@ export function readDurationHint(url: string): number {
   const parsed = Number(match[1]);
   return positiveFinite(parsed);
 }
+
+/**
+ * Pure monotonic playback clock interpolating between native Swift
+ * `bytune-audio://timeupdate` ticks (250ms cadence) so synced lyrics and
+ * progress UI run smoothly at 60fps on iOS / iPadOS.
+ */
+export interface IosPlaybackClock {
+  positionAt(nowMs: number): number;
+  sync(positionSec: number, durationSec: number, nowMs: number): void;
+  seek(positionSec: number, nowMs: number): void;
+  setPlaying(nextPlaying: boolean, nowMs: number): void;
+  setRate(nextRate: number, nowMs: number): void;
+  reset(durationSec: number, nowMs: number): void;
+}
+
+export function createIosPlaybackClock(): IosPlaybackClock {
+  let playing = false;
+  let anchorTimeSec = 0;
+  let anchorPerfMs = 0;
+  let rate = 1;
+  let duration = 0;
+
+  const positionAt = (nowMs: number): number => {
+    if (!playing) return anchorTimeSec;
+    const dtSec = Math.max(0, (nowMs - anchorPerfMs) / 1000);
+    return clampPlaybackPosition(anchorTimeSec + dtSec * rate, duration);
+  };
+
+  return {
+    positionAt,
+    sync(positionSec: number, durationSec: number, nowMs: number): void {
+      duration = positiveFinite(durationSec);
+      anchorTimeSec = clampPlaybackPosition(Math.max(0, positionSec), duration);
+      anchorPerfMs = nowMs;
+    },
+    seek(positionSec: number, nowMs: number): void {
+      anchorTimeSec = clampPlaybackPosition(Math.max(0, positionSec), duration);
+      anchorPerfMs = nowMs;
+    },
+    setPlaying(nextPlaying: boolean, nowMs: number): void {
+      anchorTimeSec = positionAt(nowMs);
+      anchorPerfMs = nowMs;
+      playing = nextPlaying;
+    },
+    setRate(nextRate: number, nowMs: number): void {
+      anchorTimeSec = positionAt(nowMs);
+      anchorPerfMs = nowMs;
+      rate = Math.min(2, Math.max(0.5, Number.isFinite(nextRate) ? nextRate : 1));
+    },
+    reset(durationSec: number, nowMs: number): void {
+      playing = false;
+      duration = positiveFinite(durationSec);
+      anchorTimeSec = 0;
+      anchorPerfMs = nowMs;
+    },
+  };
+}

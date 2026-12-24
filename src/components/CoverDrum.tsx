@@ -12,6 +12,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { DRUM, PER_RING, RINGS, STEP, frontTile, type DrumCover } from "../lib/coverDrum";
+import { useViewport } from "../lib/viewport";
 import { visualActivity } from "../lib/visualActivity";
 import { DitherGlow } from "./DitherGlow";
 import type { GlowSpec } from "../lib/ditherGlow";
@@ -49,6 +50,7 @@ const LIGHT: Omit<GlowSpec, "src"> = {
 };
 
 export function CoverDrum({ turn, busy }: { turn: number; busy: boolean }) {
+  const { isCompact } = useViewport();
   /** The middle ring's front cover, and one the pointer rests on (it wins). */
   const [front, setFront] = useState<DrumCover>(() => DRUM[MID][frontTile(START(MID))]);
   const [hover, setHover] = useState<DrumCover | null>(null);
@@ -108,6 +110,7 @@ export function CoverDrum({ turn, busy }: { turn: number; busy: boolean }) {
   }, [shown.art]);
 
   useEffect(() => {
+    if (isCompact) return;
     const drum = drumRef.current;
     const rings = ringRefs.current;
     if (!drum || typeof window.requestAnimationFrame !== "function") return;
@@ -256,7 +259,11 @@ export function CoverDrum({ turn, busy }: { turn: number; busy: boolean }) {
       window.removeEventListener("wheel", onWheel);
       drum.classList.remove("is-dragging");
     };
-  }, []);
+  }, [isCompact]);
+
+  if (isCompact) {
+    return <div aria-hidden className="ob-light" />;
+  }
 
   return (
     <>

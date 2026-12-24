@@ -94,8 +94,10 @@ html.reduce-motion *::after {
   transition-timing-function: var(--ease-enter);
 }
 
-.card-lift:hover {
-  transform: translateY(-2px);
+@media (hover: hover) and (pointer: fine) {
+  .card-lift:hover {
+    transform: translateY(-2px);
+  }
 }
 
 .icon-swap {

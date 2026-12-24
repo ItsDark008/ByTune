@@ -1763,7 +1763,7 @@ function IosDiagnosticsGroup() {
         </div>
       )}
       <div data-setting-row className="px-4 py-3 border-t border-[var(--border-subtle)]">
-        <div className="max-h-64 overflow-y-auto rounded-lg bg-black/40 border border-[var(--border-subtle)] p-2.5 font-mono text-[10.5px] leading-[1.45] space-y-1">
+        <div data-allow-select className="max-h-64 overflow-y-auto rounded-lg bg-black/40 border border-[var(--border-subtle)] p-2.5 font-mono text-[10.5px] leading-[1.45] space-y-1">
           {newest.length === 0 ? (
             <div className="text-ink-faint">No events logged yet.</div>
           ) : (

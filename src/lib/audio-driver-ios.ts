@@ -9,7 +9,13 @@
  */
 import { invoke as rawInvoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import { clampPlaybackPosition, readDurationHint, sanitizePlaybackDuration } from "./audio-duration";
+import {
+  clampPlaybackPosition,
+  createIosPlaybackClock,
+  readDurationHint,
+  sanitizePlaybackDuration,
+  type IosPlaybackClock,
+} from "./audio-duration";
 import type {
   AudioDeckDriver,
   AudioDeckEvent,
@@ -45,6 +51,8 @@ export function normalizeIosStreamUrl(url: string, localExtHint?: string): strin
   return `${url}${url.includes("?") ? "&" : "?"}pcm=1`;
 }
 
+const nowPerf = (): number => (typeof performance !== "undefined" ? performance.now() : Date.now());
+
 interface DeckMirrorState {
   src: string;
   volume: number;
@@ -60,6 +68,7 @@ interface DeckMirrorState {
   bufferedFrac: number;
   metaFired: boolean;
   canPlayFired: boolean;
+  clock: IosPlaybackClock;
   listeners: Map<AudioDeckEvent, Set<() => void>>;
 }
 
@@ -79,6 +88,7 @@ function createMirror(id: 0 | 1): { state: DeckMirrorState; emit: (ev: AudioDeck
     bufferedFrac: -1,
     metaFired: false,
     canPlayFired: false,
+    clock: createIosPlaybackClock(),
     listeners: new Map(),
   };
 
@@ -101,6 +111,7 @@ function createMirror(id: 0 | 1): { state: DeckMirrorState; emit: (ev: AudioDeck
       state.currentTime = 0;
       state.expectedDuration = readDurationHint(url);
       state.duration = state.expectedDuration;
+      state.clock.reset(state.duration, nowPerf());
       state.playedAccSec = 0;
       state.lastReportedTime = 0;
       state.bufferedFrac = -1;
@@ -127,13 +138,14 @@ function createMirror(id: 0 | 1): { state: DeckMirrorState; emit: (ev: AudioDeck
       void invokeAudio("set_deck_volume", { deck: id, volume: clamped }).catch(() => undefined);
     },
     get currentTime(): number {
-      return state.currentTime;
+      return state.clock.positionAt(nowPerf());
     },
     set currentTime(t: number) {
       const pos = Math.max(0, Number.isFinite(t) ? t : 0);
       state.currentTime = pos;
       state.lastReportedTime = pos;
       state.ended = false;
+      state.clock.seek(pos, nowPerf());
       void invokeAudio("seek_deck", { deck: id, position: pos }).catch(() => undefined);
     },
     get duration(): number {
@@ -146,6 +158,7 @@ function createMirror(id: 0 | 1): { state: DeckMirrorState; emit: (ev: AudioDeck
       const clamped = Math.min(2, Math.max(0.5, Number.isFinite(rate) ? rate : 1));
       if (Math.abs(clamped - state.playbackRate) < 0.001) return;
       state.playbackRate = clamped;
+      state.clock.setRate(clamped, nowPerf());
       void invokeAudio("set_deck_rate", { deck: id, rate: clamped }).catch(() => undefined);
     },
     get ended(): boolean {
@@ -168,6 +181,8 @@ function createMirror(id: 0 | 1): { state: DeckMirrorState; emit: (ev: AudioDeck
       await invokeAudio("play_deck", { deck: id });
     },
     pause(): void {
+      state.clock.setPlaying(false, nowPerf());
+      state.currentTime = state.clock.positionAt(nowPerf());
       void invokeAudio("pause_deck", { deck: id }).catch(() => undefined);
     },
     clearSource(): void {
@@ -177,6 +192,7 @@ function createMirror(id: 0 | 1): { state: DeckMirrorState; emit: (ev: AudioDeck
       state.currentTime = 0;
       state.expectedDuration = 0;
       state.duration = 0;
+      state.clock.reset(0, nowPerf());
       state.readyState = 0;
       state.playedAccSec = 0;
       state.lastReportedTime = 0;
@@ -251,6 +267,7 @@ export function createIosAudioDeckDriver(): AudioDeckDriver {
         m.state.currentTime = ct;
         const durChanged = dur !== m.state.duration && dur > 0;
         m.state.duration = dur;
+        m.state.clock.sync(ct, dur, nowPerf());
         if (typeof payload.bufferedFraction === "number" && Number.isFinite(payload.bufferedFraction)) {
           m.state.bufferedFrac = Math.min(1, Math.max(0, payload.bufferedFraction));
           m.emit("progress");
@@ -289,19 +306,28 @@ export function createIosAudioDeckDriver(): AudioDeckDriver {
           case "playing":
             m.state.readyState = 4;
             m.state.ended = false;
+            m.state.clock.setPlaying(true, nowPerf());
             m.emit("playing");
             break;
           case "waiting":
+            m.state.clock.setPlaying(false, nowPerf());
+            m.state.currentTime = m.state.clock.positionAt(nowPerf());
             m.emit("waiting");
             break;
           case "stalled":
+            m.state.clock.setPlaying(false, nowPerf());
+            m.state.currentTime = m.state.clock.positionAt(nowPerf());
             m.emit("stalled");
             break;
           case "paused":
+            m.state.clock.setPlaying(false, nowPerf());
+            m.state.currentTime = m.state.clock.positionAt(nowPerf());
             m.emit("pause");
             break;
           case "ended":
             m.state.ended = true;
+            m.state.clock.setPlaying(false, nowPerf());
+            m.state.currentTime = m.state.clock.positionAt(nowPerf());
             m.emit("ended");
             break;
         }
@@ -316,6 +342,8 @@ export function createIosAudioDeckDriver(): AudioDeckDriver {
         `[audio-driver-ios] deck ${payload.deck} error (code=${payload.code ?? 2}): ${payload.message ?? "unknown"}`
       );
       const m = getMirror(payload.deck);
+      m.state.clock.setPlaying(false, nowPerf());
+      m.state.currentTime = m.state.clock.positionAt(nowPerf());
       m.state.errorCode = typeof payload.code === "number" ? payload.code : 2;
       m.emit("error");
     })

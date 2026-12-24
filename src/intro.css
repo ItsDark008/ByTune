@@ -213,6 +213,40 @@ html.intro:not(.intro-wait) #intro {
   }
 }
 
+/* iOS / iPadOS WKWebView: animate strictly on GPU transform/opacity instead of main-thread @property --slide. */
+html.intro-gpu .intro-tile {
+  translate: none;
+  animation: intro-settle-gpu 0.65s cubic-bezier(0.22, 1, 0.36, 1) 1.15s both;
+}
+
+html.intro-gpu .intro-l {
+  animation: intro-rise-gpu 0.55s cubic-bezier(0.22, 1, 0.36, 1) calc(1.38s + var(--i) * 0.045s) both;
+}
+
+html.intro-gpu .intro-mark {
+  animation: intro-breathe 1.8s ease-in-out 2.2s infinite;
+}
+
+@keyframes intro-settle-gpu {
+  from {
+    transform: translate3d(calc((var(--gap) + var(--word)) / 2), 0, 0);
+  }
+  to {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes intro-rise-gpu {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 170px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
 /* With reduced motion the logo shows as it ends: no pop, slide, rise or breathing, and no light show
    (public/intro.js). The darkening over the glass stays, a fade rather than a move. */
 @media (prefers-reduced-motion: reduce) {

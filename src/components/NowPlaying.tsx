@@ -84,12 +84,14 @@ function FsBackdropLayer({
   legacy,
   enter,
   playing,
+  compact = false,
 }: {
   artwork: string | null;
   boost: boolean;
   legacy: boolean;
   enter: boolean;
   playing: boolean;
+  compact?: boolean;
 }) {
   const palette = useArtworkPalette(artwork);
   const floor = rgbOf(palette.background);
@@ -104,7 +106,7 @@ function FsBackdropLayer({
         className="absolute -inset-[20%]"
         clip="parent"
         spec={{
-          ...(artwork && !legacy ? { src: upgradeArtwork(artwork, 1200), blur: 140 } : { blur: 0 }),
+          ...(artwork && !legacy ? { src: upgradeArtwork(artwork, compact ? 600 : 1200), blur: compact ? 64 : 140 } : { blur: 0 }),
           saturate: 1.25,
           brightness: 0.78,
           fit: "cover",
@@ -125,43 +127,45 @@ function FsBackdropLayer({
           ],
         }}
       />
-      {/* Two slow palette glows, light added over the floor; the scrim's share where each sits comes off. */}
-      <DitherGlow
-        className="absolute -inset-[20%] animate-drift"
-        clip="parent"
-        clipMargin={0.1}
-        // CSS owns the timeline: pause preserves its phase, and Priority 2's
-        // inactive !important rule still wins when playback resumes offscreen.
-        style={{ animationPlayState: playing ? "running" : "paused" }}
-        spec={{
-          blur: 0,
-          add: floor,
-          under: [
-            {
-              kind: "radial",
-              cx: 0.8,
-              cy: 0.74,
-              rx: 0.38,
-              ry: 0.4,
-              stops: [
-                { at: 0, color: wash, alpha: (boost ? 0.28 : 0.18) * 0.82 },
-                { at: 0.64, color: wash, alpha: 0 },
-              ],
-            },
-            {
-              kind: "radial",
-              cx: 0.22,
-              cy: 0.22,
-              rx: 0.42,
-              ry: 0.44,
-              stops: [
-                { at: 0, color: accent, alpha: (boost ? 0.24 : 0.15) * 0.91 },
-                { at: 0.66, color: accent, alpha: 0 },
-              ],
-            },
-          ],
-        }}
-      />
+      {/* Two slow palette glows, light added over the floor; omitted on compact/mobile to halve fill rate. */}
+      {!compact && (
+        <DitherGlow
+          className="absolute -inset-[20%] animate-drift"
+          clip="parent"
+          clipMargin={0.1}
+          // CSS owns the timeline: pause preserves its phase, and Priority 2's
+          // inactive !important rule still wins when playback resumes offscreen.
+          style={{ animationPlayState: playing ? "running" : "paused" }}
+          spec={{
+            blur: 0,
+            add: floor,
+            under: [
+              {
+                kind: "radial",
+                cx: 0.8,
+                cy: 0.74,
+                rx: 0.38,
+                ry: 0.4,
+                stops: [
+                  { at: 0, color: wash, alpha: (boost ? 0.28 : 0.18) * 0.82 },
+                  { at: 0.64, color: wash, alpha: 0 },
+                ],
+              },
+              {
+                kind: "radial",
+                cx: 0.22,
+                cy: 0.22,
+                rx: 0.42,
+                ry: 0.44,
+                stops: [
+                  { at: 0, color: accent, alpha: (boost ? 0.24 : 0.15) * 0.91 },
+                  { at: 0.66, color: accent, alpha: 0 },
+                ],
+              },
+            ],
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -176,11 +180,13 @@ function FsBackdrop({
   boost,
   legacy,
   playing,
+  compact = false,
 }: {
   artwork: string | null;
   boost: boolean;
   legacy: boolean;
   playing: boolean;
+  compact?: boolean;
 }) {
   const id = artwork ?? "none";
   const [layers, setLayers] = useState<string[]>([id]);
@@ -203,6 +209,7 @@ function FsBackdrop({
           legacy={legacy}
           enter={i === layers.length - 1}
           playing={playing}
+          compact={compact}
         />
       ))}
     </div>
@@ -352,7 +359,7 @@ export function NowPlaying() {
   const sheetRef = useRef<HTMLDivElement | null>(null);
   const sheetDragStartY = useRef<number | null>(null);
   const sheetDragStartTs = useRef<number>(0);
-  const [sheetDragY, setSheetDragY] = useState(0);
+  const sheetDragYRef = useRef<number>(0);
   const roomView = useRoom((s) => s.view);
   const sittingOut = useRoom((s) => s.sittingOut);
   const roomCaps = getMyRoomCapabilities(roomView.state, roomView.me);
@@ -537,7 +544,16 @@ export function NowPlaying() {
   // view, lingers ~3s, fades back out.
   const [escToastShown, setEscToastShown] = useState(false);
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      sheetDragStartY.current = null;
+      sheetDragYRef.current = 0;
+      const el = sheetRef.current;
+      if (el) {
+        el.style.removeProperty("transform");
+        el.style.removeProperty("transition");
+      }
+      return;
+    }
     setEscToastShown(true);
     const t = window.setTimeout(() => setEscToastShown(false), 3000);
     return () => window.clearTimeout(t);
@@ -551,16 +567,25 @@ export function NowPlaying() {
     const canPlay = !roomCaps.inRoom || roomCaps.canPlayback || sittingOut;
     const canSkip = !roomCaps.inRoom || roomCaps.canSkip;
     const canSeek = !roomCaps.inRoom || roomCaps.canPlayback;
+    const applySheetOffset = (y: number, animate: boolean): void => {
+      sheetDragYRef.current = y;
+      const el = sheetRef.current;
+      if (!el) return;
+      el.style.transition = animate ? "transform 220ms cubic-bezier(0.22, 1, 0.36, 1)" : "none";
+      if (y > 0) el.style.transform = `translate3d(0, ${y}px, 0)`;
+      else el.style.removeProperty("transform");
+    };
     const beginSheetDrag = (e: React.PointerEvent<HTMLDivElement>): void => {
       if ((e.target as HTMLElement).closest('button, input[type="range"], .slider')) return;
       sheetDragStartY.current = e.clientY;
       sheetDragStartTs.current = e.timeStamp || performance.now();
+      sheetDragYRef.current = 0;
       e.currentTarget.setPointerCapture?.(e.pointerId);
     };
     const moveSheetDrag = (e: React.PointerEvent<HTMLDivElement>): void => {
       if (sheetDragStartY.current === null) return;
       const dy = e.clientY - sheetDragStartY.current;
-      setSheetDragY(dy > 0 ? dy : 0);
+      applySheetOffset(dy > 0 ? dy : 0, false);
     };
     const endSheetDrag = (e: React.PointerEvent<HTMLDivElement>): void => {
       if (sheetDragStartY.current === null) return;
@@ -568,7 +593,7 @@ export function NowPlaying() {
       const dt = Math.max(1, (e.timeStamp || performance.now()) - sheetDragStartTs.current);
       const vy = dy / dt;
       sheetDragStartY.current = null;
-      setSheetDragY(0);
+      applySheetOffset(0, true);
       if (dy > 80 || (dy > 36 && vy > 0.45)) {
         close();
       }
@@ -579,12 +604,8 @@ export function NowPlaying() {
         className={`fixed inset-0 z-fullscreen overflow-hidden bg-base animate-fade-in ${
           exiting ? "fs-exiting" : ""
         }`}
-        style={{
-          transform: sheetDragY > 0 ? `translate3d(0, ${sheetDragY}px, 0)` : undefined,
-          transition: sheetDragStartY.current === null ? "transform 220ms cubic-bezier(0.22, 1, 0.36, 1)" : "none",
-        }}
       >
-        <FsBackdrop artwork={shown?.thumb ?? null} boost={boost} legacy={legacyMesh} playing={playing} />
+        <FsBackdrop artwork={shown?.thumb ?? null} boost={boost} legacy={legacyMesh} playing={playing} compact />
         <div
           className="relative h-full flex flex-col"
           style={{
@@ -615,7 +636,7 @@ export function NowPlaying() {
                 <ChevronDown className="w-6 h-6" />
               </button>
 
-              <div className="flex items-center p-0.5 rounded-full bg-white/[0.1] backdrop-blur-md">
+              <div className="flex items-center p-0.5 rounded-full bg-black/45 border border-white/[0.12]">
                 {(["player", "lyrics", "queue"] as const).map((tab) => (
                   <button
                     key={tab}
@@ -1028,7 +1049,7 @@ export function NowPlaying() {
         exiting ? "fs-exiting" : ""
       } ${idle ? "fs-idle" : ""} ${moving ? "fs-moving" : ""}`}
     >
-      <FsBackdrop artwork={shown?.thumb ?? null} boost={boost} legacy={legacyMesh} playing={playing} />
+      <FsBackdrop artwork={shown?.thumb ?? null} boost={boost} legacy={legacyMesh} playing={playing} compact={isAppleMobile} />
 
       <div
         className="relative h-full flex flex-col"

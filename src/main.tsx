@@ -8,6 +8,7 @@ import { ErrorBoundary } from "./components/ErrorBoundary";
 import { endIntro } from "./intro";
 import { initializeVisualActivity } from "./lib/visualActivity";
 import "./lib/platform";
+import { installTouchGuards } from "./lib/touchGuards";
 import { installIosDiagnostics } from "./lib/ios-diagnostics";
 import "./styles/tokens.css";
 import "./index.css";
@@ -27,7 +28,11 @@ const DevicePreviewShell = isPreviewWorkbench
 
 if (!isPreviewWorkbench) {
   const disposeVisualActivity = initializeVisualActivity();
-  import.meta.hot?.dispose(disposeVisualActivity);
+  const disposeTouchGuards = installTouchGuards();
+  import.meta.hot?.dispose(() => {
+    disposeVisualActivity();
+    disposeTouchGuards();
+  });
   endIntro();
 }
 

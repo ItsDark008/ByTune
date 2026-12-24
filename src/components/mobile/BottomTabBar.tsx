@@ -82,7 +82,7 @@ export function BottomTabBar() {
   return (
     <nav
       aria-label="Primary navigation"
-      className="shrink-0 z-player bg-base/[0.92] backdrop-blur-xl border-t border-white/[0.08]"
+      className="shrink-0 z-player bg-base/[0.97] border-t border-white/[0.08]"
       style={{
         paddingBottom: "var(--safe-bottom)",
         paddingLeft: "var(--safe-left)",

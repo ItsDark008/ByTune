@@ -106,7 +106,7 @@ export function MiniPlayerBar() {
           }
           toggleNowPlaying();
         }}
-        className={`${isCompactLandscape ? "mb-1" : "mb-2"} rounded-2xl bg-panel/95 border border-white/[0.11] backdrop-blur-xl overflow-hidden shadow-float cursor-pointer select-none touch-pan-y`}
+        className={`${isCompactLandscape ? "mb-1" : "mb-2"} rounded-2xl bg-panel/[0.97] border border-white/[0.11] overflow-hidden shadow-float cursor-pointer select-none touch-pan-y`}
       >
         {/* Top 2px playback progress bar */}
         <div className="h-[2px] w-full bg-white/10">

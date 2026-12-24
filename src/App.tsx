@@ -430,15 +430,15 @@ export default function App() {
   useEffect(() => listenForOpenedFiles(), []);
   useEffect(() => watchSpotify(), []);
   useEffect(() => listenForRooms(), []);
-  useEffect(() => listenForDiscordRpc(), []);
+  useEffect(() => (isAppleMobile ? undefined : listenForDiscordRpc()), []);
 
   // Native miniplayer bridge: push playback snapshots to the PiP window and
   // execute transport commands coming back from it.
-  useEffect(() => startPipSync(), []);
+  useEffect(() => (isAppleMobile ? undefined : startPipSync()), []);
 
   // macOS application menu: commands in (play/pause, navigation…), playback
   // state out (menu checkmarks). No-op off macOS.
-  useEffect(() => watchMenuCommands(), []);
+  useEffect(() => (isAppleMobile ? undefined : watchMenuCommands()), []);
 
   // The old versions' synced "update available" playlist: this version is the update.
   useEffect(() => watchUpdateNotice(), []);
