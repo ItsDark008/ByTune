@@ -269,32 +269,32 @@ public final class ByTuneFilesPlugin: Plugin {
   @objc public func saveImageToPhotos(_ invoke: Invoke) throws {
     let args = try invoke.parseArgs(ImageArgs.self)
     var settled = false
-    let finish: (Result<[String: Any], String>) -> Void = { outcome in
+    let resolveOnce: ([String: Any]) -> Void = { payload in
       guard !settled else { return }
       settled = true
-      switch outcome {
-      case .success(let payload):
-        invoke.resolve(payload)
-      case .failure(let message):
-        invoke.reject(message)
-      }
+      invoke.resolve(payload)
+    }
+    let rejectOnce: (String) -> Void = { message in
+      guard !settled else { return }
+      settled = true
+      invoke.reject(message)
     }
     guard let data = Data(base64Encoded: args.pngBase64), let image = UIImage(data: data) else {
-      finish(.failure("Invalid PNG image data"))
+      rejectOnce("Invalid PNG image data")
       return
     }
     PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
       guard status == .authorized || status == .limited else {
-        finish(.success(["path": NSNull(), "cancelled": true]))
+        resolveOnce(["path": NSNull(), "cancelled": true])
         return
       }
       PHPhotoLibrary.shared().performChanges({
         PHAssetChangeRequest.creationRequestForAsset(from: image)
       }) { success, error in
         if success {
-          finish(.success(["path": "photos://saved", "cancelled": false]))
+          resolveOnce(["path": "photos://saved", "cancelled": false])
         } else {
-          finish(.failure(error?.localizedDescription ?? "Failed to save image to Photos"))
+          rejectOnce(error?.localizedDescription ?? "Failed to save image to Photos")
         }
       }
     }
