@@ -4,12 +4,13 @@ on:
   workflow_dispatch:
     inputs:
       runner:
-        description: "macOS Apple Silicon runner (pinned for predictable queue times)"
+        description: "macOS runner (pinned for predictable queue times)"
         type: choice
         default: "macos-15"
         options:
           - "macos-15"
-          - "macos-14"
+          - "macos-26"
+          - "macos-15-intel"
       build_mode:
         description: "Packaging mode (unsigned for AltStore/SideStore/TrollStore, signed or testflight with Apple secrets)"
         type: choice
