@@ -103,6 +103,7 @@ import { folderCollections } from "../shared/local-paths";
 import type { LocalFolderEntry, LocalTrack } from "../shared/api";
 import { LYRICS_NUDGE_STEP, describeLyricsShift } from "../lib/lyricsOffset";
 import { setOnboardingIntent } from "../lib/onboardingIntent";
+import { useViewport } from "../lib/viewport";
 import { GuestDeleteModal } from "../components/AccountModals";
 import { SoftShadow } from "../components/SoftShadow";
 import { Switch } from "../components/primitives";
@@ -535,6 +536,13 @@ function AccountPane() {
     }
     void useSession.getState().refresh();
   };
+  const { isCompact } = useViewport();
+  // On a phone it goes under the words: beside them it left the words a sliver.
+  const signIn = (
+    <Button kind="primary" onClick={() => void join()}>
+      Continue with Google
+    </Button>
+  );
 
   const signedIn = session.mode === "account";
   const sync: { text: string; tone: "good" | "busy" | "bad" | "local" } = !session.loaded
@@ -635,12 +643,10 @@ function AccountPane() {
             icon={CloudUpload}
             title="Back up your library"
             note="Sign in with Google and it's kept in your own Google Drive, in sync on every device"
-            control={
-              <Button kind="primary" onClick={() => void join()}>
-                Continue with Google
-              </Button>
-            }
-          />
+            control={isCompact ? undefined : signIn}
+          >
+            {isCompact && signIn}
+          </Row>
         </Group>
       )}
       <ConnectedServices />

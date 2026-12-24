@@ -14,7 +14,7 @@ export function LyricsTiming({ trackId, className = "" }: { trackId: string; cla
     <div
       role="group"
       aria-label="Lyrics timing for this song"
-      className={`flex h-9 items-center gap-0.5 rounded-full bg-black/40 px-1 text-[12px] text-ink-hi/80 transition-opacity ${
+      className={`touch-actions flex h-9 items-center gap-0.5 rounded-full bg-black/40 px-1 text-[12px] text-ink-hi/80 transition-opacity ${
         nudge ? "opacity-100" : "opacity-0 group-hover:opacity-100 focus-within:opacity-100"
       } ${className}`}
     >

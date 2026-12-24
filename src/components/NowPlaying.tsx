@@ -26,13 +26,14 @@
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { flushSync } from "react-dom";
-import { ChevronDown, Heart, ListPlus, Loader2, MoreHorizontal, Music2, Play, Users } from "lucide-react";
+import { Airplay, ChevronDown, Heart, ListPlus, Loader2, MoreHorizontal, Music2, Play, Users } from "lucide-react";
 import { PlayerBar } from "./PlayerBar";
 import { SeekBar } from "./Controls";
 import { SpNext, SpPause, SpPlay, SpPrev, SpRepeat, SpRepeatOne, SpShuffle } from "./SpotifyIcons";
-import { isAppleMobile } from "../lib/platform";
+import { openNativeRoutePicker } from "../lib/audio";
+import { capabilities, isAppleMobile } from "../lib/platform";
 import { useViewport } from "../lib/viewport";
-import { attachEdgeSwipeBack } from "../lib/edgeSwipeBack";
+import { attachEdgeSwipeBack, triggerLightHaptic } from "../lib/edgeSwipeBack";
 import { trackMenuItems } from "../lib/trackActions";
 import { addSongsToPlaylists } from "../lib/devicePlaylists";
 import { rejoinRoomPlayback } from "../lib/rooms";
@@ -351,15 +352,17 @@ function FsLyrics({
 /* ================================================================ the view */
 
 export function NowPlaying() {
-  const { isCompact, isMedium, width, isCompactLandscape } = useViewport();
-  const useSheet = isCompact || (isMedium && width < 900);
+  const { isCompact, isMedium, width, orientation, isCompactLandscape } = useViewport();
+  // iPhone and iPad always get the sheet; the fullscreen room below is the desktop's.
+  const useSheet = isAppleMobile || isCompact || (isMedium && width < 900);
+  /** iPad on its side: player and words (or queue) next to each other. */
+  const split = isAppleMobile && !isCompact && orientation === "landscape" && width >= 840;
   const open = useUI((s) => s.nowPlayingOpen);
   const close = useUI((s) => s.toggleNowPlaying);
   const [sheetTab, setSheetTab] = useState<"player" | "lyrics" | "queue">("player");
   const sheetRef = useRef<HTMLDivElement | null>(null);
   const sheetDragStartY = useRef<number | null>(null);
   const sheetDragStartTs = useRef<number>(0);
-  const sheetDragYRef = useRef<number>(0);
   const roomView = useRoom((s) => s.view);
   const sittingOut = useRoom((s) => s.sittingOut);
   const roomCaps = getMyRoomCapabilities(roomView.state, roomView.me);
@@ -509,7 +512,7 @@ export function NowPlaying() {
   // Inside the mobile sheet, left-edge swipe-back returns from Lyrics/Queue to Player
   // without navigating the underlying route.
   useEffect(() => {
-    if (!open || !useSheet || sheetTab === "player") return;
+    if (!open || !useSheet || split || sheetTab === "player") return;
     const el = sheetRef.current;
     if (!el) return;
     return attachEdgeSwipeBack({
@@ -517,7 +520,7 @@ export function NowPlaying() {
       getAction: () => "nav-back",
       onCommit: () => setSheetTab("player"),
     });
-  }, [open, useSheet, sheetTab]);
+  }, [open, useSheet, split, sheetTab]);
 
   // YouTube's rule: while music plays and the pointer rests, the controls
   // and the cursor go and the room re-centres on the whole screen (the
@@ -525,7 +528,7 @@ export function NowPlaying() {
   // a menu or dialog, the controls stay. It holds through the exit fade, so
   // leaving never replays the re-centring.
   const menuOpen = useUI((s) => hasBlockingOverlay(s));
-  const idle = useIdle(mounted && playing && !menuOpen, IDLE_MS, ".fs-chrome");
+  const idle = useIdle(mounted && playing && !menuOpen && !useSheet, IDLE_MS, ".fs-chrome");
   // While the room re-centres, the lyric lines ride their own layer
   // (.fs-moving in index.css): shifted by layout every frame, they would be
   // repainted, blur and all, every frame. Only while moving, since a layer
@@ -544,16 +547,11 @@ export function NowPlaying() {
   // view, lingers ~3s, fades back out.
   const [escToastShown, setEscToastShown] = useState(false);
   useEffect(() => {
-    if (!open) {
-      sheetDragStartY.current = null;
-      sheetDragYRef.current = 0;
-      const el = sheetRef.current;
-      if (el) {
-        el.style.removeProperty("transform");
-        el.style.removeProperty("transition");
-      }
-      return;
-    }
+    if (!open) return;
+    // Reopened while it was still sliding away: back to where it belongs.
+    sheetDragStartY.current = null;
+    sheetRef.current?.style.removeProperty("transform");
+    sheetRef.current?.style.removeProperty("transition");
     setEscToastShown(true);
     const t = window.setTimeout(() => setEscToastShown(false), 3000);
     return () => window.clearTimeout(t);
@@ -568,43 +566,235 @@ export function NowPlaying() {
     const canSkip = !roomCaps.inRoom || roomCaps.canSkip;
     const canSeek = !roomCaps.inRoom || roomCaps.canPlayback;
     const applySheetOffset = (y: number, animate: boolean): void => {
-      sheetDragYRef.current = y;
       const el = sheetRef.current;
       if (!el) return;
-      el.style.transition = animate ? "transform 220ms cubic-bezier(0.22, 1, 0.36, 1)" : "none";
+      el.style.transition = animate ? "transform 260ms cubic-bezier(0.22, 1, 0.36, 1)" : "none";
       if (y > 0) el.style.transform = `translate3d(0, ${y}px, 0)`;
       else el.style.removeProperty("transform");
     };
     const beginSheetDrag = (e: React.PointerEvent<HTMLDivElement>): void => {
-      if ((e.target as HTMLElement).closest('button, input[type="range"], .slider')) return;
+      if ((e.target as HTMLElement).closest('button, input[type="range"], [role="slider"]')) return;
       sheetDragStartY.current = e.clientY;
       sheetDragStartTs.current = e.timeStamp || performance.now();
-      sheetDragYRef.current = 0;
       e.currentTarget.setPointerCapture?.(e.pointerId);
     };
     const moveSheetDrag = (e: React.PointerEvent<HTMLDivElement>): void => {
       if (sheetDragStartY.current === null) return;
-      const dy = e.clientY - sheetDragStartY.current;
-      applySheetOffset(dy > 0 ? dy : 0, false);
+      applySheetOffset(Math.max(0, e.clientY - sheetDragStartY.current), false);
     };
     const endSheetDrag = (e: React.PointerEvent<HTMLDivElement>): void => {
       if (sheetDragStartY.current === null) return;
       const dy = e.clientY - sheetDragStartY.current;
       const dt = Math.max(1, (e.timeStamp || performance.now()) - sheetDragStartTs.current);
-      const vy = dy / dt;
       sheetDragStartY.current = null;
-      applySheetOffset(0, true);
-      if (dy > 80 || (dy > 36 && vy > 0.45)) {
-        close();
-      }
+      // Let go far or fast enough, the sheet carries on down from the finger (.np-sheet.is-exiting).
+      if (e.type !== "pointercancel" && (dy > 96 || (dy > 36 && dy / dt > 0.45))) close();
+      else applySheetOffset(0, true);
     };
-    return (
+    const sheetDrag = {
+      onPointerDown: beginSheetDrag,
+      onPointerMove: moveSheetDrag,
+      onPointerUp: endSheetDrag,
+      onPointerCancel: endSheetDrag,
+    };
+
+    // Side by side the player is always there, so only what's beside it is chosen.
+    const tabs = split ? (["lyrics", "queue"] as const) : (["player", "lyrics", "queue"] as const);
+    const shownTab = split && sheetTab === "player" ? "lyrics" : sheetTab;
+    const small = isCompactLandscape;
+
+    const artwork = shown && (
       <div
-        ref={sheetRef}
-        className={`fixed inset-0 z-fullscreen overflow-hidden bg-base animate-fade-in ${
-          exiting ? "fs-exiting" : ""
+        ref={artRef}
+        className={`np-art relative aspect-square rounded-2xl overflow-hidden shadow-art art-hairline bg-white/[0.04] ${
+          playing ? "" : "is-resting"
         }`}
+        // The cover the rest of the app already loaded, until the big one is here.
+        style={shown.thumb ? { background: `center / cover url(${JSON.stringify(upgradeArtwork(shown.thumb))})` } : undefined}
       >
+        {canvasUrl && animatedCanvas ? (
+          <>
+            <img src={upgradeArtwork(shown.thumb, 1200)} alt="" className="absolute inset-0 w-full h-full object-cover" />
+            <video
+              key={canvasUrl}
+              ref={canvasVideoRef}
+              src={canvasFragmented ? undefined : canvasUrl}
+              loop={!canvasFragmented}
+              muted
+              playsInline
+              className="relative w-full h-full object-cover"
+            />
+          </>
+        ) : shown.thumb ? (
+          <img
+            key={shown.id}
+            src={upgradeArtwork(shown.thumb, 1200)}
+            alt=""
+            draggable={false}
+            className="w-full h-full object-cover animate-art-in"
+          />
+        ) : (
+          <div className="w-full h-full grid place-items-center">
+            <Music2 className="w-14 h-14 text-white/35" />
+          </div>
+        )}
+      </div>
+    );
+
+    const roundButton = "w-11 h-11 shrink-0 grid place-items-center rounded-full bg-white/[0.08] active:scale-90 active:bg-white/[0.16] transition-transform";
+    const modeButton = (on: boolean): string =>
+      `np-key w-11 h-11 grid place-items-center rounded-full active:scale-90 transition-transform disabled:opacity-35 ${
+        on ? "is-on text-white" : "text-white/55"
+      }`;
+    const skipButton = "np-key is-skip w-14 h-14 grid place-items-center rounded-full text-white active:scale-90 transition-transform disabled:opacity-35";
+
+    const controls = shown && (
+      <div className={`np-controls w-full ${small ? "is-small" : ""}`}>
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="min-w-0 flex-1">
+            <div className={`font-display font-bold tracking-tight text-white truncate ${small ? "text-[19px]" : "text-[22px]"}`}>
+              {shortTitle(shown.title)}
+            </div>
+            <div className={`text-white/65 truncate mt-0.5 ${small ? "text-[14px]" : "text-[16px]"}`}>{shown.artist}</div>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              triggerLightHaptic();
+              toggleLikeSong(shown);
+            }}
+            aria-pressed={liked}
+            aria-label={liked ? "Remove from Liked Songs" : "Add to Liked Songs"}
+            className={`${roundButton} text-white`}
+          >
+            <Heart className={`w-5 h-5 ${liked ? "fill-white" : ""}`} />
+          </button>
+          <button
+            type="button"
+            onClick={() => useUI.getState().openPlaylistPicker([shown])}
+            aria-label="Add to playlist"
+            className={`${roundButton} text-white/85`}
+          >
+            <ListPlus className="w-5 h-5" />
+          </button>
+        </div>
+
+        <SeekBar thin={small} disabled={!canSeek} disabledTitle="Only the host or DJs can seek in this room" />
+
+        <div className="flex items-center justify-between">
+          <button
+            type="button"
+            onClick={toggleShuffle}
+            disabled={roomCaps.inRoom}
+            aria-pressed={!roomCaps.inRoom && shuffle}
+            aria-label="Toggle Shuffle"
+            className={modeButton(!roomCaps.inRoom && shuffle)}
+          >
+            <SpShuffle />
+          </button>
+          <button
+            type="button"
+            onClick={() => prevTrack()}
+            disabled={roomCaps.inRoom && !roomCaps.canPlayback}
+            aria-label="Previous track"
+            className={skipButton}
+          >
+            <SpPrev />
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              if (!canPlay) return;
+              triggerLightHaptic();
+              if (sittingOut) rejoinRoomPlayback();
+              else togglePlayback();
+            }}
+            disabled={!canPlay}
+            aria-label={sittingOut ? "Rejoin room playback" : playing ? "Pause" : "Play"}
+            className={`np-key is-play grid place-items-center rounded-full bg-white text-black active:scale-95 transition-transform disabled:opacity-40 ${
+              small ? "w-14 h-14" : "w-[68px] h-[68px]"
+            }`}
+          >
+            {buffering ? <Loader2 className="animate-spin" /> : playing ? <SpPause /> : <SpPlay />}
+          </button>
+          <button type="button" onClick={() => nextTrack(true)} disabled={!canSkip} aria-label="Next track" className={skipButton}>
+            <SpNext />
+          </button>
+          <button
+            type="button"
+            onClick={cycleRepeat}
+            disabled={roomCaps.inRoom}
+            aria-pressed={!roomCaps.inRoom && repeat !== "off"}
+            aria-label="Cycle Repeat"
+            className={modeButton(!roomCaps.inRoom && repeat !== "off")}
+          >
+            {repeat === "one" ? <SpRepeatOne /> : <SpRepeat />}
+          </button>
+        </div>
+
+        {(!small || roomView.state) && (
+          <div className="flex items-center justify-center gap-3">
+            {capabilities.usesNativeRoutePicker && !small && (
+              <button
+                type="button"
+                onClick={() => void openNativeRoutePicker()}
+                aria-label="AirPlay and audio output"
+                className="w-11 h-11 grid place-items-center rounded-full text-white/65 active:scale-90 transition-transform"
+              >
+                <Airplay className="w-5 h-5" />
+              </button>
+            )}
+            {roomView.state && (
+              <button
+                type="button"
+                onClick={() => {
+                  close();
+                  useUI.getState().navigate({ name: "room" });
+                }}
+                aria-label={`Open the room, ${roomView.state.members.length} listening`}
+                className="inline-flex items-center gap-1.5 px-4 h-11 rounded-full bg-white/[0.08] text-[14px] font-semibold text-white/90 active:bg-white/[0.16]"
+              >
+                <Users className="w-4 h-4" />
+                <span className="tabular-nums">{roomView.state.members.length}</span>
+              </button>
+            )}
+            {sittingOut && (
+              <button
+                type="button"
+                onClick={rejoinRoomPlayback}
+                className="inline-flex items-center gap-1.5 px-4 h-11 rounded-full bg-white text-black text-[14px] font-semibold active:scale-95 transition-transform"
+              >
+                <Play className="w-3.5 h-3.5 fill-current" />
+                <span>Rejoin</span>
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    );
+
+    const words = track && shown && (
+      <div className={`flex-1 min-h-0 w-full mx-auto max-w-[720px] flex flex-col pb-3 ${split ? "" : "px-5"}`}>
+        <div className="shrink-0 flex items-center justify-between gap-3 pb-2">
+          {!split && (
+            <div className="min-w-0">
+              <div className="text-[15px] font-bold text-white truncate">{shortTitle(shown.title)}</div>
+              <div className="text-[13px] text-white/60 truncate">{shown.artist}</div>
+            </div>
+          )}
+          <LyricsTiming trackId={track.id} className="ml-auto shrink-0" />
+        </div>
+        <FsLyrics artRef={artRef} trackId={track.id} lyrics={lyrics} loading={lyricsLoading} offset={lyricsOffset} />
+      </div>
+    );
+    const upNext = (
+      <div className="flex-1 min-h-0 w-full mx-auto max-w-[720px] flex flex-col px-2 pb-2">
+        <QueuePanel onClose={() => setSheetTab("player")} />
+      </div>
+    );
+
+    return (
+      <div ref={sheetRef} className={`np-sheet fixed inset-0 z-fullscreen overflow-hidden bg-base ${exiting ? "is-exiting" : ""}`}>
         <FsBackdrop artwork={shown?.thumb ?? null} boost={boost} legacy={legacyMesh} playing={playing} compact />
         <div
           className="relative h-full flex flex-col"
@@ -616,34 +806,32 @@ export function NowPlaying() {
           }}
         >
           {/* Sheet grabber + header */}
-          <div
-            className="shrink-0 touch-none"
-            onPointerDown={beginSheetDrag}
-            onPointerMove={moveSheetDrag}
-            onPointerUp={endSheetDrag}
-            onPointerCancel={endSheetDrag}
-          >
-            <div className={`${isCompactLandscape ? "pt-1.5 pb-0.5" : "pt-2 pb-1"} flex justify-center`}>
-              <span className="w-10 h-1 rounded-full bg-white/30" />
+          <div className="shrink-0 touch-none" {...sheetDrag}>
+            <div className={`${small ? "pt-1.5" : "pt-2 pb-1"} flex justify-center`}>
+              <span className="w-9 h-[5px] rounded-full bg-white/30" />
             </div>
-            <div className={`${isCompactLandscape ? "h-10" : "h-12"} px-3 flex items-center justify-between gap-2`}>
+            <div className={`${small ? "h-11" : "h-12"} px-3 flex items-center justify-between gap-2`}>
               <button
                 type="button"
                 onClick={close}
                 aria-label="Close Now Playing"
-                className="w-10 h-10 shrink-0 grid place-items-center rounded-full text-white/80 active:bg-white/10"
+                className="w-11 h-11 shrink-0 grid place-items-center rounded-full text-white/80 active:bg-white/10"
               >
                 <ChevronDown className="w-6 h-6" />
               </button>
 
-              <div className="flex items-center p-0.5 rounded-full bg-black/45 border border-white/[0.12]">
-                {(["player", "lyrics", "queue"] as const).map((tab) => (
+              <div className="flex items-center p-1 rounded-full bg-white/[0.09]">
+                {tabs.map((tab) => (
                   <button
                     key={tab}
                     type="button"
-                    onClick={() => setSheetTab(tab)}
-                    className={`px-3.5 h-8 rounded-full text-[12.5px] font-semibold capitalize transition-colors ${
-                      sheetTab === tab ? "bg-white text-black" : "text-white/75"
+                    onClick={() => {
+                      triggerLightHaptic();
+                      setSheetTab(tab);
+                    }}
+                    aria-pressed={shownTab === tab}
+                    className={`np-tab relative min-w-[76px] px-3.5 h-8 rounded-full text-[13px] font-semibold capitalize transition-colors ${
+                      shownTab === tab ? "bg-white/[0.2] text-white" : "text-white/60"
                     }`}
                   >
                     {tab}
@@ -660,7 +848,7 @@ export function NowPlaying() {
                   useUI.getState().openContextMenu(r.right, r.bottom + 4, trackMenuItems(shown), { alignRight: true });
                 }}
                 aria-label="More track options"
-                className="w-10 h-10 shrink-0 grid place-items-center rounded-full text-white/80 active:bg-white/10 disabled:opacity-30"
+                className="w-11 h-11 shrink-0 grid place-items-center rounded-full text-white/80 active:bg-white/10 disabled:opacity-30"
               >
                 <MoreHorizontal className="w-5 h-5" />
               </button>
@@ -673,369 +861,37 @@ export function NowPlaying() {
                 <div className="w-16 h-16 rounded-[18px] glass grid place-items-center mx-auto mb-4">
                   <Music2 className="w-7 h-7 text-white/55" />
                 </div>
-                <p className="text-sm text-white/85">Nothing playing yet</p>
-                <p className="text-[13px] text-white/55 mt-1">Play something and it will show up here.</p>
+                <p className="text-[15px] text-white/85">Nothing playing yet</p>
+                <p className="text-[14px] text-white/55 mt-1">Play something and it will show up here.</p>
               </div>
             </div>
-          ) : sheetTab === "player" && isCompactLandscape ? (
-            <div className="flex-1 min-h-0 flex flex-row items-center gap-5 px-5 py-2 overflow-hidden">
-              {/* Left: compact square artwork */}
-              <div className="shrink-0 flex items-center justify-center">
-                <div
-                  className={`relative w-[min(36vw,58dvh,220px)] aspect-square rounded-2xl overflow-hidden shadow-art art-hairline bg-white/[0.04] transition-transform duration-300 ${
-                    playing ? "scale-100" : "scale-[0.93]"
-                  }`}
-                >
-                  {canvasUrl && animatedCanvas ? (
-                    <>
-                      <img src={upgradeArtwork(shown.thumb, 1200)} alt="" className="absolute inset-0 w-full h-full object-cover" />
-                      <video
-                        key={canvasUrl}
-                        ref={canvasVideoRef}
-                        src={canvasFragmented ? undefined : canvasUrl}
-                        loop={!canvasFragmented}
-                        muted
-                        playsInline
-                        className="relative w-full h-full object-cover"
-                      />
-                    </>
-                  ) : shown.thumb ? (
-                    <img
-                      key={shown.id}
-                      src={upgradeArtwork(shown.thumb, 1200)}
-                      alt=""
-                      className="w-full h-full object-cover animate-art-in"
-                    />
-                  ) : (
-                    <div className="w-full h-full grid place-items-center">
-                      <Music2 className="w-12 h-12 text-white/35" />
-                    </div>
-                  )}
-                </div>
+          ) : split ? (
+            /* iPad on its side: the player on the left, the words or the queue always beside it. */
+            <div className="flex-1 min-h-0 grid grid-cols-2 gap-10 px-10 pb-6">
+              <div className="np-split min-w-0 min-h-0 flex flex-col items-center justify-center gap-8 touch-none" {...sheetDrag}>
+                {artwork}
+                {controls}
               </div>
-
-              {/* Right: metadata, seekbar, transport & quick actions */}
-              <div className="flex-1 min-w-0 flex flex-col justify-center gap-3">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="min-w-0 flex-1">
-                    <div className="font-display text-[19px] font-extrabold tracking-tight text-white truncate">
-                      {shortTitle(shown.title)}
-                    </div>
-                    <div className="text-[13px] text-white/65 truncate mt-0.5">{shown.artist}</div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => toggleLikeSong(shown)}
-                    aria-label={liked ? "Remove from Liked Songs" : "Add to Liked Songs"}
-                    className="w-9 h-9 shrink-0 grid place-items-center rounded-full bg-white/[0.08] text-white active:scale-90 transition-transform"
-                  >
-                    <Heart className={`w-4 h-4 ${liked ? "fill-white text-white" : ""}`} />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => useUI.getState().openPlaylistPicker([shown])}
-                    aria-label="Add to playlist"
-                    className="w-9 h-9 shrink-0 grid place-items-center rounded-full bg-white/[0.08] text-white/85 active:scale-90 transition-transform"
-                  >
-                    <ListPlus className="w-4 h-4" />
-                  </button>
-                </div>
-
-                <div>
-                  <SeekBar disabled={!canSeek} disabledTitle="Only the host or DJs can seek in this room" />
-                </div>
-
-                <div className="flex items-center justify-between px-1">
-                  <button
-                    type="button"
-                    onClick={toggleShuffle}
-                    disabled={roomCaps.inRoom}
-                    aria-label="Toggle Shuffle"
-                    className={`w-10 h-10 grid place-items-center rounded-full disabled:opacity-35 ${
-                      !roomCaps.inRoom && shuffle ? "text-white" : "text-white/55"
-                    }`}
-                  >
-                    <SpShuffle />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => prevTrack()}
-                    disabled={roomCaps.inRoom && !roomCaps.canPlayback}
-                    aria-label="Previous track"
-                    className="w-10 h-10 grid place-items-center rounded-full text-white active:scale-90 transition-transform disabled:opacity-35"
-                  >
-                    <SpPrev />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (!canPlay) return;
-                      if (sittingOut) rejoinRoomPlayback();
-                      else togglePlayback();
-                    }}
-                    disabled={!canPlay}
-                    aria-label={sittingOut ? "Rejoin room playback" : playing ? "Pause" : "Play"}
-                    className="w-12 h-12 grid place-items-center rounded-full bg-white text-black shadow-lg active:scale-95 transition-transform disabled:opacity-40"
-                  >
-                    {buffering ? <Loader2 className="w-5 h-5 animate-spin" /> : playing ? <SpPause /> : <SpPlay />}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => nextTrack(true)}
-                    disabled={!canSkip}
-                    aria-label="Next track"
-                    className="w-10 h-10 grid place-items-center rounded-full text-white active:scale-90 transition-transform disabled:opacity-35"
-                  >
-                    <SpNext />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={cycleRepeat}
-                    disabled={roomCaps.inRoom}
-                    aria-label="Cycle Repeat"
-                    className={`w-10 h-10 grid place-items-center rounded-full disabled:opacity-35 ${
-                      !roomCaps.inRoom && repeat !== "off" ? "text-white" : "text-white/55"
-                    }`}
-                  >
-                    {repeat === "one" ? <SpRepeatOne /> : <SpRepeat />}
-                  </button>
-                </div>
-
-                <div className="flex items-center justify-between">
-                  <button
-                    type="button"
-                    onClick={() => setSheetTab("lyrics")}
-                    className="px-3 h-8 rounded-full bg-white/[0.08] text-[12px] font-semibold text-white/85"
-                  >
-                    Lyrics
-                  </button>
-                  {roomView.state && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        close();
-                        useUI.getState().navigate({ name: "room" });
-                      }}
-                      className="inline-flex items-center gap-1.5 px-2.5 h-8 rounded-full bg-white/[0.08] text-[12px] font-semibold text-white/90"
-                    >
-                      <Users className="w-3.5 h-3.5" />
-                      <span>{roomView.state.members.length}</span>
-                    </button>
-                  )}
-                  {sittingOut ? (
-                    <button
-                      type="button"
-                      onClick={rejoinRoomPlayback}
-                      className="inline-flex items-center gap-1.5 px-3 h-8 rounded-full bg-white text-black text-[12px] font-semibold"
-                    >
-                      <Play className="w-3 h-3 fill-current" />
-                      <span>Rejoin</span>
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => setSheetTab("queue")}
-                      className="px-3 h-8 rounded-full bg-white/[0.08] text-[12px] font-semibold text-white/85"
-                    >
-                      Queue
-                    </button>
-                  )}
-                </div>
-              </div>
+              <div className="min-w-0 min-h-0 flex flex-col">{shownTab === "queue" ? upNext : words}</div>
             </div>
-          ) : sheetTab === "player" ? (
-            <div className="flex-1 min-h-0 flex flex-col justify-between px-6 pt-2 pb-5 overflow-y-auto">
-              {/* Centered square artwork (also supports swipe-down to dismiss) */}
-              <div
-                className="flex-1 min-h-[156px] flex items-center justify-center py-2 touch-none"
-                onPointerDown={beginSheetDrag}
-                onPointerMove={moveSheetDrag}
-                onPointerUp={endSheetDrag}
-                onPointerCancel={endSheetDrag}
-              >
-                <div
-                  className={`relative w-[min(78vw,40vh,360px)] aspect-square rounded-2xl overflow-hidden shadow-art art-hairline bg-white/[0.04] transition-transform duration-300 ${
-                    playing ? "scale-100" : "scale-[0.93]"
-                  }`}
-                >
-                  {canvasUrl && animatedCanvas ? (
-                    <>
-                      <img src={upgradeArtwork(shown.thumb, 1200)} alt="" className="absolute inset-0 w-full h-full object-cover" />
-                      <video
-                        key={canvasUrl}
-                        ref={canvasVideoRef}
-                        src={canvasFragmented ? undefined : canvasUrl}
-                        loop={!canvasFragmented}
-                        muted
-                        playsInline
-                        className="relative w-full h-full object-cover"
-                      />
-                    </>
-                  ) : shown.thumb ? (
-                    <img
-                      key={shown.id}
-                      src={upgradeArtwork(shown.thumb, 1200)}
-                      alt=""
-                      className="w-full h-full object-cover animate-art-in"
-                    />
-                  ) : (
-                    <div className="w-full h-full grid place-items-center">
-                      <Music2 className="w-14 h-14 text-white/35" />
-                    </div>
-                  )}
-                </div>
+          ) : shownTab === "lyrics" ? (
+            words
+          ) : shownTab === "queue" ? (
+            upNext
+          ) : small ? (
+            <div className="flex-1 min-h-0 flex items-center gap-7 px-6 pb-2 overflow-hidden">
+              <div className="shrink-0 touch-none" {...sheetDrag}>
+                {artwork}
               </div>
-
-              {/* Metadata & controls */}
-              <div className="shrink-0 space-y-4 pt-2">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="min-w-0 flex-1">
-                    <div className="font-display text-[22px] font-extrabold tracking-tight text-white truncate">
-                      {shortTitle(shown.title)}
-                    </div>
-                    <div className="text-[14.5px] text-white/65 truncate mt-0.5">{shown.artist}</div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => toggleLikeSong(shown)}
-                    aria-label={liked ? "Remove from Liked Songs" : "Add to Liked Songs"}
-                    className="w-11 h-11 shrink-0 grid place-items-center rounded-full bg-white/[0.08] text-white active:scale-90 transition-transform"
-                  >
-                    <Heart className={`w-5 h-5 ${liked ? "fill-white text-white" : ""}`} />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      useUI.getState().openPlaylistPicker([shown])
-                    }
-                    aria-label="Add to playlist"
-                    className="w-11 h-11 shrink-0 grid place-items-center rounded-full bg-white/[0.08] text-white/85 active:scale-90 transition-transform"
-                  >
-                    <ListPlus className="w-5 h-5" />
-                  </button>
-                </div>
-
-                {/* Seekbar */}
-                <div className="py-1">
-                  <SeekBar large disabled={!canSeek} disabledTitle="Only the host or DJs can seek in this room" />
-                </div>
-
-                {/* Primary transport */}
-                <div className="flex items-center justify-between px-1">
-                  <button
-                    type="button"
-                    onClick={toggleShuffle}
-                    disabled={roomCaps.inRoom}
-                    aria-label="Toggle Shuffle"
-                    className={`w-11 h-11 grid place-items-center rounded-full disabled:opacity-35 ${
-                      !roomCaps.inRoom && shuffle ? "text-white" : "text-white/55"
-                    }`}
-                  >
-                    <SpShuffle />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => prevTrack()}
-                    disabled={roomCaps.inRoom && !roomCaps.canPlayback}
-                    aria-label="Previous track"
-                    className="w-12 h-12 grid place-items-center rounded-full text-white active:scale-90 transition-transform disabled:opacity-35"
-                  >
-                    <SpPrev />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (!canPlay) return;
-                      if (sittingOut) rejoinRoomPlayback();
-                      else togglePlayback();
-                    }}
-                    disabled={!canPlay}
-                    aria-label={sittingOut ? "Rejoin room playback" : playing ? "Pause" : "Play"}
-                    className="w-16 h-16 grid place-items-center rounded-full bg-white text-black shadow-lg active:scale-95 transition-transform disabled:opacity-40"
-                  >
-                    {buffering ? <Loader2 className="w-6 h-6 animate-spin" /> : playing ? <SpPause /> : <SpPlay />}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => nextTrack(true)}
-                    disabled={!canSkip}
-                    aria-label="Next track"
-                    className="w-12 h-12 grid place-items-center rounded-full text-white active:scale-90 transition-transform disabled:opacity-35"
-                  >
-                    <SpNext />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={cycleRepeat}
-                    disabled={roomCaps.inRoom}
-                    aria-label="Cycle Repeat"
-                    className={`w-11 h-11 grid place-items-center rounded-full disabled:opacity-35 ${
-                      !roomCaps.inRoom && repeat !== "off" ? "text-white" : "text-white/55"
-                    }`}
-                  >
-                    {repeat === "one" ? <SpRepeatOne /> : <SpRepeat />}
-                  </button>
-                </div>
-
-                {/* Quick utility bar */}
-                <div className="flex items-center justify-between pt-1">
-                  <button
-                    type="button"
-                    onClick={() => setSheetTab("lyrics")}
-                    className="px-4 h-10 min-w-[44px] rounded-full bg-white/[0.08] text-[13px] font-semibold text-white/90"
-                  >
-                    Lyrics
-                  </button>
-                  {roomView.state && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        close();
-                        useUI.getState().navigate({ name: "room" });
-                      }}
-                      className="inline-flex items-center gap-1.5 px-3.5 h-10 min-w-[44px] rounded-full bg-white/[0.08] text-[13px] font-semibold text-white/90"
-                    >
-                      <Users className="w-3.5 h-3.5" />
-                      <span>{roomView.state.members.length}</span>
-                    </button>
-                  )}
-                  {sittingOut ? (
-                    <button
-                      type="button"
-                      onClick={rejoinRoomPlayback}
-                      className="inline-flex items-center gap-1.5 px-4 h-10 min-w-[44px] rounded-full bg-white text-black text-[13px] font-semibold"
-                    >
-                      <Play className="w-3 h-3 fill-current" />
-                      <span>Rejoin</span>
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => setSheetTab("queue")}
-                      className="px-4 h-10 min-w-[44px] rounded-full bg-white/[0.08] text-[13px] font-semibold text-white/90"
-                    >
-                      Queue
-                    </button>
-                  )}
-                </div>
-              </div>
-            </div>
-          ) : sheetTab === "lyrics" ? (
-            <div className="flex-1 min-h-0 flex flex-col px-4 pb-3">
-              <div className="shrink-0 flex items-center justify-between gap-2 pb-2">
-                <div className="min-w-0">
-                  <div className="text-[14px] font-bold text-white truncate">{shortTitle(shown.title)}</div>
-                  <div className="text-[12px] text-white/60 truncate">{shown.artist}</div>
-                </div>
-                <LyricsTiming trackId={track.id} />
-              </div>
-              <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-                <FsLyrics artRef={artRef} trackId={track.id} lyrics={lyrics} loading={lyricsLoading} offset={lyricsOffset} />
-              </div>
+              <div className="flex-1 min-w-0">{controls}</div>
             </div>
           ) : (
-            <div className="flex-1 min-h-0 flex flex-col px-2 pb-2">
-              <QueuePanel onClose={() => setSheetTab("player")} />
+            <div className="np-portrait flex-1 min-h-0 w-full mx-auto flex flex-col px-6 pb-3">
+              {/* The room round the cover takes the swipe down too. */}
+              <div className="flex-1 min-h-0 flex items-center justify-center py-3 touch-none" {...sheetDrag}>
+                {artwork}
+              </div>
+              {controls}
             </div>
           )}
         </div>
@@ -1049,21 +905,9 @@ export function NowPlaying() {
         exiting ? "fs-exiting" : ""
       } ${idle ? "fs-idle" : ""} ${moving ? "fs-moving" : ""}`}
     >
-      <FsBackdrop artwork={shown?.thumb ?? null} boost={boost} legacy={legacyMesh} playing={playing} compact={isAppleMobile} />
+      <FsBackdrop artwork={shown?.thumb ?? null} boost={boost} legacy={legacyMesh} playing={playing} />
 
-      <div
-        className="relative h-full flex flex-col"
-        style={
-          isAppleMobile
-            ? {
-                paddingTop: "var(--safe-top)",
-                paddingBottom: "var(--safe-bottom)",
-                paddingLeft: "var(--safe-left)",
-                paddingRight: "var(--safe-right)",
-              }
-            : undefined
-        }
-      >
+      <div className="relative h-full flex flex-col">
         {/* Fullscreen entry hint — Spotify's "To exit full screen, press Esc".
             Parked inside the header band so it never covers the mode switch
             that sits at the top of the lyrics column. */}

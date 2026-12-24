@@ -6,7 +6,7 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { Check, ChevronLeft, ChevronRight } from "lucide-react";
 import { Artwork } from "../primitives";
-import { attachEdgeSwipeBack } from "../../lib/edgeSwipeBack";
+import { attachEdgeSwipeBack, triggerLightHaptic } from "../../lib/edgeSwipeBack";
 import type { ContextMenuState, MenuItem } from "../../stores/ui";
 
 interface StackFrame {
@@ -30,6 +30,8 @@ export function ActionSheet({
     setStack([]);
     setDragOffset(0);
   }, [menu]);
+
+  useEffect(() => triggerLightHaptic(), []);
 
   // Allow left-edge swipe-back to pop nested ActionSheet submenus.
   useEffect(() => {

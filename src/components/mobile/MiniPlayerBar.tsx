@@ -5,26 +5,45 @@
  *   - Horizontal swipe left/right to skip next/previous
  *   - Vertical swipe up to open NowPlaying
  */
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { Heart, Loader2 } from "lucide-react";
 import { SpCoverNote, SpPause, SpPlay } from "../SpotifyIcons";
 import { toggleLikeSong } from "../../lib/devicePlaylists";
 import { upgradeArtwork } from "../../lib/artwork";
 import { shortTitle } from "../../lib/format";
+import { triggerLightHaptic } from "../../lib/edgeSwipeBack";
 import { rejoinRoomPlayback } from "../../lib/rooms";
 import { useLibrary } from "../../stores/library";
 import { shownTrack, usePlayer } from "../../stores/player";
 import { getMyRoomCapabilities, useRoom } from "../../stores/room";
 import { useUI } from "../../stores/ui";
 import { useViewport } from "../../lib/viewport";
+import { seekFraction } from "../../lib/seekBar";
+
+/** The hairline along the bar's foot: moved through a ref, so a tick never re-renders the bar. */
+function MiniProgress() {
+  const fill = useRef<HTMLSpanElement | null>(null);
+  useEffect(() => {
+    const paint = ({ position, duration }: { position: number; duration: number }): void => {
+      if (fill.current) fill.current.style.transform = `scaleX(${seekFraction(position, duration)})`;
+    };
+    paint(usePlayer.getState());
+    return usePlayer.subscribe((s, prev) => {
+      if (s.position !== prev.position || s.duration !== prev.duration) paint(s);
+    });
+  }, []);
+  return (
+    <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] bg-white/10">
+      <span ref={fill} className="block h-full origin-left bg-ink-hi" style={{ transform: "scaleX(0)" }} />
+    </div>
+  );
+}
 
 export function MiniPlayerBar() {
   const { isCompactLandscape } = useViewport();
   const track = usePlayer(shownTrack);
   const playing = usePlayer((s) => s.playing);
   const buffering = usePlayer((s) => s.buffering);
-  const position = usePlayer((s) => s.position);
-  const duration = usePlayer((s) => s.duration);
   const toggle = usePlayer((s) => s.toggle);
   const next = usePlayer((s) => s.next);
   const prev = usePlayer((s) => s.prev);
@@ -46,11 +65,6 @@ export function MiniPlayerBar() {
   });
 
   if (!track) return null;
-
-  const progressPct =
-    duration > 0 && Number.isFinite(position)
-      ? Math.max(0, Math.min(100, (position / duration) * 100))
-      : 0;
 
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>): void => {
     if ((e.target as HTMLElement).closest("button")) return;
@@ -79,6 +93,7 @@ export function MiniPlayerBar() {
   const handlePlayPress = (e: React.MouseEvent): void => {
     e.stopPropagation();
     if (!canUsePlayback) return;
+    triggerLightHaptic();
     if (sittingOut) rejoinRoomPlayback();
     else toggle();
   };
@@ -106,15 +121,9 @@ export function MiniPlayerBar() {
           }
           toggleNowPlaying();
         }}
-        className={`${isCompactLandscape ? "mb-1" : "mb-2"} rounded-2xl bg-panel/[0.97] border border-white/[0.11] overflow-hidden shadow-float cursor-pointer select-none touch-pan-y`}
+        className={`${isCompactLandscape ? "mb-1" : "mb-2"} relative rounded-2xl bg-panel overflow-hidden shadow-float cursor-pointer select-none touch-none`}
       >
-        {/* Top 2px playback progress bar */}
-        <div className="h-[2px] w-full bg-white/10">
-          <div
-            className="h-full bg-ink-hi transition-[width] duration-150"
-            style={{ width: `${progressPct}%` }}
-          />
-        </div>
+        <MiniProgress />
 
         <div className={`px-2.5 flex items-center gap-2.5 min-w-0 ${isCompactLandscape ? "h-12" : "h-[60px]"}`}>
           <div
@@ -154,11 +163,12 @@ export function MiniPlayerBar() {
             type="button"
             onClick={(e) => {
               e.stopPropagation();
+              triggerLightHaptic();
               toggleLikeSong(track);
             }}
             aria-label={liked ? "Remove from Liked Songs" : "Add to Liked Songs"}
             className={`shrink-0 grid place-items-center rounded-full text-ink-hi/70 active:scale-90 transition-transform ${
-              isCompactLandscape ? "w-9 h-9" : "w-11 h-11"
+              isCompactLandscape ? "w-11 h-10" : "w-11 h-11"
             }`}
           >
             <Heart className={`w-[19px] h-[19px] ${liked ? "fill-ink-hi text-ink-hi" : ""}`} />
@@ -170,7 +180,7 @@ export function MiniPlayerBar() {
             disabled={!canUsePlayback}
             aria-label={sittingOut ? "Rejoin room playback" : playing ? "Pause" : "Play"}
             className={`shrink-0 grid place-items-center rounded-full text-ink-hi active:scale-90 transition-transform ${
-              isCompactLandscape ? "w-9 h-9" : "w-11 h-11"
+              isCompactLandscape ? "w-11 h-10" : "w-11 h-11"
             } ${!canUsePlayback ? "opacity-40" : ""}`}
           >
             {buffering ? (

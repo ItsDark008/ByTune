@@ -27,6 +27,8 @@
  * Radii: rows 8 · cards/artwork 12 · hero 18 · floating panels 20 · modals 24
  */
 export default {
+  // hover: only where a mouse hovers, so a tap on iPhone or iPad never leaves it on.
+  future: { hoverOnlyWhenSupported: true },
   content: ["./index.html", "./src/**/*.{ts,tsx}"],
   theme: {
     extend: {

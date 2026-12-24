@@ -186,6 +186,36 @@ export interface SelfTestResult {
   detail: string;
 }
 
+/**
+ * Rooms: is the server reachable with this build's key, is Google sign-in on there, and does its
+ * Realtime socket open. Signs nobody in and changes nothing. The server doesn't publish which client
+ * IDs it accepts; a refused one shows in the log as "Unacceptable audience" when a room is opened.
+ */
+export async function checkRooms(url: string, key: string): Promise<SelfTestResult> {
+  const name = "Rooms auth/config";
+  if (!url || !key) return { name, ok: false, detail: "Supabase URL/key missing in this build" };
+  try {
+    const res = await fetch(`${url}/auth/v1/settings`, { headers: { apikey: key } });
+    const body = (await res.json().catch(() => null)) as { external?: { google?: boolean } } | null;
+    const google = body?.external?.google === true;
+    const socket = await new Promise<boolean>((resolve) => {
+      const ws = new WebSocket(`${url.replace(/^http/, "ws")}/realtime/v1/websocket?apikey=${encodeURIComponent(key)}&vsn=1.0.0`);
+      const done = (ok: boolean): void => {
+        clearTimeout(timer);
+        ws.onopen = ws.onerror = null;
+        ws.close();
+        resolve(ok);
+      };
+      const timer = setTimeout(() => done(false), 6000);
+      ws.onopen = () => done(true);
+      ws.onerror = () => done(false);
+    });
+    return { name, ok: res.ok && google && socket, detail: `HTTP ${res.status} google=${google} realtime=${socket}` };
+  } catch (err) {
+    return { name, ok: false, detail: err instanceof Error ? err.message : String(err) };
+  }
+}
+
 export async function runIosNetworkSelfTest(): Promise<SelfTestResult[]> {
   const results: SelfTestResult[] = [];
   const cfg = getDiagnosticsConfigStatus();
@@ -262,6 +292,11 @@ export async function runIosNetworkSelfTest(): Promise<SelfTestResult[]> {
     results.push({ name: "Lyrics lookup", ok: false, detail });
     logDiagnostic("error", "selftest", `Lyrics lookup failed: ${detail}`);
   }
+
+  // 5. Rooms
+  const rooms = await checkRooms(SUPABASE_URL, SUPABASE_ANON_KEY);
+  results.push(rooms);
+  logDiagnostic(rooms.ok ? "info" : "error", "selftest", `${rooms.name}: ${rooms.detail}`);
 
   return results;
 }

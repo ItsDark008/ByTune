@@ -104,10 +104,15 @@ function prefersReducedMotion(): boolean {
   );
 }
 
+let lastHaptic = 0;
+
+/** A light tap of the Taptic Engine; at most one every 80 ms, and never a reason for anything to fail. */
 export function triggerLightHaptic(): void {
+  if (performance.now() - lastHaptic < 80) return;
   if (typeof window === "undefined" || !("__TAURI_INTERNALS__" in window)) return;
   const plat = window.bytune?.platform || window.__BYTUNE_RUNTIME__?.platform || "";
   if (plat !== "ios" && plat !== "ipados") return;
+  lastHaptic = performance.now();
   void rawInvoke("plugin:bytune-files|trigger_haptic", { style: "light" }).catch(() => undefined);
 }
 

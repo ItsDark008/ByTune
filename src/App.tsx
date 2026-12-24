@@ -340,6 +340,8 @@ export default function App() {
   const viewReloadNonce = useUI((s) => s.viewReloadNonce);
   const pendingScroll = useUI((s) => s.pendingScroll);
   const lyricsCenter = useUI((s) => s.lyricsCenter);
+  /** The page starts with a full-bleed picture. */
+  const heroPage = useUI((s) => s.collectionHero || ["album", "artist", "ytplaylist"].includes(s.view.name));
   const shellRef = useRef<HTMLDivElement | null>(null);
   const mainPaneRef = useRef<HTMLElement | null>(null);
   const edgeShadowRef = useRef<HTMLDivElement | null>(null);
@@ -563,9 +565,7 @@ export default function App() {
   const mainPane = (
     <main
       ref={mainPaneRef}
-      className={`flex-1 min-w-0 flex flex-col bg-surface overflow-hidden relative ${
-        isCompact ? "rounded-xl" : "rounded-2xl"
-      }`}
+      className={`flex-1 min-w-0 flex flex-col overflow-hidden relative ${isCompact ? "" : "bg-surface rounded-2xl"}`}
       {...panelDrop.props}
     >
       {/* Full-panel drop highlight — same design as the sidebar rows'
@@ -577,8 +577,12 @@ export default function App() {
           panelDrop.hovering ? "opacity-100" : "opacity-0"
         }`}
       />
-      <CoverGlow />
+      {!isCompact && <CoverGlow />}
       <SwipeArrow />
+      {/* The picture melts into the title bar instead of starting on a line. */}
+      {isCompact && heroPage && !lyricsCenter && (
+        <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 z-10 h-10 bg-gradient-to-b from-surface to-transparent" />
+      )}
       {lyricsCenter ? (
         <LyricsCenter />
       ) : (
@@ -626,18 +630,17 @@ export default function App() {
       onAnimationEnd={(e) => {
         if (e.animationName === "win-settle") e.currentTarget.classList.remove("win-settle");
       }}
-      className="h-[100dvh] flex flex-col ambient-root text-ink overflow-hidden select-none origin-center"
+      className={`h-[100dvh] relative flex flex-col ${isCompact ? "bg-surface" : "ambient-root"} text-ink overflow-hidden select-none origin-center`}
     >
       <VisualScope activity={homeVisualActivity}>
         {isCompact ? (
           <>
+            {/* Edge to edge, so the glow starts at the very top, under the title bar. */}
+            <CoverGlow />
             <TopBar />
             <div
-              className="flex-1 min-h-0 flex flex-col pb-2 overflow-hidden relative"
-              style={{
-                paddingLeft: "calc(8px + var(--safe-left))",
-                paddingRight: "calc(8px + var(--safe-right))",
-              }}
+              className="flex-1 min-h-0 flex flex-col overflow-hidden relative"
+              style={{ paddingLeft: "var(--safe-left)", paddingRight: "var(--safe-right)" }}
             >
               <div
                 ref={edgeShadowRef}

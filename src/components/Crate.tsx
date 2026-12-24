@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { ShelfScroller } from "./primitives";
+import { HomeShelfView } from "./Cards";
+import { isAppleMobile } from "../lib/platform";
 import { FitText } from "./FitText";
 import { browseMenuItems } from "../lib/trackActions";
 import { useUI } from "../stores/ui";
@@ -10,9 +12,26 @@ import type { PlaylistCard } from "../types";
  * sleeves lean back in a row, and hovering (or tabbing) to one stands it up
  * with its name below; a click opens it. At rest, and once the pointer or
  * focus leaves the row, every sleeve leans back. The motion lives in
- * index.css (.crate-*).
+ * index.css (.crate-*). A finger can't hover, so on iPhone and iPad the names
+ * are simply there, on a shelf of cards.
  */
-export function Crate({ title, playlists, className = "" }: { title: string; playlists: PlaylistCard[]; className?: string }) {
+export const Crate = isAppleMobile ? PlaylistShelf : HoverCrate;
+
+interface CrateProps {
+  title: string;
+  playlists: PlaylistCard[];
+  className?: string;
+}
+
+function PlaylistShelf({ title, playlists, className = "" }: CrateProps) {
+  return (
+    <div className={className}>
+      <HomeShelfView shelf={{ title, items: playlists.map((playlist) => ({ kind: "playlist", playlist })) }} />
+    </div>
+  );
+}
+
+function HoverCrate({ title, playlists, className = "" }: CrateProps) {
   const navigate = useUI((s) => s.navigate);
   // -1: no sleeve up.
   const [lifted, setLifted] = useState(-1);

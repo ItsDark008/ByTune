@@ -159,7 +159,7 @@ function TrackRow({
       {isCurrent && isPlaying && <EqBars />}
       {/* Hover buttons sit before the duration on every row, so durations line up. */}
       {(actions || onRemove || disabledPlayTip || disabledRemoveTip) && (
-        <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity shrink-0">
+        <div className="touch-actions flex items-center gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity shrink-0">
           {actions}
           {!onPlay && disabledPlayTip && (
             <Tooltip label={disabledPlayTip}>

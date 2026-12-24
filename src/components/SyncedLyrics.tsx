@@ -25,7 +25,7 @@ import {
   type CSSProperties,
 } from "react";
 import { getPlaybackPosition } from "../lib/audio";
-import { isTouch } from "../lib/platform";
+import { isAppleMobile, isTouch } from "../lib/platform";
 import { visibleLyricLines } from "../lib/lyricsLines";
 import { romanize } from "../lib/romanize";
 import { LYRICS_LOADING_LINES, pickLyricsLine } from "../lib/lyricsPhrases";
@@ -533,12 +533,17 @@ function SyncedLines({ lines, variant, anchor, offset, source, romanOn, blurOn, 
   return (
     <div
       className="relative flex-1 min-h-0 -mx-6"
-      style={{
-        // Horizontal twin of the vertical melt below: the live line's glow
-        // fades toward the panel edges instead of stopping on a hard line.
-        maskImage: "linear-gradient(to right, transparent 0%, black 24px, black calc(100% - 24px), transparent 100%)",
-        WebkitMaskImage: "linear-gradient(to right, transparent 0%, black 24px, black calc(100% - 24px), transparent 100%)",
-      }}
+      // Horizontal twin of the vertical melt below: the live line's glow
+      // fades toward the panel edges instead of stopping on a hard line.
+      // iPhone and iPad draw no glow, and a mask inside a mask is redrawn on every frame of a scroll.
+      style={
+        isAppleMobile
+          ? undefined
+          : {
+              maskImage: "linear-gradient(to right, transparent 0%, black 24px, black calc(100% - 24px), transparent 100%)",
+              WebkitMaskImage: "linear-gradient(to right, transparent 0%, black 24px, black calc(100% - 24px), transparent 100%)",
+            }
+      }
     >
       <div
         ref={containerRef}

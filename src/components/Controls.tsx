@@ -1,6 +1,8 @@
-import { useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Volume1, Volume2 } from "lucide-react";
 import { fmtTime } from "../lib/format";
+import { isAppleMobile } from "../lib/platform";
+import { SEEK_HOLD_MS, seekFraction, seekHeld, seekTarget, type SeekHold } from "../lib/seekBar";
 import { usePlayer } from "../stores/player";
 
 /**
@@ -24,7 +26,161 @@ interface SeekBarProps {
   disabledTitle?: string;
 }
 
-export function SeekBar({ large = false, showRemaining = false, thin = false, disabled = false, disabledTitle }: SeekBarProps) {
+/** iOS only drags a range input by its thumb, so iPhone and iPad get a bar of their own. */
+export const SeekBar = isAppleMobile ? TouchSeekBar : RangeSeekBar;
+
+/**
+ * The iPhone / iPad seek bar: a hairline inside a 44px touch area. A tap anywhere on it seeks, a
+ * drag scrubs, and the audio is asked to move once, on release. Position ticks and drags write to
+ * the DOM through refs, so nothing re-renders while a song plays.
+ */
+function TouchSeekBar({ thin = false, showRemaining = false, disabled = false, disabledTitle }: SeekBarProps) {
+  const root = useRef<HTMLDivElement | null>(null);
+  const fill = useRef<HTMLSpanElement | null>(null);
+  const buffer = useRef<HTMLSpanElement | null>(null);
+  const thumb = useRef<HTMLSpanElement | null>(null);
+  const elapsed = useRef<HTMLSpanElement | null>(null);
+  const total = useRef<HTMLSpanElement | null>(null);
+  const drag = useRef<number | null>(null);
+  const hold = useRef<SeekHold | null>(null);
+  const stopDrag = useRef<(() => void) | null>(null);
+
+  /** Where the bar stands: under the finger, else on a seek the player hasn't caught up with, else the player. */
+  const shownAt = (): number => {
+    const { position } = usePlayer.getState();
+    if (drag.current !== null) return drag.current;
+    return hold.current && seekHeld(hold.current, position, performance.now()) ? hold.current.target : position;
+  };
+
+  const paint = (): void => {
+    const { duration, buffered } = usePlayer.getState();
+    const shown = shownAt();
+    const at = seekFraction(shown, duration);
+    if (fill.current) fill.current.style.transform = `scaleX(${at})`;
+    if (buffer.current) buffer.current.style.transform = `scaleX(${Math.max(at, Math.min(1, buffered || 0))})`;
+    if (thumb.current) thumb.current.style.transform = `translate3d(${at * 100}%, 0, 0)`;
+    const now = fmtTime(shown);
+    const end = showRemaining ? `-${fmtTime(Math.max(0, duration - shown))}` : fmtTime(duration);
+    if (elapsed.current && elapsed.current.textContent !== now) {
+      elapsed.current.textContent = now;
+      root.current?.setAttribute("aria-valuenow", String(Math.round(shown) || 0));
+      root.current?.setAttribute("aria-valuetext", now);
+    }
+    if (total.current && total.current.textContent !== end) {
+      total.current.textContent = end;
+      root.current?.setAttribute("aria-valuemax", String(Math.round(duration) || 0));
+    }
+  };
+
+  useEffect(() => {
+    paint();
+    const unsubscribe = usePlayer.subscribe((s, prev) => {
+      // A new song drops whatever was being asked of the old one.
+      if (s.queue[s.index]?.id !== prev.queue[prev.index]?.id) {
+        hold.current = null;
+        stopDrag.current?.();
+      }
+      if (s.position !== prev.position || s.duration !== prev.duration || s.buffered !== prev.buffered) paint();
+    });
+    return () => {
+      unsubscribe();
+      stopDrag.current?.();
+    };
+  }, [showRemaining]);
+
+  const commit = (target: number): void => {
+    hold.current = { target, until: performance.now() + SEEK_HOLD_MS };
+    usePlayer.getState().seek(target);
+    paint();
+  };
+
+  const onPointerDown = (e: React.PointerEvent<HTMLDivElement>): void => {
+    e.stopPropagation();
+    if (disabled || drag.current !== null || (e.pointerType === "mouse" && e.button !== 0)) return;
+    const el = e.currentTarget;
+    const { left, width } = el.getBoundingClientRect();
+    const targetAt = (x: number): number | null => seekTarget(x, left, width, usePlayer.getState().duration);
+    const first = targetAt(e.clientX);
+    if (first === null) return;
+    const id = e.pointerId;
+    try {
+      el.setPointerCapture(id);
+    } catch {
+      /* the finger already lifted: the window listeners below still end the drag */
+    }
+    const move = (ev: PointerEvent): void => {
+      if (ev.pointerId !== id) return;
+      drag.current = targetAt(ev.clientX) ?? drag.current;
+      paint();
+    };
+    const end = (): void => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", cancel);
+      el.removeAttribute("data-dragging");
+      drag.current = null;
+      stopDrag.current = null;
+      paint();
+    };
+    const up = (ev: PointerEvent): void => {
+      if (ev.pointerId !== id) return;
+      const target = targetAt(ev.clientX) ?? drag.current;
+      end();
+      if (target !== null) commit(target);
+    };
+    // The system took the touch (a call, Control Centre): leave the song where it is.
+    const cancel = (ev: PointerEvent): void => {
+      if (ev.pointerId === id) end();
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", cancel);
+    stopDrag.current = end;
+    el.setAttribute("data-dragging", "");
+    drag.current = first;
+    paint();
+  };
+
+  // A hardware keyboard, and VoiceOver's swipe up / down, which arrives as arrow keys.
+  const onKeyDown = (e: React.KeyboardEvent): void => {
+    const step = { ArrowRight: 5, ArrowUp: 5, ArrowLeft: -5, ArrowDown: -5 }[e.key];
+    const { duration } = usePlayer.getState();
+    if (!step || disabled || !(duration > 0)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    commit(Math.min(duration, Math.max(0, shownAt() + step)));
+  };
+
+  return (
+    <div className={`touch-seek ${thin ? "is-inline" : ""}`}>
+      <span ref={elapsed} className="touch-seek-time" />
+      <div
+        ref={root}
+        role="slider"
+        tabIndex={disabled ? -1 : 0}
+        aria-label="Seek"
+        aria-valuemin={0}
+        aria-disabled={disabled || undefined}
+        title={disabled ? disabledTitle : undefined}
+        data-no-edge-swipe=""
+        onPointerDown={onPointerDown}
+        onKeyDown={onKeyDown}
+        className="touch-seek-hit"
+      >
+        <span className="touch-seek-track">
+          <span ref={buffer} className="touch-seek-fill is-buffer" />
+          <span ref={fill} className="touch-seek-fill" />
+        </span>
+        <span className="touch-seek-rail">
+          <span ref={thumb} className="touch-seek-thumb" />
+        </span>
+      </div>
+      <span ref={total} className="touch-seek-time is-end" />
+    </div>
+  );
+}
+
+function RangeSeekBar({ large = false, showRemaining = false, thin = false, disabled = false, disabledTitle }: SeekBarProps) {
   const position = usePlayer((s) => s.position);
   const duration = usePlayer((s) => s.duration);
   const buffered = usePlayer((s) => s.buffered);

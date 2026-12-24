@@ -29,7 +29,7 @@ async function fixture() {
         onAuthStateChange(fn) { listener = fn; },
         async signInWithIdToken({ provider, token }) {
           signIns.push({ provider, token });
-          if (reject) return { data: { session: null }, error: { message: "Unacceptable audience in id_token" } };
+          if (reject) return { data: { session: null }, error: reject };
           const sub = JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString()).sub;
           const session = { access_token: `a-${sub}`, refresh_token: `r-${sub}`, expires_at: 4_000_000_000, user: { id: `rooms-${sub}` } };
           listener?.("SIGNED_IN", session);
@@ -111,8 +111,14 @@ test("another Google account on this computer signs in afresh; sign-out forgets 
 test("when ByTune's server refuses the Google sign-in, Rooms says so plainly", async () => {
   const h = await fixture();
   try {
-    h.reject(true);
-    await assert.rejects(h.rooms.roomsAccount("google:1001"), /Rooms couldn't sign in with your Google account/);
+    for (const [error, told] of [
+      [{ message: "Unacceptable audience in id_token" }, /Rooms aren't set up for this app's Google sign-in/],
+      [{ message: "fetch failed", name: "AuthRetryableFetchError" }, /Check your connection/],
+      [{ message: "Database error saving new user" }, /Rooms couldn't sign in with your Google account/],
+    ]) {
+      h.reject(error);
+      await assert.rejects(h.rooms.roomsAccount("google:1001"), told);
+    }
     assert.equal(h.persist.readData("rooms-auth"), null);
   } finally { await h.close(); }
 });

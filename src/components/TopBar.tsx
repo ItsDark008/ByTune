@@ -411,64 +411,35 @@ export function TopBar({
     window.setTimeout(() => setFeedRefreshing(false), 800);
   };
 
-  const COMPACT_TITLES: Record<string, string> = {
-    home: "ByTune",
-    explore: "Explore",
-    search: "Search",
-    library: "Library",
-    playlists: "Library",
-    playlist: "Playlist",
-    folder: "Folder",
-    ytplaylist: "Playlist",
-    album: "Album",
-    artist: "Artist",
-    downloads: "Downloads",
-    local: "Local Music",
-    replay: "Replay",
-    podcast: "Podcast",
-    podcasts: "Podcasts",
-    mood: "Mood",
-    room: "Rooms",
-    settings: "Settings",
-    import: "Import",
-    space: "My Space",
-    spotify: "Spotify",
-    apple: "Apple Music",
-  };
+  /** The bottom bar's pages: like any iOS tab, they have no way back of their own (the edge swipe still goes). */
+  const tabRoot = ["home", "explore", "search", "library", "room"].includes(view.name);
 
   if (isCompact) {
     const isSearchView = view.name === "search";
     return (
       <div
-        className={`relative shrink-0 chrome-glass ${
+        className={`relative shrink-0 ${
           (fieldFocused && suggestOpen && suggests.length > 0) || historyOpen ? "z-dropdown" : "z-chrome"
-        }${glassDrawn ? " glass-drawn" : ""}`}
+        }`}
         style={{
           paddingTop: "var(--safe-top)",
           paddingLeft: "var(--safe-left)",
           paddingRight: "var(--safe-right)",
         }}
       >
-        <GlassBackdrop recipe="chrome" />
-        <div className={`${isCompactLandscape ? "h-[44px] px-3" : "h-[54px] px-3.5"} flex items-center gap-2 min-w-0`}>
+        <div className={`${isCompactLandscape ? "h-[48px]" : "h-[54px]"} px-4 flex items-center gap-2 min-w-0`}>
           {isSearchView ? (
             <>
-              {canBack && (
-                <button
-                  type="button"
-                  onClick={() => goBack()}
-                  aria-label="Go back"
-                  className="w-11 h-11 -ml-2 shrink-0 grid place-items-center rounded-full text-ink-hi/85 active:bg-ink-hi/10"
-                >
-                  <ChevronLeft className="w-5 h-5" strokeWidth={2.4} />
-                </button>
-              )}
               <div ref={searchClusterRef} className="relative flex-1 min-w-0">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-[18px] h-[18px] text-ink-hi/55 pointer-events-none" />
                 <input
                   id="global-search"
                   ref={inputRef}
                   type="text"
+                  inputMode="search"
+                  enterKeyHint="search"
+                  autoCapitalize="off"
+                  autoCorrect="off"
                   value={query}
                   maxLength={200}
                   placeholder="Search ByTune…"
@@ -485,9 +456,7 @@ export function TopBar({
                     setActiveIdx(-1);
                   }}
                   onKeyDown={onSearchKeyDown}
-                  className={`w-full pl-9 pr-9 rounded-full bg-panel border border-transparent text-ink-hi placeholder:text-ink-hi/45 outline-none focus:border-ink-hi/25 focus:bg-ink-hi/[0.06] ${
-                    isCompactLandscape ? "h-8 text-[13.5px]" : "h-10 text-[14.5px]"
-                  }`}
+                  className={"w-full h-11 pl-10 pr-11 rounded-full bg-ink-hi/[0.09] border border-transparent text-ink-hi placeholder:text-ink-hi/50 outline-none focus:border-ink-hi/20"}
                 />
                 {query.trim() !== "" && (
                   <button
@@ -501,7 +470,7 @@ export function TopBar({
                       inputRef.current?.blur();
                     }}
                     aria-label="Clear search"
-                    className="absolute right-1.5 top-1/2 -translate-y-1/2 w-7 h-7 grid place-items-center rounded-full text-ink-hi/60"
+                    className="absolute right-0 top-0 w-11 h-11 grid place-items-center rounded-full text-ink-hi/70"
                   >
                     <X className="w-4 h-4" />
                   </button>
@@ -578,38 +547,24 @@ export function TopBar({
           ) : (
             <>
               <div className="flex items-center gap-1 min-w-0 flex-1">
-                {canBack && (
+                {canBack && !tabRoot && (
                   <button
                     type="button"
                     onClick={() => goBack()}
                     aria-label="Go back"
                     className="w-11 h-11 -ml-2 shrink-0 grid place-items-center rounded-full text-ink-hi/85 active:bg-ink-hi/10"
                   >
-                    <ChevronLeft className="w-5 h-5" strokeWidth={2.4} />
+                    <ChevronLeft className="w-6 h-6" strokeWidth={2.2} />
                   </button>
                 )}
-                {view.name === "home" ? (
-                  <button type="button" onClick={goHome} className="flex items-center min-w-0" title="ByTune">
+                {/* Every other page opens with its own large title. */}
+                {tabRoot && (
+                  <button type="button" onClick={goHome} className="flex h-11 items-center min-w-0" aria-label="ByTune, Home">
                     <BrandHeader />
                   </button>
-                ) : (
-                  <span className="font-display text-[18px] font-bold tracking-tight text-ink-hi truncate">
-                    {COMPACT_TITLES[view.name] ?? "ByTune"}
-                  </span>
                 )}
               </div>
               <div className="flex items-center gap-0.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => {
-                    navigate({ name: "search" });
-                    window.setTimeout(() => inputRef.current?.focus(), 60);
-                  }}
-                  aria-label="Search"
-                  className="w-11 h-11 grid place-items-center rounded-full text-ink-hi/85 active:bg-ink-hi/10"
-                >
-                  <Search className="w-[19px] h-[19px]" />
-                </button>
                 <button
                   type="button"
                   onClick={refreshCurrentView}
@@ -720,7 +675,7 @@ export function TopBar({
         className={
           isMedium
             ? "flex-1 min-w-0 max-w-[440px] mx-auto flex items-center gap-2.5"
-            : "absolute left-1/2 top-0 h-full -translate-x-1/2 flex items-center gap-3"
+            : "absolute left-1/2 top-[var(--safe-top,0px)] bottom-0 -translate-x-1/2 flex items-center gap-3"
         }
       >
         <button

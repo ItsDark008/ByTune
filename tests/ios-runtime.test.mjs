@@ -1140,7 +1140,7 @@ test("Rooms Google sign-in persists rooms-auth, upserts display_names, cleans up
         await h.host.dispatch("auth:signInDrive", []);
         await assert.rejects(
           () => h.host.dispatch("room:create", []),
-          /Rooms couldn't sign in with your Google account right now\. Please try again later\./
+          /Rooms aren't set up for this app's Google sign-in on ByTune's server yet\./
         );
         const signInWarn = h.warnings.find((w) => w.includes("[bytune] rooms sign-in failed:"));
         assert.ok(signInWarn, `expected safe rooms sign-in warning, got: ${JSON.stringify(h.warnings)}`);

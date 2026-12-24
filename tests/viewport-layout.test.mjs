@@ -7,6 +7,8 @@ describe("classifyViewport", () => {
   it("maps iPhone and iPad Slide Over widths to compact", () => {
     for (const [w, h] of [
       [320, 1180], // iPad Slide Over
+      [507, 1180], // iPad Air 11" Split View 1/3
+      [678, 1032], // iPad Pro 13" Split View 1/2
       [375, 667],  // iPhone SE
       [393, 852],  // iPhone 16 Pro
       [440, 956],  // iPhone 16 Pro Max

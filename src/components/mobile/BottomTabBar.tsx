@@ -5,6 +5,7 @@
 import { Compass, Home, Library, Search, Users, type LucideIcon } from "lucide-react";
 import { useRoom } from "../../stores/room";
 import { useUI, type ViewName } from "../../stores/ui";
+import { triggerLightHaptic } from "../../lib/edgeSwipeBack";
 import { useViewport } from "../../lib/viewport";
 
 interface TabDef {
@@ -82,7 +83,7 @@ export function BottomTabBar() {
   return (
     <nav
       aria-label="Primary navigation"
-      className="shrink-0 z-player bg-base/[0.97] border-t border-white/[0.08]"
+      className="shrink-0 z-player bg-surface border-t border-white/[0.08]"
       style={{
         paddingBottom: "var(--safe-bottom)",
         paddingLeft: "var(--safe-left)",
@@ -98,10 +99,13 @@ export function BottomTabBar() {
             <button
               key={tab.id}
               type="button"
-              onClick={() => navigate({ name: tab.id })}
+              onClick={() => {
+                triggerLightHaptic();
+                navigate({ name: tab.id });
+              }}
               aria-current={active ? "page" : undefined}
               className={`relative flex-1 min-w-0 min-h-[44px] flex items-center justify-center rounded-xl transition-colors active:scale-95 ${
-                isCompactLandscape ? "flex-row gap-1.5" : "flex-col gap-1"
+                isCompactLandscape ? "flex-row gap-1.5" : "flex-col gap-0.5"
               } ${active ? "text-ink-hi" : "text-ink-hi/55"}`}
             >
               <span className="relative">
@@ -119,7 +123,7 @@ export function BottomTabBar() {
                 )}
               </span>
               <span
-                className={`font-medium leading-none truncate max-w-full px-0.5 ${
+                className={`font-medium leading-[15px] truncate max-w-full px-0.5 ${
                   isCompactLandscape ? "text-[11.5px]" : "text-[11px]"
                 }`}
               >

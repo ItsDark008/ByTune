@@ -18,6 +18,7 @@ import { playAlbum } from "../lib/album";
 import { playPlaylist } from "../lib/playlist";
 import { useDrag } from "../lib/dnd";
 import { fmtTime, shortTitle } from "../lib/format";
+import { isAppleMobile } from "../lib/platform";
 import { FitText } from "../components/FitText";
 import { HoverLight, useRowLight } from "../components/RowLight";
 import { usePlayer, useTrackPlayback } from "../stores/player";
@@ -100,7 +101,7 @@ function SongSearchRow({ song, onPlay, onHover }: { song: Track; onPlay: () => v
       onMenu={(x, y) => openContextMenu(x, y, trackMenuItems(song))}
       onHover={onHover}
       extraActions={
-        <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity shrink-0">
+        <div className="tl-more-alt flex items-center gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity shrink-0">
           <IconBtn
             icon={ListStart}
             size="sm"
@@ -550,7 +551,7 @@ export function SearchView() {
         <EmptyState
           icon={SearchX}
           title="Search ByTune"
-          body="Find songs, albums, artists and playlists from YouTube Music. Press Ctrl+F anywhere to jump into search."
+          body={`Find songs, albums, artists and playlists from YouTube Music.${isAppleMobile ? "" : " Press Ctrl+F anywhere to jump into search."}`}
         />
       </div>
     );
@@ -579,7 +580,7 @@ export function SearchView() {
           the default window size; flex-wrap is the safety valve below
           that — filters wrap to a second line rather than ever getting
           cut. */}
-      <div className="pointer-events-none sticky top-0 z-10 -mx-10 px-10 -mt-5 pt-4 pb-4 animate-slide-up">
+      <div className="search-filters pointer-events-none sticky top-0 z-10 -mx-10 px-10 -mt-5 pt-4 pb-4 animate-slide-up">
         <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-1.5 gap-y-1">
           <Pills size="sm" options={FILTERS} value={filter} onChange={setFilter} />
           {loading && (

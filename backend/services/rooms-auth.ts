@@ -37,6 +37,20 @@ function formatSafeSupabaseError(err: unknown): string {
   return parts.join(" ");
 }
 
+/**
+ * What to tell the person. A client ID missing from the server's Google provider (or that provider
+ * turned off) fails every time, so "try again later" would be wrong; the rest may well pass.
+ */
+function signInProblem(err: unknown): string {
+  const e = (err ?? {}) as { message?: unknown; name?: unknown };
+  const msg = typeof e.message === "string" ? e.message : "";
+  if (/unacceptable audience|provider .*(not enabled|disabled|could not be found)/i.test(msg)) {
+    return "Rooms aren't set up for this app's Google sign-in on ByTune's server yet.";
+  }
+  if (e.name === "AuthRetryableFetchError") return "Couldn't reach ByTune's Rooms server. Check your connection and try again.";
+  return "Rooms couldn't sign in with your Google account right now. Please try again later.";
+}
+
 let client: SupabaseClient | null = null;
 let session: Session | null = null;
 /** The Google account the session above belongs to. */
@@ -149,7 +163,7 @@ export async function roomsAccount(googleId: string): Promise<{ client: Supabase
     }
     if (error || !data.session) {
       console.warn("[bytune] rooms sign-in failed:", formatSafeSupabaseError(error));
-      throw new Error("Rooms couldn't sign in with your Google account right now. Please try again later.");
+      throw new Error(signInProblem(error));
     }
     owner = googleId;
     session = data.session;
