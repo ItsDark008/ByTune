@@ -83,7 +83,7 @@ case $MODE in
   kwin)
     export XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=KDE
     export KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 KWIN_WAYLAND_NO_PERMISSION_CHECKS=1
-    kwin_wayland --virtual --width 1440 --height 900 --no-lockscreen --socket wayland-smoke >"$OUT/kwin.log" 2>&1 &
+    ${SMOKE_KWIN_DEBUGGER:-} kwin_wayland --virtual --width 1440 --height 900 --no-lockscreen --socket wayland-smoke >"$OUT/kwin.log" 2>&1 &
     STARTED+=($!)
     export WAYLAND_DISPLAY=wayland-smoke
     ;;
@@ -114,8 +114,11 @@ sleep 6 # past the intro, for the picture
 case $MODE in
   x11) import -window root "$OUT/screen.png" ;;
   wayland) (cd "$OUT" && weston-screenshooter >/dev/null 2>&1) ;;
-  kwin) command -v spectacle >/dev/null && timeout 15 spectacle -b -n -f -o "$OUT/screen.png" >/dev/null 2>&1 ;;
+  kwin) [ -z "${SMOKE_NO_PICTURE:-}" ] && command -v spectacle >/dev/null && timeout 15 spectacle -b -n -f -o "$OUT/screen.png" >/dev/null 2>&1 ;;
 esac
+
+SCREEN=${STARTED[-2]}
+[ "$MODE" = x11 ] || kill -0 "$SCREEN" 2>/dev/null || fail "the compositor ended by the time of the picture"
 
 # ---- second launch: handed to the first, then exits ----
 if timeout 20 "$@" "bytune://room/SMOKE" >"$OUT/second.log" 2>&1; then
@@ -123,6 +126,8 @@ if timeout 20 "$@" "bytune://room/SMOKE" >"$OUT/second.log" 2>&1; then
 else
   fail "a second launch didn't return"
 fi
+
+[ "$MODE" = x11 ] || kill -0 "$SCREEN" 2>/dev/null || fail "the compositor ended at the second launch"
 
 # ---- close ----
 # Everything this run started carries its own HOME.
@@ -159,5 +164,6 @@ if wait_for 45 loud; then pass "the song is heard after a restart"; else fail "s
 close_app
 wait_for 15 gone || fail "left running after a restart: $(leftovers | tr '\n' ' ')"
 
-if grep -E '\[panic\]|renderer:' "$LOG"; then fail "errors in the log"; else pass "no errors in the log"; fi
+# A stall is only a slow machine, which a virtual one without a graphics card is.
+if grep -E '\[panic\]|renderer:' "$LOG" | grep -v ':stall\]'; then fail "errors in the log"; else pass "no errors in the log"; fi
 exit $FAILED

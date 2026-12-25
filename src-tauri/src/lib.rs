@@ -398,6 +398,7 @@ pub fn run() {
                     if let Err(err) = reg_handle.deep_link().register_all() {
                         linux_log::log_line("deeplink", &format!("bytune:// registration failed: {err}"));
                     }
+                    external::use_own_link_handler(&reg_handle);
                 });
             }
 

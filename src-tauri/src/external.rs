@@ -83,6 +83,30 @@ fn launch(target: String) {
     });
 }
 
+/// Makes the `bytune://` desktop entry an AppImage wrote for itself the default one. The deep-link
+/// plugin runs these too, but with the AppImage's libraries, which the host's tools can't start with.
+#[cfg(target_os = "linux")]
+pub fn use_own_link_handler(app: &AppHandle) {
+    use std::process::{Command, Stdio};
+    use tauri::Manager;
+    let exe = std::env::current_exe().ok();
+    let (Some(exe), Ok(data)) = (exe.as_deref().and_then(|p| p.file_name()), app.path().data_dir()) else {
+        return;
+    };
+    let entry = format!("{}-handler.desktop", exe.to_string_lossy());
+    let mut update = Command::new("update-desktop-database");
+    update.arg(data.join("applications"));
+    let mut default = Command::new("xdg-mime");
+    default.args(["default", &entry, "x-scheme-handler/bytune"]);
+    for mut cmd in [update, default] {
+        use_host_env(&mut cmd);
+        let done = cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status();
+        if !done.is_ok_and(|s| s.success()) {
+            crate::linux_log::log_line("deeplink", &format!("{:?} failed", cmd.get_program()));
+        }
+    }
+}
+
 /// Opens a web address in the default browser.
 pub fn open_url(app: &AppHandle, url: &str) -> Result<(), String> {
     #[cfg(target_os = "linux")]
