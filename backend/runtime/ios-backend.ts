@@ -1094,7 +1094,7 @@ export function createIosBackendHost(opts: IosBackendHostOptions) {
         const dir = typeof params[1] === "string" && params[1] ? params[1] : getPlatformRuntime().getPaths().downloads;
         const quality = typeof params[2] === "string" ? params[2] : undefined;
         const maxKbps = quality === "low" ? 64 : quality === "medium" ? 128 : undefined;
-        const stream = await s.music.resolveStream(track.id, false, maxKbps, true);
+        const stream = await s.music.resolveStream(track.id, true, maxKbps, true);
         const ext = /webm|opus/i.test(stream.mime) ? "opus" : "m4a";
         const safeName =
           `${track.artist} - ${track.title}`.replace(/[\\/:*?"<>|]/g, " ").trim().slice(0, 120) || track.id;

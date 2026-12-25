@@ -164,6 +164,8 @@ public final class ByTuneAudioPlugin: Plugin {
   private var deckUsesAVPlayer: [Bool] = [true, true]
   private var deckVolumes: [Float] = [1.0, 0.0]
   private var deckRates: [Float] = [1.0, 1.0]
+  /// PCM decks asked to play (an AVPlayer deck knows by itself).
+  private var pcmWantsPlay = [false, false]
   private var activeDeckIndex = 0
   private var preArmedNext: PreArmPayloadArgs?
   private var queueWindow: [QueueWindowItemArgs] = []
@@ -277,10 +279,12 @@ public final class ByTuneAudioPlugin: Plugin {
       av.setRate(deckRates[deckIdx])
       av.onState = { [weak self] state in
         guard let self = self, self.deckUsesAVPlayer[deckIdx] else { return }
+        if state == "playing" { self.syncNowPlayingState(from: deckIdx) }
         self.emit("bytune-audio://state", DeckStateEvent(deck: deckIdx, state: state))
       }
       av.onError = { [weak self] code, message in
         guard let self = self, self.deckUsesAVPlayer[deckIdx] else { return }
+        self.syncNowPlayingState(from: deckIdx)
         self.emit("bytune-audio://error", DeckErrorEvent(deck: deckIdx, code: code, message: message))
       }
       av.onEnded = { [weak self] in
@@ -313,6 +317,8 @@ public final class ByTuneAudioPlugin: Plugin {
       dec.onError = { [weak self] code, message in
         DispatchQueue.main.async { [weak self] in
           guard let self = self, !self.deckUsesAVPlayer[deckIdx] else { return }
+          self.pcmWantsPlay[deckIdx] = false
+          self.syncNowPlayingState(from: deckIdx)
           self.emit("bytune-audio://error", DeckErrorEvent(deck: deckIdx, code: code, message: message))
         }
       }
@@ -344,6 +350,7 @@ public final class ByTuneAudioPlugin: Plugin {
   private func loadDeckInternal(_ idx: Int, urlString: String, startAt seekSec: Double = 0) {
     let useAV = !urlString.contains("pcm=1")
     deckUsesAVPlayer[idx] = useAV
+    pcmWantsPlay[idx] = false
     if useAV {
       decoders[idx].clear()
       deckMixers[idx].outputVolume = 0.0
@@ -368,19 +375,44 @@ public final class ByTuneAudioPlugin: Plugin {
       avDecks[idx].play()
     } else {
       startEngineIfNeeded()
+      pcmWantsPlay[idx] = true
       decoders[idx].play()
     }
+    syncNowPlayingState(from: idx)
+  }
+
+  private func deckWantsPlay(_ idx: Int) -> Bool {
+    return deckUsesAVPlayer[idx] ? avDecks[idx].wantsPlay : pcmWantsPlay[idx]
+  }
+
+  /// Makes the system's controls (Lock Screen, Home Screen, Control Center) show what the decks really
+  /// do. Swift can't leave this to the web view: iOS may have suspended it when a call, an unplugged
+  /// headset or the end of the queue stops the music, and the controls would go on showing it playing.
+  private func syncNowPlayingState(from idx: Int) {
+    let center = MPNowPlayingInfoCenter.default()
+    guard var info = center.nowPlayingInfo else { return }
+    let playing = [idx, 1 - idx].first(where: { deckWantsPlay($0) })
+    let deck = playing ?? idx
+    info[MPNowPlayingInfoPropertyPlaybackRate] = playing == nil ? 0.0 : Double(deckRates[deck])
+    info[MPNowPlayingInfoPropertyElapsedPlaybackTime] =
+      deckUsesAVPlayer[deck] ? avDecks[deck].currentPosition() : decoders[deck].currentPosition()
+    center.nowPlayingInfo = info
   }
 
   private func pauseDeckInternal(_ idx: Int) {
+    // Pausing an idle deck says nothing about the song shown.
+    let wasPlaying = deckWantsPlay(idx)
+    pcmWantsPlay[idx] = false
     if deckUsesAVPlayer[idx] {
       avDecks[idx].pause()
     } else {
       decoders[idx].pause()
     }
+    if wasPlaying { syncNowPlayingState(from: idx) }
   }
 
   private func clearDeckInternal(_ idx: Int) {
+    pcmWantsPlay[idx] = false
     avDecks[idx].clear()
     decoders[idx].clear()
   }
@@ -401,6 +433,7 @@ public final class ByTuneAudioPlugin: Plugin {
   }
 
   private func handleDeckEnded(_ deckIdx: Int) {
+    pcmWantsPlay[deckIdx] = false
     // Locked-screen autonomous queue advance: if WKWebView is sleeping after 2-3 tracks,
     // promote the pre-armed next deck or next item in queueWindow directly inside Swift.
     if deckIdx == activeDeckIndex {
@@ -460,6 +493,7 @@ public final class ByTuneAudioPlugin: Plugin {
         return
       }
     }
+    syncNowPlayingState(from: deckIdx)
     emit("bytune-audio://state", DeckStateEvent(deck: deckIdx, state: "ended"))
   }
 
@@ -822,7 +856,9 @@ public final class ByTuneAudioPlugin: Plugin {
           duration: m.duration,
           position: m.position,
           rate: m.rate,
-          playing: m.playing
+          // The web view's word can be late: never "playing" with both decks stopped.
+          // A song about to start is shown playing by playDeckInternal.
+          playing: m.playing && (self.deckWantsPlay(0) || self.deckWantsPlay(1))
         )
       } else {
         self.cachedArtworkURL = nil

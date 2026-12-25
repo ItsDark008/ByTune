@@ -66,7 +66,11 @@ const PIPED_INSTANCES = [
 ];
 
 let preferredClientIdx = 0;
+/** The client whose last URL was seen streaming: its next ones aren't checked first (see resolveStream). */
+let provenClientIdx = -1;
 let ytPromise: Promise<any> | null = null;
+let ytReady = false;
+let bootstrapPromise: Promise<any> | null = null;
 
 /* ------------------------------------------------------------------ */
 /* Market — the device's YTM region (InnerTube `gl`).                  */
@@ -116,24 +120,37 @@ async function withRetry<T>(fn: () => Promise<T>, attempts = 2, delayMs = 600): 
   throw lastErr;
 }
 
+const sessionFetch = (): { fetch?: typeof fetch } =>
+  hasPlatformRuntime() && !getPlatformRuntime().capabilities.supportsSidecar
+    ? { fetch: ((input: RequestInfo | URL, init?: RequestInit) => runtimeFetch(input, init)) as typeof fetch }
+    : {};
+
+/** The quick session: no PO token and no player script, just visitor data. Enough for a plain stream URL. */
+function getBootstrap(): Promise<any> {
+  if (!bootstrapPromise) {
+    const run: Promise<any> = Innertube.create({
+      retrieve_player: false,
+      enable_session_cache: false,
+      location: resolveDeviceMarket().country,
+      lang: displayLanguage(),
+      ...sessionFetch(),
+    }).catch((err: unknown) => {
+      if (bootstrapPromise === run) bootstrapPromise = null;
+      throw err;
+    });
+    bootstrapPromise = run;
+  }
+  return bootstrapPromise;
+}
+
 async function createSession(): Promise<any> {
   // The market rides into the session's client context (`gl`), which is what
   // makes the home feed, charts and search results regional. Resolved before
   // the bootstrap so visitor data and content context agree on the region.
   const market = resolveDeviceMarket();
-  const customFetch =
-    hasPlatformRuntime() && !getPlatformRuntime().capabilities.supportsSidecar
-      ? (input: RequestInfo | URL, init?: RequestInit) => runtimeFetch(input, init)
-      : undefined;
-  const fetchOpt = customFetch ? { fetch: customFetch } : {};
-  // Phase 1: bootstrap session just to obtain visitor data.
-  const bootstrap = await Innertube.create({
-    retrieve_player: false,
-    enable_session_cache: false,
-    location: market.country,
-    lang: displayLanguage(),
-    ...fetchOpt,
-  });
+  const fetchOpt = sessionFetch();
+  // Phase 1: bootstrap session, for its visitor data.
+  const bootstrap = await getBootstrap();
   const visitorData: string | undefined = bootstrap?.session?.context?.client?.visitorData;
 
   // Phase 2: mint a PO token bound to that visitor data and, at the same time,
@@ -206,10 +223,17 @@ async function servedMarket(bootstrap: any, country: string): Promise<string> {
 
 export function getYT(): Promise<any> {
   if (!ytPromise) {
-    ytPromise = createSession().catch((err) => {
-      ytPromise = null;
-      throw err;
-    });
+    const run: Promise<any> = createSession().then(
+      (yt) => {
+        if (ytPromise === run) ytReady = true;
+        return yt;
+      },
+      (err) => {
+        if (ytPromise === run) ytPromise = null;
+        throw err;
+      }
+    );
+    ytPromise = run;
   }
   return ytPromise;
 }
@@ -217,6 +241,8 @@ export function getYT(): Promise<any> {
 async function resetSession(): Promise<any> {
   invalidatePoToken();
   ytPromise = null;
+  ytReady = false;
+  bootstrapPromise = null;
   return getYT();
 }
 
@@ -1250,13 +1276,14 @@ export function resolveStream(
   const pin = resolveCache.get(key)?.value;
   const run = (async (): Promise<ResolvedStream> => {
     let lastErr: unknown = null;
+    if (refresh) provenClientIdx = -1;
 
-    // Two rounds: the second one runs on a freshly built session (new PO token).
-    for (let round = 0; round < 2; round++) {
-      const yt = await getYT();
+    /** The first of `clients` clients, from the preferred one on, that gives a playable stream. */
+    const tryClients = async (yt: any, clients: number): Promise<ResolvedStream | null> => {
       const poToken: string | undefined = (yt as any).__poToken;
-      for (let i = 0; i < STREAM_CLIENTS.length; i++) {
-        const idx = (preferredClientIdx + i) % STREAM_CLIENTS.length;
+      const first = preferredClientIdx;
+      for (let i = 0; i < clients; i++) {
+        const idx = (first + i) % STREAM_CLIENTS.length;
         const client = STREAM_CLIENTS[idx];
         try {
           const info = await yt.getBasicInfo(videoId, { client, po_token: poToken });
@@ -1271,9 +1298,11 @@ export function resolveStream(
           if (!picked) throw new Error(`no audio format for client ${client}`);
           // Validate from the same network path the proxy will use; a bad URL
           // (e.g. SABR-gated) moves us to the next client instead of failing
-          // at the media element.
-          if (!(await probeUrl(picked.url))) throw new Error(`stream rejected for client ${client}`);
+          // at the media element. A client that just proved itself skips the check, which
+          // costs every song a round trip: the proxy re-resolves (`refresh`) if it's refused.
+          if (idx !== provenClientIdx && !(await probeUrl(picked.url))) throw new Error(`stream rejected for client ${client}`);
           preferredClientIdx = idx;
+          provenClientIdx = idx;
           const value: ResolvedStream = {
             url: picked.url,
             mime: picked.mime,
@@ -1298,6 +1327,22 @@ export function resolveStream(
           lastErr = err;
         }
       }
+      return null;
+    };
+
+    // The full session takes seconds (PO token, player script) and the preferred client needs
+    // neither: until it's ready, a song starts from the quick one.
+    if (!ytReady) {
+      void getYT().catch(() => undefined);
+      const quick = await getBootstrap().catch(() => null);
+      const early = quick && (await tryClients(quick, 1));
+      if (early) return early;
+    }
+
+    // Two rounds: the second one runs on a freshly built session (new PO token).
+    for (let round = 0; round < 2; round++) {
+      const value = await tryClients(await getYT(), STREAM_CLIENTS.length);
+      if (value) return value;
       if (round === 0) {
         console.warn(
           "[bytune] all clients failed, rebuilding session with a fresh PO token:",
@@ -1340,4 +1385,5 @@ export function resolveStream(
 export function retryStream(videoId: string): void {
   for (const key of [...resolveCache.keys()]) if (key.startsWith(`${videoId}|`)) resolveCache.delete(key);
   preferredClientIdx = (preferredClientIdx + 1) % STREAM_CLIENTS.length;
+  provenClientIdx = -1;
 }

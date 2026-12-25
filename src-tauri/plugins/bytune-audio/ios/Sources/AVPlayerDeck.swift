@@ -28,7 +28,7 @@ final class AVPlayerDeck {
 
   private var desiredVolume: Float = 1.0
   private var desiredRate: Float = 1.0
-  private var wantsPlay = false
+  private(set) var wantsPlay = false
   private var pendingSeekSec: Double = 0
   private var readyEmitted = false
   private var playingEmitted = false
@@ -70,6 +70,8 @@ final class AVPlayerDeck {
           }
         case .waitingToPlayAtSpecifiedRate:
           if self.wantsPlay && item.status != .failed {
+            // Playing again after a rebuffer has to be reported too.
+            self.playingEmitted = false
             self.onState?("waiting")
           }
         case .paused:

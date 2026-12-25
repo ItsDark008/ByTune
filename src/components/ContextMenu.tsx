@@ -373,8 +373,10 @@ export function ContextMenu() {
   // mounts, so a click listener here would be hit by that very event and
   // dismiss the menu before it ever painted. A press always starts after the
   // opener finished, so the next press outside — and only that — closes.
+  // The phone's sheet isn't in `ref` and closes itself: here its rows would count as outside, and a
+  // tap would take the menu away before its click ran the row.
   useEffect(() => {
-    if (!menu) return;
+    if (!menu || isCompact) return;
     const onPointerDown = (e: PointerEvent): void => {
       const target = e.target;
       if (!(target instanceof Node)) return;
@@ -437,7 +439,7 @@ export function ContextMenu() {
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("wheel", onScroll, { capture: true });
     };
-  }, [menu, close, sub]);
+  }, [menu, close, sub, isCompact]);
 
   if (!menu) return null;
   if (isCompact) {
