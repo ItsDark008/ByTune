@@ -69,9 +69,9 @@ ByTune sets these before it starts; set one yourself to override it:
 
 | Variable | Set to | When |
 |---|---|---|
-| `WEBKIT_DISABLE_DMABUF_RENDERER` | `1` | Wayland, or an NVIDIA driver (blank window otherwise). `BYTUNE_LINUX_DMABUF=1` leaves it alone |
+| `WEBKIT_DISABLE_DMABUF_RENDERER` | `1` | an NVIDIA driver on X11, or on Hyprland before WebKitGTK 2.54.3 (blank window or a crash otherwise), and wherever ByTune failed to start twice in a row, until the next update. `BYTUNE_LINUX_DMABUF=1` leaves it alone. Everything is slower with it on |
 | `__NV_DISABLE_EXPLICIT_SYNC` | `1` | NVIDIA on Wayland ("Error 71" otherwise) |
 | `MANGOHUD` / `DISABLE_MANGOHUD` | `0` / `1` | always, unless `BYTUNE_ALLOW_MANGOHUD=1` |
 
-If the window stays blank or flickers, try `GDK_BACKEND=x11 bytune`, then
+If the window stays blank or flickers, try `WEBKIT_DISABLE_DMABUF_RENDERER=1 bytune`, `GDK_BACKEND=x11 bytune`, then
 `WEBKIT_DISABLE_COMPOSITING_MODE=1 bytune`.

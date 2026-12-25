@@ -1056,6 +1056,8 @@ pub fn window_intro_done(app: AppHandle, window: Window) -> Result<(), String> {
             let _ = win.set_background_color(Some(tauri::window::Color(10, 10, 10, 255)));
         }
     }
+    #[cfg(target_os = "linux")]
+    crate::linux_log::started_well();
     #[cfg(not(target_os = "windows"))]
     let _ = app;
     Ok(())

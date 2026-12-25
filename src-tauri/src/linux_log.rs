@@ -45,6 +45,13 @@ pub struct LinuxEnvSnapshot<'a> {
     pub mangohud: Option<&'a str>,
     /// Whether NVIDIA's proprietary (or open) kernel driver is loaded.
     pub nvidia: bool,
+    pub gdk_backend: Option<&'a str>,
+    /// Set by Hyprland for the programs it starts.
+    pub hyprland: Option<&'a str>,
+    /// The WebKitGTK in use, as "2.54.3".
+    pub webkit_version: Option<&'a str>,
+    /// Start-ups in a row that never got to a drawn page (see [`failed_starts`]).
+    pub failed_starts: u32,
     pub nv_disable_explicit_sync: Option<&'a str>,
 }
 
@@ -59,14 +66,44 @@ fn is_non_empty_env(v: Option<&str>) -> bool {
     v.map(str::trim).filter(|s| !s.is_empty()).is_some()
 }
 
+/// Whether a "2.54.3" is at least `min`. An unknown version isn't.
+fn version_at_least(version: Option<&str>, min: [u32; 3]) -> bool {
+    let parts: Option<Vec<u32>> = version.map(|v| v.split('.').map_while(|p| p.parse().ok()).collect());
+    parts.is_some_and(|p| p.len() == 3 && p[..] >= min[..])
+}
+
+/// How many start-ups in a row failed, from what the `gpu-start` file holds: "<version> <count>".
+/// Another version of ByTune starts over, so an update gets to try the fast path again.
+fn failed_starts(file: &str, version: &str) -> u32 {
+    match file.trim().split_once(' ') {
+        Some((v, count)) if v == version => count.parse().unwrap_or(0),
+        _ => 0,
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn gpu_start_file() -> PathBuf {
+    resolve_log_path().with_file_name("gpu-start")
+}
+
+/// The page is drawn: the GPU's path works here.
+#[cfg(target_os = "linux")]
+pub fn started_well() {
+    // With the slow path on, the count stays: it is what keeps it on.
+    if std::env::var("WEBKIT_DISABLE_DMABUF_RENDERER").is_err() {
+        let _ = fs::remove_file(gpu_start_file());
+    }
+}
+
 /// Pure decision helper computing safe, user-overridable Linux startup env guards
 /// (unit-tested cross-platform).
 ///
 /// - Prevents inherited `MANGOHUD=1` overlay injection into `WebKitWebProcess` unless
 ///   the user explicitly sets `BYTUNE_ALLOW_MANGOHUD=1`.
-/// - Disables WebKitGTK's DMA-BUF renderer on Wayland, and with the NVIDIA driver on X11 too
-///   (it can't allocate the buffers WebKit asks for: a blank window), unless the user explicitly
-///   set `WEBKIT_DISABLE_DMABUF_RENDERER` or opted in via `BYTUNE_LINUX_DMABUF=1`.
+/// - Disables WebKitGTK's DMA-BUF renderer with the NVIDIA driver on X11 (a blank window) and on
+///   Hyprland before WebKitGTK 2.54.3 (WebKit bug 324551), and on any system where ByTune failed to
+///   start twice in a row, unless the user explicitly set `WEBKIT_DISABLE_DMABUF_RENDERER` or opted
+///   in via `BYTUNE_LINUX_DMABUF=1`. Nowhere else: it is the fast path, and every frame lags without it.
 /// - Turns off the NVIDIA driver's explicit sync on Wayland, which ends the app with
 ///   "Error 71 (Protocol error) dispatching to Wayland display".
 pub fn compute_linux_env_guards(env: LinuxEnvSnapshot<'_>) -> Vec<(&'static str, &'static str)> {
@@ -79,8 +116,11 @@ pub fn compute_linux_env_guards(env: LinuxEnvSnapshot<'_>) -> Vec<(&'static str,
             guards.push(("MANGOHUD", "0"));
         }
     }
-    let wayland = crate::pip::is_wayland_env(env.wayland_display, env.session_type);
-    if (wayland || env.nvidia)
+    let on_x11 = env.gdk_backend.is_some_and(|b| b.trim().starts_with("x11"));
+    let wayland = !on_x11 && crate::pip::is_wayland_env(env.wayland_display, env.session_type);
+    let breaks_on_nvidia =
+        !wayland || (is_non_empty_env(env.hyprland) && !version_at_least(env.webkit_version, [2, 54, 3]));
+    if (env.failed_starts >= 2 || (env.nvidia && breaks_on_nvidia))
         && !is_non_empty_env(env.webkit_disable_dmabuf)
         && !is_truthy_env(env.allow_dmabuf)
     {
@@ -104,6 +144,9 @@ pub fn apply_startup_env_guards() {
     let disable_mangohud = std::env::var("DISABLE_MANGOHUD").ok();
     let mangohud = std::env::var("MANGOHUD").ok();
     let nv_disable_explicit_sync = std::env::var("__NV_DISABLE_EXPLICIT_SYNC").ok();
+    let gdk_backend = std::env::var("GDK_BACKEND").ok();
+    let hyprland = std::env::var("HYPRLAND_INSTANCE_SIGNATURE").ok();
+    let webkit_version = tauri::webview_version().ok();
 
     let guards = compute_linux_env_guards(LinuxEnvSnapshot {
         wayland_display: wayland_display.as_deref(),
@@ -114,6 +157,13 @@ pub fn apply_startup_env_guards() {
         disable_mangohud: disable_mangohud.as_deref(),
         mangohud: mangohud.as_deref(),
         nvidia: std::path::Path::new("/proc/driver/nvidia/version").exists(),
+        gdk_backend: gdk_backend.as_deref(),
+        hyprland: hyprland.as_deref(),
+        webkit_version: webkit_version.as_deref(),
+        failed_starts: failed_starts(
+            &fs::read_to_string(gpu_start_file()).unwrap_or_default(),
+            env!("CARGO_PKG_VERSION"),
+        ),
         nv_disable_explicit_sync: nv_disable_explicit_sync.as_deref(),
     });
 
@@ -263,6 +313,14 @@ pub fn init(app_version: &str) {
         ),
     );
 
+    // Counts as failed until the page says it's drawn. Here, as a second launch never gets this far.
+    if dmabuf_disabled.is_none() {
+        let file = gpu_start_file();
+        let version = env!("CARGO_PKG_VERSION");
+        let failed = failed_starts(&fs::read_to_string(&file).unwrap_or_default(), version);
+        let _ = fs::write(file, format!("{version} {}", failed + 1));
+    }
+
     let prev = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
         let location = info
@@ -330,30 +388,25 @@ pub fn linux_log_error(window: Window, source: String, message: String) -> Resul
 mod tests {
     use std::path::PathBuf;
 
-    use super::{compute_linux_env_guards, log_file_path_from, sanitize_log_message, LinuxEnvSnapshot};
+    use super::{compute_linux_env_guards, failed_starts, log_file_path_from, sanitize_log_message, LinuxEnvSnapshot};
 
     #[test]
     fn computes_wayland_and_mangohud_guards_respecting_overrides() {
-        // Default Wayland session with inherited MANGOHUD=1: disables MangoHud + Wayland DMA-BUF.
+        // Default Wayland session with inherited MANGOHUD=1: disables MangoHud, keeps the GPU's fast path.
         let guards = compute_linux_env_guards(LinuxEnvSnapshot {
             wayland_display: Some("wayland-0"),
             session_type: Some("wayland"),
             mangohud: Some("1"),
             ..Default::default()
         });
-        assert_eq!(
-            guards,
-            vec![
-                ("DISABLE_MANGOHUD", "1"),
-                ("MANGOHUD", "0"),
-                ("WEBKIT_DISABLE_DMABUF_RENDERER", "1"),
-            ]
-        );
+        assert_eq!(guards, vec![("DISABLE_MANGOHUD", "1"), ("MANGOHUD", "0")]);
 
         // User explicitly opted into DMA-BUF and MangoHud: respect both overrides.
         let opted_in = compute_linux_env_guards(LinuxEnvSnapshot {
             wayland_display: Some("wayland-0"),
-            session_type: Some("wayland"),
+            hyprland: Some("sig"),
+            nvidia: true,
+            nv_disable_explicit_sync: Some("1"),
             allow_dmabuf: Some("1"),
             allow_mangohud: Some("1"),
             ..Default::default()
@@ -380,7 +433,7 @@ mod tests {
     }
 
     #[test]
-    fn nvidia_driver_disables_dmabuf_everywhere_and_explicit_sync_on_wayland() {
+    fn nvidia_driver_disables_dmabuf_only_where_it_breaks_and_explicit_sync_on_wayland() {
         let x11 = compute_linux_env_guards(LinuxEnvSnapshot {
             session_type: Some("x11"),
             allow_mangohud: Some("1"),
@@ -395,10 +448,39 @@ mod tests {
             nvidia: true,
             ..Default::default()
         });
+        assert_eq!(wayland, vec![("__NV_DISABLE_EXPLICIT_SYNC", "1")]);
+
+        let hyprland = compute_linux_env_guards(LinuxEnvSnapshot {
+            wayland_display: Some("wayland-1"),
+            allow_mangohud: Some("1"),
+            nvidia: true,
+            hyprland: Some("sig"),
+            ..Default::default()
+        });
         assert_eq!(
-            wayland,
+            hyprland,
             vec![("WEBKIT_DISABLE_DMABUF_RENDERER", "1"), ("__NV_DISABLE_EXPLICIT_SYNC", "1")]
         );
+
+        let hyprland_fixed = compute_linux_env_guards(LinuxEnvSnapshot {
+            wayland_display: Some("wayland-1"),
+            allow_mangohud: Some("1"),
+            nvidia: true,
+            hyprland: Some("sig"),
+            webkit_version: Some("2.54.3"),
+            ..Default::default()
+        });
+        assert_eq!(hyprland_fixed, vec![("__NV_DISABLE_EXPLICIT_SYNC", "1")]);
+
+        // Told to use X11 inside a Wayland session.
+        let xwayland = compute_linux_env_guards(LinuxEnvSnapshot {
+            wayland_display: Some("wayland-0"),
+            gdk_backend: Some("x11"),
+            allow_mangohud: Some("1"),
+            nvidia: true,
+            ..Default::default()
+        });
+        assert_eq!(xwayland, vec![("WEBKIT_DISABLE_DMABUF_RENDERER", "1")]);
 
         let overridden = compute_linux_env_guards(LinuxEnvSnapshot {
             wayland_display: Some("wayland-0"),
@@ -409,6 +491,26 @@ mod tests {
             ..Default::default()
         });
         assert!(overridden.is_empty());
+    }
+
+    #[test]
+    fn two_failed_starts_turn_the_fast_path_off_until_an_update() {
+        assert_eq!(failed_starts("", "1.8.0"), 0);
+        assert_eq!(failed_starts("1.8.0 2", "1.8.0"), 2);
+        assert_eq!(failed_starts("1.7.0 2", "1.8.0"), 0);
+        let guards = |failed_starts| {
+            compute_linux_env_guards(LinuxEnvSnapshot {
+                wayland_display: Some("wayland-0"),
+                allow_mangohud: Some("1"),
+                failed_starts,
+                ..Default::default()
+            })
+        };
+        assert!(guards(1).is_empty());
+        assert_eq!(guards(2), vec![("WEBKIT_DISABLE_DMABUF_RENDERER", "1")]);
+        assert!(super::version_at_least(Some("2.56.0"), [2, 54, 3]));
+        assert!(!super::version_at_least(Some("2.54.2"), [2, 54, 3]));
+        assert!(!super::version_at_least(None, [2, 54, 3]));
     }
 
     #[test]
