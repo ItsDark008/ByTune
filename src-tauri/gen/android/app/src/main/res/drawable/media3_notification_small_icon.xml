@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The mark of index.html's launch intro. The notification finds its icon by this name (Media3). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <group
+        android:scaleX="0.0115"
+        android:scaleY="0.0115"
+        android:translateX="12"
+        android:translateY="12">
+        <group
+            android:translateX="-849.99"
+            android:translateY="-997.26">
+            <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M811.7 83.3L1518.7 494.3C1580.1 530 1624.9 588.7 1643.1 657.4C1661.3 726.1 1651.4 799.2 1615.7 860.7C1580 922.1 1521.3 966.9 1452.6 985.1C1383.9 1003.3 1310.8 993.4 1249.3 957.7L542.3 546.7C480.9 511 436.1 452.3 417.9 383.6C399.7 314.9 409.6 241.8 445.3 180.3C481 118.9 539.7 74.1 608.4 55.9C677.1 37.7 750.2 47.6 811.7 83.3Z" />
+            <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M1226 1091.9C1287.6 1056.4 1360.7 1046.7 1429.4 1065.1C1498 1083.5 1556.6 1128.5 1592.1 1190C1627.6 1251.6 1637.3 1324.7 1618.9 1393.4C1600.5 1462 1555.6 1520.6 1494 1556.1L830 1939.5C820.9 1944.7 810.5 1947.5 800 1947.5C789.5 1947.5 779.1 1944.7 770 1939.5C760.9 1934.2 753.3 1926.6 748 1917.5C742.8 1908.4 740 1898 740 1887.5V1460C740 1400 772 1354 824 1324L1226 1091.9Z" />
+            <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M519 773.3C555 747.5 606 773.3 606 817.3V1659.3C606 1691.3 581 1717.3 549 1717.3C537 1717.3 526 1713.3 516 1706.3L170 1474.3C94 1423.3 48 1342.3 48 1255.3C48 1168.3 86 1085.3 156 1034.3L519 773.3Z" />
+        </group>
+    </group>
+</vector>

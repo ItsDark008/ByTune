@@ -175,6 +175,22 @@ function applySafeAreaPreviewOverrides(): void {
   }
 }
 
+/** Android tells the page what its bars cover (MainActivity.kt). */
+function followAndroidInsets(): void {
+  const native = (window as { ByTuneInsets?: { get(): string } }).ByTuneInsets;
+  if (!native) return;
+  const apply = (): void => {
+    const [top, right, bottom, left] = JSON.parse(native.get()) as number[];
+    const style = document.documentElement.style;
+    style.setProperty("--safe-top", `${top}px`);
+    style.setProperty("--safe-right", `${right}px`);
+    style.setProperty("--safe-bottom", `${bottom}px`);
+    style.setProperty("--safe-left", `${left}px`);
+  };
+  window.addEventListener("bytune-insets", apply);
+  apply();
+}
+
 if (typeof document !== "undefined") {
   const root = document.documentElement;
   const classMap: Record<AppPlatform, string> = {
@@ -189,4 +205,5 @@ if (typeof document !== "undefined") {
   if (isMobile) root.classList.add("platform-mobile");
   if (isTouch) root.classList.add("platform-touch");
   applySafeAreaPreviewOverrides();
+  if (isAndroid) followAndroidInsets();
 }
