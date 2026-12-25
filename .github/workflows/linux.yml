@@ -1,0 +1,223 @@
+name: Linux
+
+# Builds the Linux packages and starts every one of them for real before it can be released:
+# window, sound, second launch, clean exit (scripts/linux-smoke.sh). CachyOS is the reference desktop,
+# under KWin and PipeWire as it ships.
+
+on:
+  pull_request:
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+      - "supabase/**"
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      release:
+        description: Sign the AppImage and require the release secrets
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linux-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: Build packages
+    timeout-minutes: 45
+    # The oldest supported glibc: what is built here also starts on older distributions.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+
+      # The GStreamer plugins are copied into the AppImage; without them it plays nothing.
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev \
+            libssl-dev libxdo-dev build-essential patchelf file rpm \
+            libgstreamer1.0-dev gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
+            gstreamer1.0-plugins-bad gstreamer1.0-libav gstreamer1.0-pulseaudio
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Verify release secrets
+        if: inputs.release
+        env:
+          BYTUNE_DISCORD_CLIENT_ID: ${{ secrets.BYTUNE_DISCORD_CLIENT_ID }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          [[ "$BYTUNE_DISCORD_CLIENT_ID" =~ ^[0-9]{17,20}$ ]] || { echo "Missing or invalid BYTUNE_DISCORD_CLIENT_ID"; exit 1; }
+          [ -n "$TAURI_SIGNING_PRIVATE_KEY" ] || { echo "Missing TAURI_SIGNING_PRIVATE_KEY"; exit 1; }
+
+      - name: Build Node 24 SEA sidecar
+        env:
+          BYTUNE_SUPABASE_URL: ${{ secrets.BYTUNE_SUPABASE_URL }}
+          BYTUNE_SUPABASE_KEY: ${{ secrets.BYTUNE_SUPABASE_KEY }}
+          BYTUNE_GOOGLE_CLIENT_ID: ${{ secrets.BYTUNE_GOOGLE_CLIENT_ID }}
+          BYTUNE_GOOGLE_CLIENT_SECRET: ${{ secrets.BYTUNE_GOOGLE_CLIENT_SECRET }}
+          BYTUNE_RELEASE: ${{ inputs.release && '1' || '' }}
+        run: node scripts/build-sidecar.mjs
+
+      - name: Rust tests
+        run: cargo test --release --manifest-path src-tauri/Cargo.toml
+
+      - name: Build packages
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ inputs.release && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ inputs.release && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
+          BYTUNE_DISCORD_CLIENT_ID: ${{ secrets.BYTUNE_DISCORD_CLIENT_ID }}
+        run: npx tauri build ${{ inputs.release && ' ' || '--no-sign' }}
+
+      - name: Collect packages
+        run: |
+          cd src-tauri/target/release/bundle
+          mkdir -p "$RUNNER_TEMP/packages"
+          cp deb/*.deb rpm/*.rpm appimage/*.AppImage pacman/PKGBUILD pacman/*.tar.gz "$RUNNER_TEMP/packages/"
+          if [ "${{ inputs.release }}" = true ]; then cp appimage/*.AppImage.sig "$RUNNER_TEMP/packages/"; fi
+          ls -la "$RUNNER_TEMP/packages"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-build
+          path: ${{ runner.temp }}/packages
+          compression-level: 0
+
+  cachyos:
+    name: CachyOS
+    needs: build
+    timeout-minutes: 30
+    runs-on: ubuntu-latest
+    container: cachyos/cachyos:latest
+    steps:
+      - name: Update and install the tools
+        run: |
+          pacman-key --init && pacman-key --populate
+          pacman -Syu --noconfirm --needed --disable-sandbox \
+            base-devel git kwin spectacle pipewire pipewire-pulse wireplumber \
+            xorg-server-xvfb xorg-xwayland openbox wmctrl imagemagick ffmpeg mesa ttf-dejavu
+          # File capabilities can't be granted inside a container, and stop the program from starting.
+          setcap -r /usr/bin/kwin_wayland 2>/dev/null || true
+          # What WirePlumber looks for when it asks who is logged in.
+          mkdir -p /run/systemd/{seats,sessions,users,machines}
+          useradd -m tester
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-build
+          path: packages
+
+      - name: Build and install the pacman package
+        run: |
+          mkdir pkg && cp packages/PKGBUILD packages/*.tar.gz pkg/
+          chown -R tester pkg
+          # -d: the dependencies are pacman's to check, when it installs the package.
+          (cd pkg && runuser -u tester -- makepkg -d)
+          pacman -U --noconfirm --disable-sandbox pkg/*.pkg.tar.zst
+          pacman -Qi bytune-bin
+          ldd /usr/bin/bytune | grep "not found" && exit 1 || true
+
+      - name: Start it
+        run: |
+          mkdir -p smoke && chown tester smoke && chmod +x packages/*.AppImage
+          failed=0
+          run() { # name, mode, song format, command
+            echo "::group::$1"
+            runuser -u tester -- env SMOKE_FORMAT="$3" APPIMAGE_EXTRACT_AND_RUN=1 \
+              scripts/linux-smoke.sh "$2" "smoke/$1" "${@:4}" 2>&1 | tee "smoke-$1.txt" | grep -E "^(ok|FAIL)"
+            [ "${PIPESTATUS[0]}" = 0 ] || { failed=1; tail -n 60 "smoke-$1.txt" "smoke/$1/app.log"; }
+            echo "::endgroup::"
+          }
+          run package-kwin-mp3 kwin mp3 bytune
+          run package-kwin-opus kwin opus bytune
+          run package-kwin-m4a kwin m4a bytune
+          run package-x11 x11 flac bytune
+          run appimage-kwin kwin m4a "$PWD"/packages/*.AppImage
+          run appimage-x11 x11 opus "$PWD"/packages/*.AppImage
+          exit $failed
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke-cachyos
+          path: smoke
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-pacman
+          path: pkg/*.pkg.tar.zst
+          compression-level: 0
+
+  others:
+    name: ${{ matrix.name }}
+    needs: build
+    timeout-minutes: 30
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Ubuntu 24.04
+            image: ubuntu:24.04
+            install: |
+              export DEBIAN_FRONTEND=noninteractive
+              apt-get update
+              apt-get install -y git weston xvfb openbox wmctrl imagemagick ffmpeg dbus pipewire pipewire-pulse wireplumber pulseaudio-utils procps
+              apt-get install -y ./packages/*.deb
+          - name: Fedora
+            image: fedora:latest
+            install: |
+              dnf install -y git weston xorg-x11-server-Xvfb openbox wmctrl ImageMagick ffmpeg-free dbus-daemon pipewire pipewire-pulseaudio wireplumber pulseaudio-utils procps-ng mesa-dri-drivers
+              dnf install -y ./packages/*.rpm
+    container: ${{ matrix.image }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-build
+          path: packages
+
+      - name: Install the package
+        run: ${{ matrix.install }}
+
+      - name: Start it
+        shell: bash
+        run: |
+          mkdir -p /run/systemd/{seats,sessions,users,machines}
+          useradd -m tester
+          mkdir -p smoke && chown tester smoke
+          failed=0
+          for mode in x11 wayland; do
+            runuser -u tester -- env SMOKE_FORMAT=opus scripts/linux-smoke.sh $mode smoke/$mode bytune 2>&1 | tee smoke-$mode.txt | grep -E "^(ok|FAIL)"
+            [ "${PIPESTATUS[0]}" = 0 ] || { failed=1; tail -n 60 smoke-$mode.txt smoke/$mode/app.log; }
+          done
+          exit $failed
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke-${{ matrix.name }}
+          path: smoke

@@ -70,6 +70,7 @@ function detectPlatformFallback(): string {
     if (isIPad) return "ipados";
     if (/iPhone|iPod/i.test(ua)) return "ios";
     if (/Android/i.test(ua)) return "android";
+    if (/Linux/i.test(ua)) return "linux";
   }
   return "win32";
 }
@@ -352,6 +353,10 @@ export function createTauriApi(runtime?: InjectedRuntime): ByTuneApi {
       isMobilePlatform ? () => undefined : subscribe("window:maximized", cb),
     onFullScreenChange: (cb: (fullscreen: boolean) => void) =>
       isMobilePlatform ? () => undefined : subscribe("window:fullscreen", cb),
+    logClientError: (source: string, message: string) => {
+      if (platform !== "linux") return;
+      fireAndForget(invoke("linux_log_error", { source: source.slice(0, 64), message: message.slice(0, 512) }));
+    },
 
     // Miniplayer (PiP)
     pipToggle: () => invoke("pip_toggle"),
@@ -545,6 +550,25 @@ const DRAG_SELECTOR = ".app-drag, [data-tauri-drag]";
 const NO_DRAG_SELECTOR =
   ".app-no-drag, [data-tauri-no-drag], button, a, input, textarea, select, [role='button'], [contenteditable='true']";
 
+/** Minimum pointer travel before starting a GTK3/Wayland interactive move or resize grab. */
+export const LINUX_DRAG_THRESHOLD_PX = 5;
+
+export function isInteractiveTarget(target: EventTarget | null): boolean {
+  return target instanceof Element && Boolean(target.closest(NO_DRAG_SELECTOR));
+}
+
+export function shouldStartLinuxDrag(
+  startX: number,
+  startY: number,
+  curX: number,
+  curY: number,
+  buttons: number,
+  threshold = LINUX_DRAG_THRESHOLD_PX
+): boolean {
+  if ((buttons & 1) !== 1) return false;
+  return Math.hypot(curX - startX, curY - startY) >= threshold;
+}
+
 export function isInDragRegion(target: EventTarget | null): boolean {
   if (!(target instanceof Element)) return false;
   const dragAncestor = target.closest(DRAG_SELECTOR);
@@ -554,20 +578,220 @@ export function isInDragRegion(target: EventTarget | null): boolean {
   return !noDrag || !dragAncestor.contains(noDrag);
 }
 
+type ResizeEdge = "North" | "South" | "East" | "West" | "NorthEast" | "NorthWest" | "SouthEast" | "SouthWest";
+
+const RESIZE_CURSORS: Record<ResizeEdge, string> = {
+  North: "n-resize",
+  South: "s-resize",
+  East: "e-resize",
+  West: "w-resize",
+  NorthEast: "ne-resize",
+  NorthWest: "nw-resize",
+  SouthEast: "se-resize",
+  SouthWest: "sw-resize",
+};
+
+/** Pure hit-test for frameless Linux window resize borders. */
+export function resizeEdgeAt(x: number, y: number, width: number, height: number, edge = 6): ResizeEdge | null {
+  if (!(width > 0 && height > 0)) return null;
+  const left = x <= edge;
+  const right = x >= width - edge;
+  const top = y <= edge;
+  const bottom = y >= height - edge;
+  if (top && left) return "NorthWest";
+  if (top && right) return "NorthEast";
+  if (bottom && left) return "SouthWest";
+  if (bottom && right) return "SouthEast";
+  if (top) return "North";
+  if (bottom) return "South";
+  if (left) return "West";
+  if (right) return "East";
+  return null;
+}
+
 /**
- * Emulates `-webkit-app-region: drag` / `no-drag` natively on Windows via
- * Tauri v2's `startDragging()` / `toggleMaximize()`, without touching any
- * React component or CSS file.
+ * On Linux Wayland, GTK undecorated windows (`decorations(false)`) do not provide
+ * compositor resize handles. This lightweight Linux-only edge adapter delegates
+ * border drags to Tauri's `startResizeDragging()` without touching Windows/macOS.
  */
-function installDragRegionAdapter(): void {
+function installLinuxResizeAdapter(platform: string): void {
+  if (platform !== "linux" || typeof document === "undefined") return;
+  const isPip = new URLSearchParams(window.location.search).get("window") === "pip";
+  let maximized = false;
+  let fullscreen = false;
+  const win = getCurrentWindow();
+  void win.isMaximized().then((m) => (maximized = m)).catch(() => undefined);
+  void win.isFullscreen().then((f) => (fullscreen = f)).catch(() => undefined);
+  subscribe<boolean>("window:maximized", (m) => (maximized = m));
+  subscribe<boolean>("window:fullscreen", (f) => (fullscreen = f));
+
+  const edgeFor = (e: MouseEvent): ResizeEdge | null => {
+    if (maximized || fullscreen) return null;
+    // Compact PiP bar (320x110) has fixed dimensions (min == max).
+    if (isPip && window.innerHeight < 175) return null;
+    return resizeEdgeAt(e.clientX, e.clientY, window.innerWidth, window.innerHeight, 6);
+  };
+
+  let activeCursor = "";
+  let pendingResize: { edge: ResizeEdge; x: number; y: number } | null = null;
+  const clearCursor = (): void => {
+    if (activeCursor !== "") {
+      activeCursor = "";
+      document.documentElement.style.cursor = "";
+    }
+  };
+  const cancelPending = (): void => {
+    pendingResize = null;
+    clearCursor();
+  };
+
+  document.addEventListener(
+    "mousemove",
+    (e) => {
+      if (pendingResize) {
+        if ((e.buttons & 1) !== 1) {
+          cancelPending();
+          return;
+        }
+        if (shouldStartLinuxDrag(pendingResize.x, pendingResize.y, e.clientX, e.clientY, e.buttons)) {
+          const edge = pendingResize.edge;
+          pendingResize = null;
+          clearCursor();
+          fireAndForget(win.startResizeDragging(edge));
+        }
+        return;
+      }
+      if (e.buttons !== 0) return;
+      const edge = isInteractiveTarget(e.target) ? null : edgeFor(e);
+      const next = edge ? RESIZE_CURSORS[edge] : "";
+      if (next !== activeCursor) {
+        activeCursor = next;
+        document.documentElement.style.cursor = next;
+      }
+    },
+    { passive: true }
+  );
+
+  // On Wayland/GTK3, invoking `startResizeDragging()` synchronously on `mousedown` (0 px
+  // threshold) can enter a pointer grab on a plain click or fight tiling compositors. Wait
+  // for explicit drag movement (`>= 5px`) and never hijack interactive controls near edges.
+  document.addEventListener(
+    "mousedown",
+    (e) => {
+      if (e.button !== 0 || e.detail !== 1) return;
+      if (isInteractiveTarget(e.target)) return;
+      const edge = edgeFor(e);
+      if (!edge) return;
+      pendingResize = { edge, x: e.clientX, y: e.clientY };
+    },
+    true
+  );
+
+  window.addEventListener("mouseup", cancelPending, true);
+  window.addEventListener("pointerup", cancelPending, true);
+  window.addEventListener("blur", cancelPending);
+  document.addEventListener("mouseleave", cancelPending);
+}
+
+/**
+ * Forwards uncaught JS errors, unhandled rejections, and severe main-thread stalls
+ * to the Linux diagnostic log (capped per session so a noisy loop never floods disk).
+ * No-op on Windows/macOS.
+ */
+function installLinuxErrorLogger(api: ByTuneApi): void {
+  if (api.platform !== "linux" || typeof window === "undefined" || !api.logClientError) return;
+  const isPip = new URLSearchParams(window.location.search).get("window") === "pip";
+  let logged = 0;
+  const MAX_SESSION_LOGS = 40;
+  const send = (source: string, message: string): void => {
+    if (logged >= MAX_SESSION_LOGS) return;
+    logged += 1;
+    api.logClientError?.(source, message);
+  };
+  window.addEventListener("error", (e) => {
+    const msg = e.error instanceof Error ? `${e.error.name}: ${e.error.message}` : e.message || "Script error";
+    send("window.error", msg);
+  });
+  window.addEventListener("unhandledrejection", (e) => {
+    const r = e.reason;
+    const msg = r instanceof Error ? `${r.name}: ${r.message}` : String(r ?? "Unhandled rejection");
+    send("unhandledrejection", msg);
+  });
+
+  // Lightweight visible main-thread stall detector (main window only, capped at 10 entries).
+  if (!isPip) {
+    let stallLogs = 0;
+    const MAX_STALL_LOGS = 10;
+    let lastTick = performance.now();
+    const resetTick = (): void => {
+      lastTick = performance.now();
+    };
+    window.addEventListener("focus", resetTick);
+    document.addEventListener("visibilitychange", resetTick);
+    window.setInterval(() => {
+      const now = performance.now();
+      const drift = now - lastTick - 1000;
+      lastTick = now;
+      if (
+        drift >= 2000 &&
+        stallLogs < MAX_STALL_LOGS &&
+        document.visibilityState === "visible" &&
+        document.hasFocus()
+      ) {
+        stallLogs += 1;
+        send("stall", `main thread blocked ~${Math.round(drift)}ms`);
+      }
+    }, 1000);
+  }
+}
+
+/**
+ * Emulates `-webkit-app-region: drag` / `no-drag` natively across Windows,
+ * macOS, and Linux via Tauri v2's `startDragging()` / `toggleMaximize()`,
+ * without touching any React component or CSS file.
+ */
+function installDragRegionAdapter(platform: string): void {
   if (typeof document === "undefined") return;
   const isPip = new URLSearchParams(window.location.search).get("window") === "pip";
 
-  document.addEventListener("mousedown", (e) => {
-    if (e.button !== 0 || e.detail !== 1) return;
-    if (!isInDragRegion(e.target)) return;
-    fireAndForget(getCurrentWindow().startDragging());
-  });
+  if (platform === "linux") {
+    // On Linux Wayland/GTK3, invoking `begin_move_drag` on a 0 px click can stall pointer
+    // state or race with tiling compositors. Require explicit drag travel (`>= 5px`).
+    let pendingDrag: { x: number; y: number } | null = null;
+    const clearPending = (): void => {
+      pendingDrag = null;
+    };
+    document.addEventListener("mousedown", (e) => {
+      if (e.button !== 0 || e.detail !== 1) return;
+      if (!isInDragRegion(e.target)) return;
+      pendingDrag = { x: e.clientX, y: e.clientY };
+    });
+    document.addEventListener(
+      "mousemove",
+      (e) => {
+        if (!pendingDrag) return;
+        if ((e.buttons & 1) !== 1) {
+          pendingDrag = null;
+          return;
+        }
+        if (shouldStartLinuxDrag(pendingDrag.x, pendingDrag.y, e.clientX, e.clientY, e.buttons)) {
+          pendingDrag = null;
+          fireAndForget(getCurrentWindow().startDragging());
+        }
+      },
+      { passive: true }
+    );
+    window.addEventListener("mouseup", clearPending, true);
+    window.addEventListener("pointerup", clearPending, true);
+    window.addEventListener("blur", clearPending);
+    document.addEventListener("dblclick", clearPending, true);
+  } else {
+    document.addEventListener("mousedown", (e) => {
+      if (e.button !== 0 || e.detail !== 1) return;
+      if (!isInDragRegion(e.target)) return;
+      fireAndForget(getCurrentWindow().startDragging());
+    });
+  }
 
   if (!isPip) {
     document.addEventListener("dblclick", (e) => {
@@ -641,7 +865,9 @@ export function installTauriBridge(): void {
   const isMobile = api.platform === ("ios" as string) || api.platform === ("ipados" as string) || api.platform === ("android" as string);
   if (!isMobile) {
     installLocalArtWindowsHook(api.platform);
-    installDragRegionAdapter();
+    installLinuxResizeAdapter(api.platform);
+    installDragRegionAdapter(api.platform);
+    installLinuxErrorLogger(api);
   }
 
   // Refresh version metadata asynchronously if initialization_script wasn't present.

@@ -67,7 +67,7 @@ import {
 import { fmtTime, shortTitle } from "../lib/format";
 import { FitText } from "../components/FitText";
 import { upgradeArtwork } from "../lib/artwork";
-import { isWindows } from "../lib/platform";
+import { isLinux, isWindows } from "../lib/platform";
 import type { PipCommand, PipSnapshot } from "./types";
 
 const dragRegion = { WebkitAppRegion: "drag" } as React.CSSProperties;
@@ -303,7 +303,16 @@ export function PipApp() {
   }, []);
 
   useEffect(() => {
-    return window.bytune?.onPipCursorInside((inside) => setCursorInside(inside));
+    const off = window.bytune?.onPipCursorInside((inside) => setCursorInside(inside));
+    if (!isLinux) return off;
+    // On Linux (especially Wayland, where global cursor_position() is unavailable),
+    // WebKitGTK delivers normal DOM pointer/mouse leave events so hover auto-hide works natively.
+    const onLeave = (): void => setCursorInside(false);
+    document.addEventListener("mouseleave", onLeave);
+    return () => {
+      off?.();
+      document.removeEventListener("mouseleave", onLeave);
+    };
   }, []);
 
   // A new track resets any in-progress visual drag.
@@ -577,6 +586,7 @@ export function PipApp() {
       onFocus={onCardFocus}
       onBlur={onCardBlur}
       onPointerEnter={() => setCursorInside(true)}
+      onPointerLeave={isLinux ? () => setCursorInside(false) : undefined}
       onContextMenu={(e) => e.preventDefault()}
       className="pip-root animate-pip-in fixed inset-0 flex select-none flex-col overflow-hidden bg-black text-white"
     >

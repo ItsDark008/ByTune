@@ -1,76 +1,70 @@
 # ByTune on Linux
 
-## What ships
-
-Each release carries six Linux packages and two update feeds:
+## Packages
 
 | File | For |
 |---|---|
-| `ByTune-x86_64.AppImage`, `ByTune-arm64.AppImage` | any distribution, no install |
-| `bytune_<version>_amd64.deb`, `bytune_<version>_arm64.deb` | Debian, Ubuntu, Mint, Pop!_OS |
-| `bytune-<version>.x86_64.rpm`, `bytune-<version>.aarch64.rpm` | Fedora, RHEL, openSUSE |
-| `latest-linux.yml`, `latest-linux-arm64.yml` | in-app updates (x64, arm64) |
+| `bytune-bin-<version>-1-x86_64.pkg.tar.zst` | CachyOS, Arch, Manjaro, EndeavourOS (recommended there) |
+| `ByTune_<version>_amd64.deb` | Debian, Ubuntu, Mint, Pop!_OS |
+| `ByTune-<version>-1.x86_64.rpm` | Fedora, openSUSE |
+| `ByTune_<version>_amd64.AppImage` | any other distribution, no install |
 
-The deb and rpm install to `/opt/ByTune`, with the `bytune` command, `bytune.desktop` in the app menu
-(Open with for audio files, `bytune://` links) and the icon in the hicolor theme. The AppImage's file
-name has no version, so an in-app update replaces it where it is, the way `ByTune-Setup.exe` works on
-Windows.
+On CachyOS and Arch:
 
-## How it's built
+```bash
+sudo pacman -U ./bytune-bin-*-x86_64.pkg.tar.zst
+```
 
-[`.github/workflows/build-linux.yml`](.github/workflows/build-linux.yml) builds on every `v*` tag (and
-on demand, artifacts only, from the Actions tab). It attaches the files to the release with that tag,
-as the macOS workflow does, but only after every package has started for real on a runner of its own
-architecture:
+Prefer the package to the AppImage wherever there is one: it uses the system's WebKitGTK, GStreamer and
+graphics drivers, which on a rolling distribution are newer than, and matched to, what an AppImage carries.
+Only the AppImage updates itself; the packages open the release page when there's a new version.
 
-- the deb is installed with apt, started with Chromium's sandbox on, checked (command link, desktop
-  entry, icon, AppArmor profile) and removed again;
-- the AppImage runs as downloaded;
-- the rpm's files are unpacked and started, and its scripts checked.
+## How it's built and tested
 
-[`build/linux/smoke-test.mjs`](build/linux/smoke-test.mjs) is the start-up check: the main process up,
-the window's page loaded with the app's bridge on Linux, the first screen drawn, nothing crashed.
+[`.github/workflows/linux.yml`](.github/workflows/linux.yml) builds everything on Ubuntu 22.04 (so it also
+starts on older systems), then installs and starts each package in a container of its own distribution:
+CachyOS under KWin and PipeWire, Ubuntu and Fedora under X11 and Weston. It runs on pull requests, and
+`release.yml` runs it for a release, which isn't published unless it passes.
 
-The packages come from [`build/linux/electron-builder.config.cjs`](build/linux/electron-builder.config.cjs)
-with the electron-builder pinned in `build/linux/package.json`, which is newer than the one the Windows
-and Mac builds use. Only the newer one has:
+[`scripts/linux-smoke.sh`](scripts/linux-smoke.sh) is the check: the window opens, a song opened from the
+file manager is really heard (it records the speaker), a second launch goes to the running copy, closing
+leaves no process behind, and nothing is logged as an error.
 
-- the static AppImage runtime (toolset 1.0.3), which needs no FUSE 2 library and turns Chromium's
-  sandbox off only where the system refuses unprivileged user namespaces;
-- the AppArmor profile in the deb and rpm, without which Ubuntu 24.04 and newer stop Chromium's
-  sandbox from starting.
+```bash
+scripts/linux-smoke.sh x11 /tmp/out bytune       # or wayland, kwin
+```
 
-The Windows and Mac builds stay on the electron-builder in the root `package.json`.
-`build/linux/after-remove.tpl` replaces electron-builder's removal script, which on an rpm upgrade
-would delete the `bytune` command and the AppArmor profile the new version had just installed.
-
-To build on a Linux machine (it needs `rpm` for the rpm packages, e.g. `sudo apt install rpm`):
+Building on a Linux machine takes Node 24, Rust and, on Ubuntu, the packages listed in `linux.yml`:
 
 ```bash
 npm ci
-npm run dist:linux   # into release/
+npm run dist:local   # into src-tauri/target/release/bundle/
 ```
 
-## Updates
+The Tauri settings that differ from Windows are in `src-tauri/tauri.linux.conf.json`. The sidecar must never
+be stripped: Node looks for the app's code in a section that `strip` damages.
 
-The app reads `latest-linux.yml` (`latest-linux-arm64.yml` on ARM). An AppImage downloads the new one
-and replaces itself; a deb or rpm downloads the new package and installs it with dpkg or rpm behind
-the system's password prompt (pkexec). How a copy updates comes from how it runs and which package
-manager owns `/opt/ByTune/bytune` (`electron/updater.ts`). A copy that came from no package, or an
-install that fails, opens the release page on GitHub instead.
+## How it differs from Windows
 
-## How it differs from Windows and macOS
+- **Closing the window quits.** There's no tray icon to hide into: GNOME shows none without an extension.
+- **Media keys and media controls** come from WebKitGTK's MPRIS support.
+- **Sign-ins** are encrypted with a key kept in the desktop's wallet (KWallet or GNOME Keyring).
+- **The mini player** stays on top under X11. Wayland leaves that to the desktop: on KDE, right-click its
+  title in the task bar, then More Actions, Keep Above Others.
+- **Live blur** behind menus is replaced by solid dark surfaces, which WebKitGTK draws far faster.
 
-- **Closing the window quits.** There's no tray icon to hide into: GNOME shows none without an
-  extension, and a hidden window with no icon would be lost.
-- **Media keys and media controls** come from Chromium's MPRIS support, fed by the same media-session
-  code as everywhere else (Windows has its own helper instead).
-- **Sign-in tokens** are sealed by the desktop's keyring (GNOME Keyring or KWallet) when one runs.
-- **The window** draws its own title-bar buttons, as on Windows, under X11 and Wayland.
-- **The mini player** stays on top under X11. Wayland leaves that to the desktop, and GNOME doesn't
-  allow it, so there it's an ordinary small window.
+## When something goes wrong
 
-## At a release
+The log is `~/.local/share/ByTune/logs/bytune-linux.log` (`$XDG_STATE_HOME/bytune/bytune-linux.log` where
+that's set). It holds no links' parameters, tokens or cookies.
 
-The tag push starts both CI builds. When the Linux workflow is green, its files are on the draft
-release. Add their SHA-256 digests to the README's "Verify your download" table with the others.
+ByTune sets these before it starts; set one yourself to override it:
+
+| Variable | Set to | When |
+|---|---|---|
+| `WEBKIT_DISABLE_DMABUF_RENDERER` | `1` | Wayland, or an NVIDIA driver (blank window otherwise). `BYTUNE_LINUX_DMABUF=1` leaves it alone |
+| `__NV_DISABLE_EXPLICIT_SYNC` | `1` | NVIDIA on Wayland ("Error 71" otherwise) |
+| `MANGOHUD` / `DISABLE_MANGOHUD` | `0` / `1` | always, unless `BYTUNE_ALLOW_MANGOHUD=1` |
+
+If the window stays blank or flickers, try `GDK_BACKEND=x11 bytune`, then
+`WEBKIT_DISABLE_COMPOSITING_MODE=1 bytune`.

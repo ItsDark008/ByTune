@@ -4,7 +4,7 @@
   "private": true,
   "version": "1.6.0",
   "author": "ByTune",
-  "description": "ByTune — Tauri v2 desktop music player for Windows",
+  "description": "ByTune — Tauri v2 desktop music player for Windows and Linux",
   "homepage": "https://github.com/ItsDark008/ByTune#readme",
   "repository": {
     "type": "git",

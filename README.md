@@ -4,7 +4,7 @@
 
 # ByTune
 
-**Free, open-source desktop music player for Windows — powered by Tauri v2 & Rust.**  
+**Free, open-source desktop music player for Windows and Linux — powered by Tauri v2 & Rust.**  
 YouTube Music and your local library in one lightweight app, with word-synced lyrics, Rooms, Discord Rich Presence, and zero ads.
 
 <p>
@@ -19,6 +19,7 @@ YouTube Music and your local library in one lightweight app, with word-synced ly
   </a>
   <a href="#installation">
     <img src="https://img.shields.io/badge/Windows_10%2F11_x64-0078D6?style=for-the-badge&logo=windows11&logoColor=white" alt="Windows 10/11 x64" />
+    <img src="https://img.shields.io/badge/Linux_x64-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="Linux x64" />
   </a>
   <a href="LICENSE">
     <img src="https://img.shields.io/github/license/ItsDark008/ByTune?style=for-the-badge&color=27272a&labelColor=18181b" alt="GPL-3.0 License" />
@@ -43,7 +44,7 @@ YouTube Music and your local library in one lightweight app, with word-synced ly
 
 > [!NOTE]
 > **Unofficial Tauri v2 fork** of [rishiteja21/ByTune](https://github.com/rishiteja21/ByTune), migrated from Electron to **Tauri v2 + Rust + WebView2 + a Node 24 SEA sidecar** for lower RAM usage and smaller installers while preserving the full UI, features, and GPL-3.0 license.  
-> Official builds currently target **Windows 10/11 (x64)** only.
+> Official builds target **Windows 10/11 (x64)** and **Linux (x64)**.
 
 ---
 
@@ -53,7 +54,7 @@ YouTube Music and your local library in one lightweight app, with word-synced ly
   <tr>
     <td width="50%" valign="top">
       <h3>Native Tauri v2 + Rust Core</h3>
-      Replaces Electron with Windows WebView2, a local Rust <code>127.0.0.1</code> HTTP Range stream proxy, native file dialogs, <code>bytune://</code> deep links, and a Node 24 Single Executable Application (SEA) sidecar.
+      Replaces Electron with the system's web view (WebView2 on Windows, WebKitGTK on Linux), a local Rust <code>127.0.0.1</code> HTTP Range stream proxy, native file dialogs, <code>bytune://</code> deep links, and a Node 24 Single Executable Application (SEA) sidecar.
     </td>
     <td width="50%" valign="top">
       <h3>YouTube Music &amp; Local Library</h3>
@@ -123,12 +124,18 @@ YouTube Music and your local library in one lightweight app, with word-synced ly
 
 ## Installation
 
-Download the latest Windows installer from **[GitHub Releases](https://github.com/ItsDark008/ByTune/releases/latest)**:
+Download the latest version from **[GitHub Releases](https://github.com/ItsDark008/ByTune/releases/latest)**:
 
 | Installer | Notes |
 | --- | --- |
 | **`ByTune_<version>_x64-setup.exe`** *(Recommended)* | Per-user NSIS installer — no administrator rights required; supports signed in-app auto-updates. |
 | **`ByTune_<version>_x64_en-US.msi`** | Standard Windows MSI package. |
+| **`bytune-bin-<version>-1-x86_64.pkg.tar.zst`** | CachyOS and Arch: `sudo pacman -U ./bytune-bin-*.pkg.tar.zst` |
+| **`ByTune_<version>_amd64.deb`** | Debian, Ubuntu, Mint. |
+| **`ByTune-<version>-1.x86_64.rpm`** | Fedora, openSUSE. |
+| **`ByTune_<version>_amd64.AppImage`** | Any other Linux; supports signed in-app auto-updates. |
+
+See [LINUX_BUILD.md](LINUX_BUILD.md) for how Linux differs, and what to do if something goes wrong.
 
 > [!TIP]
 > **Windows SmartScreen:** Because installers are not code-signed with an EV certificate yet, Windows SmartScreen may show a one-time warning on first launch — click **More info → Run anyway**.
@@ -174,7 +181,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for deeper technical details.
 
 ### Prerequisites
 
-- **Windows 10/11 (x64)** with WebView2 Runtime (preinstalled on Windows 11 / updated Windows 10)
+- **Windows 10/11 (x64)** with WebView2 Runtime (preinstalled on Windows 11 / updated Windows 10), or **Linux (x64)** with the packages in [LINUX_BUILD.md](LINUX_BUILD.md)
 - **Node.js 24+** (required for sidecar runtime and Node SEA builds)
 - **Rust stable** (`rustup`, `cargo`)
 
@@ -224,7 +231,7 @@ npm test                                         # Node unit test suite
 cargo check --manifest-path src-tauri/Cargo.toml # Rust compile check
 cargo test --manifest-path src-tauri/Cargo.toml  # Rust unit tests
 npm run build                                    # Production Vite + dev sidecar bundle
-npm run dist:local                               # Full local Windows Tauri v2 + Node 24 SEA build
+npm run dist:local                               # Full local Tauri v2 + Node 24 SEA build
 ```
 
 </details>

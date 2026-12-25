@@ -269,6 +269,9 @@ impl SidecarManager {
 
             // Sidecar exited: mark uninitialized, fail all in-flight RPCs, and clear handle.
             manager.initialized.store(false, Ordering::SeqCst);
+            if !manager.quitting.load(Ordering::SeqCst) {
+                crate::linux_log::log_line("sidecar", "sidecar process exited unexpectedly");
+            }
             {
                 let mut guard = manager.process.lock().await;
                 *guard = None;
@@ -284,9 +287,11 @@ impl SidecarManager {
             self.initialized.store(false, Ordering::SeqCst);
             let mut guard = self.process.lock().await;
             *guard = None;
+            crate::linux_log::log_line("sidecar", &format!("sidecar init failed: {err}"));
             return Err(err);
         }
         self.initialized.store(true, Ordering::Release);
+        crate::linux_log::log_line("sidecar", "sidecar initialized");
         Ok(())
     }
 
@@ -348,10 +353,7 @@ impl SidecarManager {
                     .first()
                     .and_then(|v| v.as_str())
                     .ok_or_else(|| "missing url".to_string())?;
-                self.app
-                    .opener()
-                    .open_url(url, None::<&str>)
-                    .map_err(|e| e.to_string())?;
+                crate::external::open_url(&self.app, url)?;
                 Ok(Value::Null)
             }
             "host:revealPath" => {
@@ -370,10 +372,7 @@ impl SidecarManager {
                     .first()
                     .and_then(|v| v.as_str())
                     .ok_or_else(|| "missing path".to_string())?;
-                self.app
-                    .opener()
-                    .open_path(path, None::<&str>)
-                    .map_err(|e| e.to_string())?;
+                crate::external::open_path(&self.app, path)?;
                 Ok(Value::String(String::new()))
             }
             "host:reloadMain" => {
@@ -565,12 +564,13 @@ fn build_sidecar_command(app: &AppHandle) -> Result<Command, String> {
     }
 
     // Release (or dev fallback): locate the compiled Node 24 SEA executable.
-    let plain_name = "bytune-sidecar.exe";
+    let ext = if cfg!(target_os = "windows") { ".exe" } else { "" };
+    let plain_name = format!("bytune-sidecar{ext}");
     let compile_triple = option_env!("BYTUNE_TARGET_TRIPLE").unwrap_or("");
     let triple_name = if compile_triple.is_empty() {
         None
     } else {
-        Some(format!("bytune-sidecar-{compile_triple}.exe"))
+        Some(format!("bytune-sidecar-{compile_triple}{ext}"))
     };
 
     let mut search_dirs: Vec<PathBuf> = Vec::new();
@@ -616,6 +616,25 @@ fn build_sidecar_command(app: &AppHandle) -> Result<Command, String> {
     ))
 }
 
+/// The user's language as a BCP 47 tag. POSIX values such as `it_IT.UTF-8` become `it-IT`: the
+/// sidecar splits on `-`, and fell back to English for them.
+fn desktop_locale(var: impl Fn(&str) -> Option<String>) -> String {
+    #[cfg(target_os = "windows")]
+    const NAMES: [&str; 2] = ["LANG", "LC_ALL"];
+    #[cfg(not(target_os = "windows"))]
+    const NAMES: [&str; 3] = ["LC_ALL", "LC_MESSAGES", "LANG"];
+    let raw = NAMES
+        .iter()
+        .find_map(|name| var(name).filter(|v| !v.trim().is_empty()))
+        .unwrap_or_default();
+    let tag = raw.split(['.', '@']).next().unwrap_or("").trim().replace('_', "-");
+    if tag.is_empty() || tag == "C" || tag == "POSIX" {
+        "en-US".to_string()
+    } else {
+        tag
+    }
+}
+
 async fn build_init_payload(app: &AppHandle) -> Value {
     let resolver = app.path();
     let app_data = resolver
@@ -633,9 +652,7 @@ async fn build_init_payload(app: &AppHandle) -> Value {
         .and_then(|p| p.parent().map(|d| d.to_path_buf()))
         .unwrap_or_else(|| user_data.clone());
 
-    let locale = std::env::var("LANG")
-        .or_else(|_| std::env::var("LC_ALL"))
-        .unwrap_or_else(|_| "en-US".to_string());
+    let locale = desktop_locale(|name| std::env::var(name).ok());
     let country_code = locale
         .split(['_', '-', '.'])
         .nth(1)
@@ -643,13 +660,18 @@ async fn build_init_payload(app: &AppHandle) -> Value {
         .map(|s| s.to_ascii_uppercase())
         .unwrap_or_default();
 
+    #[cfg(target_os = "linux")]
+    let master_key_hex = linux_master_key(&user_data).await;
     // Run OS keyring access on a dedicated OS thread without blocking a Tokio worker.
-    let ud_clone = user_data.clone();
-    let (key_tx, key_rx) = oneshot::channel::<Option<String>>();
-    std::thread::spawn(move || {
-        let _ = key_tx.send(load_or_create_master_key(&ud_clone));
-    });
-    let master_key_hex = key_rx.await.ok().flatten();
+    #[cfg(not(target_os = "linux"))]
+    let master_key_hex = {
+        let ud_clone = user_data.clone();
+        let (key_tx, key_rx) = oneshot::channel::<Option<String>>();
+        std::thread::spawn(move || {
+            let _ = key_tx.send(load_or_create_master_key(&ud_clone));
+        });
+        key_rx.await.ok().flatten()
+    };
 
     json!({
         "paths": {
@@ -691,6 +713,11 @@ fn write_fallback_master_key(user_data: &std::path::Path, hex: &str) -> bool {
     if std::fs::write(&tmp, hex.as_bytes()).is_err() {
         return false;
     }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600));
+    }
     if std::fs::rename(&tmp, &path).is_ok() {
         true
     } else {
@@ -699,14 +726,160 @@ fn write_fallback_master_key(user_data: &std::path::Path, hex: &str) -> bool {
     }
 }
 
+/// How the Linux keyring (Secret Service: KWallet, GNOME Keyring, KeePassXC...) answered.
+#[cfg(any(target_os = "linux", test))]
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum KeyringAnswer {
+    Key(String),
+    /// Nothing provides the Secret Service on this desktop.
+    Absent,
+    /// It is there but stayed locked, or the unlock prompt was dismissed or never answered.
+    Locked,
+    /// Any other error.
+    Failed,
+}
+
+#[cfg(any(target_os = "linux", test))]
+#[derive(Debug, PartialEq, Eq)]
+enum LinuxKeySource {
+    Use(String),
+    /// Create a key in `.master-key` (0600), used from then on.
+    CreateFile,
+    /// Go on without a key for this run rather than replace the one that sealed the saved logins.
+    None,
+}
+
+/// Which key seals the saved logins. A `.master-key` file always wins once it exists, so the key
+/// can't alternate between the file and the keyring from one start to the next (that signed
+/// people out). A keyring that is only locked never gets its key replaced while logins sealed
+/// with it are on disk.
+#[cfg(any(target_os = "linux", test))]
+fn choose_linux_key(answer: KeyringAnswer, has_sealed_logins: bool) -> LinuxKeySource {
+    match answer {
+        KeyringAnswer::Key(key) => LinuxKeySource::Use(key),
+        KeyringAnswer::Absent => LinuxKeySource::CreateFile,
+        KeyringAnswer::Locked | KeyringAnswer::Failed if has_sealed_logins => LinuxKeySource::None,
+        KeyringAnswer::Locked | KeyringAnswer::Failed => LinuxKeySource::CreateFile,
+    }
+}
+
+/// Whether a D-Bus error says that no Secret Service (or no session bus) exists at all.
+#[cfg(any(target_os = "linux", test))]
+fn is_secret_service_absent(message: &str) -> bool {
+    let m = message.to_ascii_lowercase();
+    [
+        "serviceunknown",
+        "not provided by any .service",
+        "namehasnoowner",
+        "spawn.",
+        "no such file",
+        "connection refused",
+        "dbus_session_bus_address",
+    ]
+    .iter()
+    .any(|s| m.contains(s))
+}
+
+/// Whether a store in `userData` holds a login sealed with a master key (`enc:`, see
+/// `backend/services/secrets.ts`).
+#[cfg(any(target_os = "linux", test))]
+fn has_sealed_logins(user_data: &std::path::Path) -> bool {
+    sealed_login_within(user_data, 3)
+}
+
+#[cfg(any(target_os = "linux", test))]
+fn sealed_login_within(dir: &std::path::Path, depth: u8) -> bool {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return false;
+    };
+    entries.flatten().any(|e| {
+        let path = e.path();
+        if e.file_type().is_ok_and(|t| t.is_dir()) {
+            return depth > 0 && sealed_login_within(&path, depth - 1);
+        }
+        path.extension().is_some_and(|x| x == "json")
+            && e.metadata().is_ok_and(|m| m.is_file() && m.len() < 1024 * 1024)
+            && std::fs::read_to_string(&path).is_ok_and(|text| text.contains("\"enc:"))
+    })
+}
+
+#[cfg(target_os = "linux")]
+fn ask_linux_keyring() -> KeyringAnswer {
+    let failed = |err: keyring::Error| match err {
+        // keyring reports a missing daemon as PlatformFailure and a locked one as NoStorageAccess.
+        keyring::Error::NoStorageAccess(_) => KeyringAnswer::Locked,
+        other if is_secret_service_absent(&format!("{other} {other:?}")) => KeyringAnswer::Absent,
+        _ => KeyringAnswer::Failed,
+    };
+    let entry = match keyring::Entry::new("com.bytune.music", "master-key") {
+        Ok(entry) => entry,
+        Err(err) => return failed(err),
+    };
+    match entry.get_password() {
+        Ok(key) if is_valid_master_key_hex(&key) => return KeyringAnswer::Key(key),
+        Ok(_) | Err(keyring::Error::NoEntry) => {}
+        Err(err) => return failed(err),
+    }
+    let Some(key) = random_key_hex() else {
+        return KeyringAnswer::Failed;
+    };
+    match entry.set_password(&key) {
+        Ok(()) => KeyringAnswer::Key(key),
+        Err(err) => failed(err),
+    }
+}
+
+/// The master key on Linux. The keyring is asked on its own thread and for a limited time: a
+/// stalled daemon, or a KWallet prompt nobody answers, must not hold up the app.
+#[cfg(target_os = "linux")]
+async fn linux_master_key(user_data: &std::path::Path) -> Option<String> {
+    if let Some(key) = read_fallback_master_key(user_data) {
+        return Some(key);
+    }
+    let sealed = has_sealed_logins(user_data);
+    // With logins to unlock, leave time to type the wallet's password.
+    let patience = Duration::from_secs(if sealed { 25 } else { 5 });
+    let (key_tx, key_rx) = oneshot::channel();
+    std::thread::spawn(move || {
+        let _ = key_tx.send(ask_linux_keyring());
+    });
+    let answer = match tokio::time::timeout(patience, key_rx).await {
+        Ok(Ok(answer)) => answer,
+        Ok(Err(_)) => KeyringAnswer::Failed,
+        Err(_) => KeyringAnswer::Locked,
+    };
+    let status = match &answer {
+        KeyringAnswer::Key(_) => "in use",
+        KeyringAnswer::Absent => "no Secret Service on this desktop; using a key file",
+        KeyringAnswer::Locked => "locked or not answering",
+        KeyringAnswer::Failed => "failed",
+    };
+    crate::linux_log::log_line("keyring", status);
+    match choose_linux_key(answer, sealed) {
+        LinuxKeySource::Use(key) => Some(key),
+        LinuxKeySource::CreateFile => {
+            random_key_hex().filter(|key| write_fallback_master_key(user_data, key))
+        }
+        LinuxKeySource::None => None,
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn random_key_hex() -> Option<String> {
+    let mut raw = [0u8; 32];
+    fill_random_bytes(&mut raw).ok()?;
+    Some(raw.iter().map(|b| format!("{b:02x}")).collect())
+}
+
 /// Retrieves (or creates once) a 256-bit master key stored in the OS keyring
-/// (Windows Credential Manager / macOS Keychain / Linux Secret Service).
+/// (Windows Credential Manager; Linux has its own rules, see `linux_master_key`).
 ///
 /// Safety guarantees:
 /// - Never overwrites an existing OS keyring entry on transient OS errors; only creates a
 ///   fresh key when the keyring reports `NoEntry`.
-/// - On minimal Linux environments without a Secret Service daemon, falls back to a
-///   permission-locked `userData/.master-key` file so logins survive restarts and updates.
+/// - Without storage access, falls back to a `userData/.master-key` file so logins survive
+///   restarts and updates.
+#[cfg(not(target_os = "linux"))]
 fn load_or_create_master_key(user_data: &std::path::Path) -> Option<String> {
     if let Ok(entry) = keyring::Entry::new("com.bytune.music", "master-key") {
         match entry.get_password() {
@@ -740,8 +913,6 @@ fn load_or_create_master_key(user_data: &std::path::Path) -> Option<String> {
                 };
             }
             Err(keyring::Error::NoStorageAccess(err)) => {
-                // Keyring daemon unavailable (e.g. minimal Linux without Secret Service):
-                // safe to use/create the permission-locked fallback file.
                 eprintln!("[bytune] OS keyring unavailable ({err}); using fallback key file");
                 if let Some(fb) = read_fallback_master_key(user_data) {
                     return Some(fb);
@@ -788,7 +959,52 @@ fn fill_random_bytes(dest: &mut [u8]) -> Result<(), ()> {
 
 #[cfg(test)]
 mod tests {
-    use super::sidecar_ready_for_rpc;
+    use super::{
+        choose_linux_key, desktop_locale, has_sealed_logins, is_secret_service_absent, sidecar_ready_for_rpc, KeyringAnswer,
+        LinuxKeySource,
+    };
+
+    #[test]
+    fn linux_key_is_never_replaced_while_it_seals_saved_logins() {
+        let key = "a".repeat(64);
+        assert_eq!(choose_linux_key(KeyringAnswer::Key(key.clone()), true), LinuxKeySource::Use(key));
+        assert_eq!(choose_linux_key(KeyringAnswer::Locked, true), LinuxKeySource::None);
+        assert_eq!(choose_linux_key(KeyringAnswer::Failed, true), LinuxKeySource::None);
+        assert_eq!(choose_linux_key(KeyringAnswer::Locked, false), LinuxKeySource::CreateFile);
+        assert_eq!(choose_linux_key(KeyringAnswer::Absent, false), LinuxKeySource::CreateFile);
+        assert_eq!(choose_linux_key(KeyringAnswer::Absent, true), LinuxKeySource::CreateFile);
+    }
+
+    #[test]
+    fn posix_locales_become_language_tags() {
+        let with = |v: &'static str| desktop_locale(move |n| (n == "LANG").then(|| v.to_string()));
+        assert_eq!(with("it_IT.UTF-8"), "it-IT");
+        assert_eq!(with("de_DE@euro"), "de-DE");
+        assert_eq!(with("en-US"), "en-US");
+        assert_eq!(with("C.UTF-8"), "en-US");
+        assert_eq!(with(""), "en-US");
+    }
+
+    #[test]
+    fn tells_a_missing_secret_service_from_other_errors() {
+        assert!(is_secret_service_absent(
+            "org.freedesktop.DBus.Error.ServiceUnknown: The name org.freedesktop.secrets was not provided by any .service files"
+        ));
+        assert!(!is_secret_service_absent("org.freedesktop.DBus.Error.NoReply: timed out"));
+    }
+
+    #[test]
+    fn finds_sealed_logins_in_the_stores() {
+        let dir = std::env::temp_dir().join(format!("bytune-sealed-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("settings.json"), r#"{"a":1}"#).unwrap();
+        assert!(!has_sealed_logins(&dir));
+        std::fs::create_dir_all(dir.join("data")).unwrap();
+        std::fs::write(dir.join("data/spotify.json"), r#"{"cookie":"enc:AAAA"}"#).unwrap();
+        assert!(has_sealed_logins(&dir));
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(!has_sealed_logins(&dir));
+    }
 
     #[test]
     fn sidecar_rpc_gate_requires_both_live_process_and_completed_init() {

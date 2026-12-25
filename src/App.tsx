@@ -28,6 +28,7 @@ import { listenForOpenedFiles } from "./lib/openedFiles";
 import { watchSpotify } from "./lib/spotify";
 import { listenForRooms } from "./lib/rooms";
 import { listenForDiscordRpc } from "./lib/discordRpc";
+import { isLinux } from "./lib/platform";
 import { DiscordJoinModal } from "./components/DiscordJoinModal";
 import { DiscordJoinRequestBanner } from "./components/DiscordJoinRequestBanner";
 import { FileDropOverlay } from "./components/FileDropOverlay";
@@ -452,6 +453,9 @@ export default function App() {
   // The class removes itself on animationend so no transform lingers over the
   // fixed overlays.
   useEffect(() => {
+    // On Linux tiling/Wayland compositors, maximize/configure toggles fire often and
+    // a shell-wide scale transform can linger or disrupt fixed overlays.
+    if (isLinux) return;
     let clearTimer: number | null = null;
     const off = window.bytune?.onMaximizeChange(() => {
       const el = shellRef.current;

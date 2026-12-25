@@ -347,9 +347,13 @@ pub async fn app_open_path(
     if !approved {
         return Ok("Not allowed".to_string());
     }
-    match app.opener().open_path(&path, None::<&str>) {
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    let opened = crate::external::open_path(&app, &path);
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    let opened = app.opener().open_path(&path, None::<&str>).map_err(|e| e.to_string());
+    match opened {
         Ok(()) => Ok(String::new()),
-        Err(e) => Ok(e.to_string()),
+        Err(e) => Ok(e),
     }
 }
 

@@ -1316,6 +1316,12 @@ input[type="range"].slider.slider-dot::-webkit-slider-thumb {
 .pip-controls {
   zoom: var(--pip-s, 1);
 }
+/* WebKitGTK (Linux) misplaces absolute popovers and range thumbs under CSS zoom; use transform scale there. */
+html.platform-linux .pip-controls {
+  zoom: 1;
+  transform: scale(var(--pip-s, 1));
+  transform-origin: center;
+}
 /* The app-wide :focus-visible reset hides outlines; the miniplayer's
    controls draw the app's focus ring for keyboard users. */
 .pip-root :is(button, input):focus-visible {

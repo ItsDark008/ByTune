@@ -92,6 +92,32 @@ pub fn clamp_pip_rect(r: PipRect, areas: &[Rect], primary: Rect) -> PipRect {
     }
 }
 
+/// Pure helper detecting a Linux Wayland session from standard env vars.
+pub fn is_wayland_env(wayland_display: Option<&str>, session_type: Option<&str>) -> bool {
+    if wayland_display
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .is_some()
+    {
+        return true;
+    }
+    session_type
+        .map(|s| s.trim().eq_ignore_ascii_case("wayland"))
+        .unwrap_or(false)
+}
+
+#[cfg(target_os = "linux")]
+pub fn is_wayland_session() -> bool {
+    let wd = std::env::var("WAYLAND_DISPLAY").ok();
+    let st = std::env::var("XDG_SESSION_TYPE").ok();
+    is_wayland_env(wd.as_deref(), st.as_deref())
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn is_wayland_session() -> bool {
+    false
+}
+
 pub struct PipManager {
     last_rect: Mutex<Option<PipRect>>,
     compact: AtomicBool,
@@ -225,9 +251,9 @@ impl PipManager {
         let info = crate::build_runtime_info(app);
         let init_script = crate::runtime_init_script(&info);
 
-        let win = WebviewWindowBuilder::new(app, "pip", WebviewUrl::App("index.html?window=pip".into()))
+        #[allow(unused_mut)]
+        let mut builder = WebviewWindowBuilder::new(app, "pip", WebviewUrl::App("index.html?window=pip".into()))
             .title("ByTune Miniplayer")
-            .position(rect.x as f64, rect.y as f64)
             .inner_size(rect.w as f64, rect.h as f64)
             .min_inner_size(
                 if is_compact { PIP_BAR_W } else { PIP_MIN_W } as f64,
@@ -244,12 +270,20 @@ impl PipManager {
             .always_on_top(true)
             .shadow(true)
             .background_color(tauri::window::Color(0, 0, 0, 255))
-            .initialization_script(&init_script)
+            .initialization_script(&init_script);
+
+        if !is_wayland_session() {
+            builder = builder.position(rect.x as f64, rect.y as f64);
+        }
+
+        #[cfg(target_os = "windows")]
+        {
             // Must match `main`'s WebView2 environment options so both windows share
             // the same userDataFolder without triggering ERROR_INVALID_STATE (0x8007139F).
-            .additional_browser_args(crate::window::WINDOWS_WEBVIEW_ARGS)
-            .build()
-            .map_err(|e| format!("failed to open miniplayer: {e}"))?;
+            builder = builder.additional_browser_args(crate::window::WINDOWS_WEBVIEW_ARGS);
+        }
+
+        let win = builder.build().map_err(|e| format!("failed to open miniplayer: {e}"))?;
         crate::window::register_window_activity(app, &win, 2);
 
         let app_evt = app.clone();
@@ -328,10 +362,12 @@ impl PipManager {
             PIP_BAR_W.max(PIP_MAX_W) as f64,
             PIP_BAR_H.max(PIP_MAX_H) as f64,
         ))));
-        let _ = win.set_position(Position::Logical(LogicalPosition::new(
-            target.x as f64,
-            target.y as f64,
-        )));
+        if !is_wayland_session() {
+            let _ = win.set_position(Position::Logical(LogicalPosition::new(
+                target.x as f64,
+                target.y as f64,
+            )));
+        }
         let _ = win.set_size(Size::Logical(LogicalSize::new(target.w as f64, target.h as f64)));
         let _ = win.set_min_size(Some(Size::Logical(LogicalSize::new(
             if on { PIP_BAR_W } else { PIP_MIN_W } as f64,
@@ -349,6 +385,12 @@ impl PipManager {
     }
 
     fn start_cursor_watch(&self, app: AppHandle) {
+        // On Linux Wayland, tao::Window::cursor_position() and outer_position() both
+        // return (0, 0), which would permanently report `inside = true` and freeze the
+        // PiP hover overlay open. PipApp uses DOM pointerleave/mouseleave on Linux instead.
+        if is_wayland_session() {
+            return;
+        }
         self.cursor_running.store(true, Ordering::SeqCst);
         let running = Arc::clone(&self.cursor_running);
         tauri::async_runtime::spawn(async move {
@@ -509,8 +551,18 @@ pub fn pip_send_command(app: AppHandle, window: Window, command: Value) -> Resul
 
 #[cfg(test)]
 mod tests {
-    use super::{bar_box, clamp_pip_rect, square_at, PipRect, PIP_BAR_H, PIP_BAR_W};
+    use super::{bar_box, clamp_pip_rect, is_wayland_env, square_at, PipRect, PIP_BAR_H, PIP_BAR_W};
     use crate::window::Rect;
+
+    #[test]
+    fn detects_wayland_session_from_env() {
+        assert!(is_wayland_env(Some("wayland-0"), None));
+        assert!(is_wayland_env(None, Some("wayland")));
+        assert!(is_wayland_env(Some(""), Some("WAYLAND")));
+        assert!(!is_wayland_env(None, Some("x11")));
+        assert!(!is_wayland_env(Some("  "), Some("x11")));
+        assert!(!is_wayland_env(None, None));
+    }
 
     #[test]
     fn bar_and_square_preserve_bottom_right_anchor() {

@@ -109,8 +109,13 @@ const NON_MUSIC_PATHS = [
 ];
 const NON_MUSIC_NAMES = ["voice", "recording", "record_", "call_", "memo", "note", "audio_", "clip"];
 
-/** Windows paths are case-insensitive, so normalize to lowercase for track/folder identity. */
-const caseKey = (p: string): string => p.toLowerCase();
+/**
+ * A path as the file system tells files apart: lowercase on Windows and macOS,
+ * whose file systems ignore case (erring toward "same file" never indexes one
+ * twice), exact on Linux, where Song.mp3 and song.mp3 are two files.
+ */
+const CASE_SENSITIVE = os.platform() === "linux";
+const caseKey = (p: string): string => (CASE_SENSITIVE ? p : p.toLowerCase());
 
 function hashPath(p: string): string {
   return crypto.createHash("sha1").update(caseKey(p)).digest("hex").slice(0, 16);

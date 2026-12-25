@@ -314,7 +314,7 @@ pub fn resolve_client_id(raw: Option<&str>) -> Option<String> {
 }
 
 /* ------------------------------------------------------------------ */
-/* Windows Named Pipe IPC transport                                   */
+/* IPC transport (Windows named pipe / Unix domain socket)            */
 /* ------------------------------------------------------------------ */
 
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(5);
@@ -330,12 +330,14 @@ fn pipe_scan_order(start: usize) -> [usize; 10] {
     order
 }
 
+#[cfg(target_os = "windows")]
 struct IpcConn {
     file: std::fs::File,
     pipe_index: usize,
     partial_since: Option<Instant>,
 }
 
+#[cfg(target_os = "windows")]
 impl IpcConn {
     fn connect_from(start_index: usize) -> Option<Self> {
         for i in pipe_scan_order(start_index) {
@@ -410,6 +412,128 @@ impl IpcConn {
             .map_err(|e| format!("pipe frame read failed: {e}"))?;
         let val = serde_json::from_slice::<Value>(&full[8..]).unwrap_or(Value::Null);
         Ok(Some((opcode, val)))
+    }
+}
+
+/// Folders that may hold Discord's `discord-ipc-N` socket: the session's own, then the ones
+/// Flatpak and Snap give the sandboxed Discord, Discord Canary and Vesktop.
+#[cfg(any(unix, test))]
+fn unix_socket_dirs(var: impl Fn(&str) -> Option<String>) -> Vec<std::path::PathBuf> {
+    const SANDBOXED: [&str; 5] = [
+        "app/com.discordapp.Discord",
+        "app/com.discordapp.DiscordCanary",
+        ".flatpak/dev.vencord.Vesktop/xdg-run",
+        "snap.discord",
+        "snap.discord-canary",
+    ];
+    let mut dirs: Vec<std::path::PathBuf> = Vec::new();
+    let mut add = |dir: std::path::PathBuf| {
+        if !dirs.contains(&dir) {
+            dirs.push(dir);
+        }
+    };
+    for name in ["XDG_RUNTIME_DIR", "TMPDIR", "TMP", "TEMP"] {
+        let Some(base) = var(name).filter(|v| !v.trim().is_empty()).map(std::path::PathBuf::from) else {
+            continue;
+        };
+        add(base.clone());
+        if name == "XDG_RUNTIME_DIR" {
+            for sub in SANDBOXED {
+                add(base.join(sub));
+            }
+        }
+    }
+    add(std::path::PathBuf::from("/tmp"));
+    dirs
+}
+
+#[cfg(unix)]
+struct IpcConn {
+    stream: std::os::unix::net::UnixStream,
+    pipe_index: usize,
+    partial_since: Option<Instant>,
+    /// Bytes received that don't make a whole frame yet.
+    buffer: Vec<u8>,
+}
+
+#[cfg(unix)]
+impl IpcConn {
+    fn connect_from(start_index: usize) -> Option<Self> {
+        let dirs = unix_socket_dirs(|name| std::env::var(name).ok());
+        for i in pipe_scan_order(start_index) {
+            for dir in &dirs {
+                if let Ok(stream) = std::os::unix::net::UnixStream::connect(dir.join(format!("discord-ipc-{i}"))) {
+                    return Self::from_stream(stream, i);
+                }
+            }
+        }
+        None
+    }
+
+    fn from_stream(stream: std::os::unix::net::UnixStream, pipe_index: usize) -> Option<Self> {
+        stream.set_write_timeout(Some(Duration::from_secs(2))).ok()?;
+        Some(Self {
+            stream,
+            pipe_index,
+            partial_since: None,
+            buffer: Vec::new(),
+        })
+    }
+
+    fn write_frame(&mut self, opcode: u32, payload: &Value) -> Result<(), String> {
+        let bytes = encode_frame(opcode, payload)?;
+        self.stream
+            .write_all(&bytes)
+            .map_err(|e| format!("socket write failed: {e}"))
+    }
+
+    /// Reads one complete frame without blocking, keeping a partial one for the next call
+    /// (fails if it stalls > 2s).
+    fn try_read_frame(&mut self) -> Result<Option<(u32, Value)>, String> {
+        let closed = self.fill_buffer()?;
+        if let Some(hdr) = self.buffer.first_chunk::<8>() {
+            let (opcode, len) = decode_frame_header(*hdr)?;
+            let total = 8usize.saturating_add(len);
+            if self.buffer.len() >= total {
+                self.partial_since = None;
+                let frame: Vec<u8> = self.buffer.drain(..total).collect();
+                let val = serde_json::from_slice::<Value>(&frame[8..]).unwrap_or(Value::Null);
+                return Ok(Some((opcode, val)));
+            }
+        }
+        if closed {
+            return Err("socket disconnected".to_string());
+        }
+        if self.buffer.is_empty() {
+            self.partial_since = None;
+        } else if self.partial_since.get_or_insert_with(Instant::now).elapsed() >= PARTIAL_FRAME_TIMEOUT {
+            return Err("socket frame stalled".to_string());
+        }
+        Ok(None)
+    }
+
+    /// Takes in what the socket has ready; `true` once the other end closed it.
+    fn fill_buffer(&mut self) -> Result<bool, String> {
+        self.stream
+            .set_nonblocking(true)
+            .map_err(|e| format!("socket mode failed: {e}"))?;
+        let mut chunk = [0u8; 4096];
+        let outcome = loop {
+            if self.buffer.len() >= 8 + MAX_FRAME_BYTES {
+                break Ok(false);
+            }
+            match self.stream.read(&mut chunk) {
+                Ok(0) => break Ok(true),
+                Ok(n) => self.buffer.extend_from_slice(&chunk[..n]),
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => break Ok(false),
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+                Err(e) => break Err(format!("socket read failed: {e}")),
+            }
+        };
+        self.stream
+            .set_nonblocking(false)
+            .map_err(|e| format!("socket mode failed: {e}"))?;
+        outcome
     }
 }
 
@@ -1032,6 +1156,40 @@ pub fn discord_rpc_take_pending_join(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn unix_socket_keeps_partial_frames_and_reports_a_closed_peer() {
+        let (ours, mut theirs) = std::os::unix::net::UnixStream::pair().unwrap();
+        let mut conn = IpcConn::from_stream(ours, 0).unwrap();
+        assert!(matches!(conn.try_read_frame(), Ok(None)));
+
+        let first = encode_frame(OP_FRAME, &json!({ "evt": "READY" })).unwrap();
+        let second = encode_frame(OP_PING, &json!({ "n": 2 })).unwrap();
+        theirs.write_all(&first[..5]).unwrap();
+        assert!(matches!(conn.try_read_frame(), Ok(None)));
+        theirs.write_all(&first[5..]).unwrap();
+        theirs.write_all(&second).unwrap();
+        assert_eq!(conn.try_read_frame().unwrap(), Some((OP_FRAME, json!({ "evt": "READY" }))));
+        assert_eq!(conn.try_read_frame().unwrap(), Some((OP_PING, json!({ "n": 2 }))));
+
+        conn.write_frame(OP_FRAME, &json!({ "ok": true })).unwrap();
+        let mut hdr = [0u8; 8];
+        theirs.read_exact(&mut hdr).unwrap();
+        assert_eq!(decode_frame_header(hdr).unwrap().0, OP_FRAME);
+
+        drop(theirs);
+        assert!(conn.try_read_frame().is_err());
+    }
+
+    #[test]
+    fn looks_for_discord_in_flatpak_and_snap_folders() {
+        let dirs = unix_socket_dirs(|name| (name == "XDG_RUNTIME_DIR").then(|| "/run/user/1000".to_string()));
+        assert_eq!(dirs[0], std::path::Path::new("/run/user/1000"));
+        assert!(dirs.contains(&"/run/user/1000/app/com.discordapp.Discord".into()));
+        assert!(dirs.contains(&"/run/user/1000/snap.discord".into()));
+        assert_eq!(dirs.last().unwrap(), std::path::Path::new("/tmp"));
+    }
 
     #[test]
     fn encodes_and_decodes_le_ipc_frames_with_128kb_cap() {
