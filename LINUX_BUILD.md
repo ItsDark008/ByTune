@@ -4,20 +4,27 @@
 
 | File | For |
 |---|---|
-| `bytune-bin-<version>-1-x86_64.pkg.tar.zst` | CachyOS, Arch, Manjaro, EndeavourOS (recommended there) |
+| `ByTune_<version>_amd64.AppImage` | any distribution, no install (recommended: it updates itself) |
+| `bytune-bin-<version>-1-x86_64.pkg.tar.zst` | CachyOS, Arch, Manjaro, EndeavourOS |
 | `ByTune_<version>_amd64.deb` | Debian, Ubuntu, Mint, Pop!_OS |
 | `ByTune-<version>-1.x86_64.rpm` | Fedora, openSUSE |
-| `ByTune_<version>_amd64.AppImage` | any other distribution, no install |
 
-On CachyOS and Arch:
+To run the AppImage:
+
+```bash
+chmod +x ./ByTune_*_amd64.AppImage
+./ByTune_*_amd64.AppImage
+```
+
+To install the package on CachyOS and Arch:
 
 ```bash
 sudo pacman -U ./bytune-bin-*-x86_64.pkg.tar.zst
 ```
 
-Prefer the package to the AppImage wherever there is one: it uses the system's WebKitGTK, GStreamer and
-graphics drivers, which on a rolling distribution are newer than, and matched to, what an AppImage carries.
-Only the AppImage updates itself; the packages open the release page when there's a new version.
+Only the AppImage updates itself; the packages open the release page when there's a new version. If the
+AppImage has graphics problems, try the package: it uses the system's own WebKitGTK and GStreamer, which on
+a rolling distribution are newer than the ones an AppImage carries and match its drivers.
 
 ## How it's built and tested
 

@@ -130,10 +130,10 @@ Download the latest version from **[GitHub Releases](https://github.com/ItsDark0
 | --- | --- |
 | **`ByTune_<version>_x64-setup.exe`** *(Recommended)* | Per-user NSIS installer — no administrator rights required; supports signed in-app auto-updates. |
 | **`ByTune_<version>_x64_en-US.msi`** | Standard Windows MSI package. |
+| **`ByTune_<version>_amd64.AppImage`** *(Recommended on Linux)* | Any distribution, CachyOS and Arch included. Make it executable and open it; supports signed in-app auto-updates. |
 | **`bytune-bin-<version>-1-x86_64.pkg.tar.zst`** | CachyOS and Arch: `sudo pacman -U ./bytune-bin-*.pkg.tar.zst` |
 | **`ByTune_<version>_amd64.deb`** | Debian, Ubuntu, Mint. |
 | **`ByTune-<version>-1.x86_64.rpm`** | Fedora, openSUSE. |
-| **`ByTune_<version>_amd64.AppImage`** | Any other Linux; supports signed in-app auto-updates. |
 
 See [LINUX_BUILD.md](LINUX_BUILD.md) for how Linux differs, and what to do if something goes wrong.
 
