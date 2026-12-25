@@ -11,7 +11,7 @@ import {
   SUPABASE_ANON_KEY,
   SUPABASE_URL,
 } from "./config";
-import { isAppleMobile, platform } from "./platform";
+import { isMobile, platform } from "./platform";
 
 export type DiagnosticLevel = "info" | "warn" | "error" | "net";
 
@@ -128,7 +128,7 @@ export function getDiagnosticsConfigStatus(): DiagnosticConfigStatus {
 }
 
 export function installIosDiagnostics(): void {
-  if (installed || !isAppleMobile || typeof window === "undefined") return;
+  if (installed || !isMobile || typeof window === "undefined") return;
   installed = true;
 
   const origWarn = console.warn.bind(console);
@@ -304,7 +304,7 @@ export async function runIosNetworkSelfTest(): Promise<SelfTestResult[]> {
 export function formatDiagnosticsReport(): string {
   const cfg = getDiagnosticsConfigStatus();
   const lines = [
-    `ByTune iOS Diagnostics (${new Date().toISOString()})`,
+    `ByTune Diagnostics (${new Date().toISOString()})`,
     `platform=${cfg.platform} version=${cfg.appVersion}`,
     `config: supabase=${cfg.hasSupabase} googleIosClientId=${cfg.hasGoogleIosClientId} googleReversedScheme=${cfg.hasGoogleReversedScheme}`,
     "---",

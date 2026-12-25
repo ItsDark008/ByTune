@@ -31,7 +31,7 @@ import { PlayerBar } from "./PlayerBar";
 import { SeekBar } from "./Controls";
 import { SpNext, SpPause, SpPlay, SpPrev, SpRepeat, SpRepeatOne, SpShuffle } from "./SpotifyIcons";
 import { openNativeRoutePicker } from "../lib/audio";
-import { capabilities, isAppleMobile } from "../lib/platform";
+import { capabilities, isMobile } from "../lib/platform";
 import { useViewport } from "../lib/viewport";
 import { attachEdgeSwipeBack, triggerLightHaptic } from "../lib/edgeSwipeBack";
 import { trackMenuItems } from "../lib/trackActions";
@@ -354,9 +354,9 @@ function FsLyrics({
 export function NowPlaying() {
   const { isCompact, isMedium, width, orientation, isCompactLandscape } = useViewport();
   // iPhone and iPad always get the sheet; the fullscreen room below is the desktop's.
-  const useSheet = isAppleMobile || isCompact || (isMedium && width < 900);
+  const useSheet = isMobile || isCompact || (isMedium && width < 900);
   /** iPad on its side: player and words (or queue) next to each other. */
-  const split = isAppleMobile && !isCompact && orientation === "landscape" && width >= 840;
+  const split = isMobile && !isCompact && orientation === "landscape" && width >= 840;
   const open = useUI((s) => s.nowPlayingOpen);
   const close = useUI((s) => s.toggleNowPlaying);
   const [sheetTab, setSheetTab] = useState<"player" | "lyrics" | "queue">("player");

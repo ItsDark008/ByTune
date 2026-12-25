@@ -94,7 +94,7 @@ describe("resolvePlatformInfo", () => {
     const info = resolvePlatformInfo({});
     assert.equal(info.platform, "win32");
     assert.equal(info.isWindows, true);
-    assert.equal(info.isAppleMobile, false);
+    assert.equal(info.isMobile, false);
     assert.equal(info.isDesktop, true);
     assert.equal(info.capabilities.supportsWindowControls, true);
     assert.equal(info.capabilities.supportsDiscordRpc, true);
@@ -106,7 +106,7 @@ describe("resolvePlatformInfo", () => {
     assert.equal(qInfo.platform, "ios");
     assert.equal(qInfo.isIOS, true);
     assert.equal(qInfo.isIPad, false);
-    assert.equal(qInfo.isAppleMobile, true);
+    assert.equal(qInfo.isMobile, true);
     assert.equal(qInfo.isDesktop, false);
     assert.equal(qInfo.isTouch, true);
     assert.equal(qInfo.capabilities.supportsWindowControls, false);
@@ -122,6 +122,21 @@ describe("resolvePlatformInfo", () => {
     assert.equal(uaInfo.isIOS, true);
   });
 
+  it("detects Android from the native side or the UA, never as Linux or Windows", () => {
+    const ua = "Mozilla/5.0 (Linux; Android 16; Pixel 9; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/140.0 Mobile Safari/537.36";
+    for (const info of [resolvePlatformInfo({ runtimePlatform: "android" }), resolvePlatformInfo({ userAgent: ua, maxTouchPoints: 5 })]) {
+      assert.equal(info.platform, "android");
+      assert.equal(info.isAndroid, true);
+      assert.equal(info.isMobile, true);
+      assert.equal(info.isDesktop, false);
+      assert.equal(info.isLinux, false);
+      assert.equal(info.isTouch, true);
+      assert.equal(info.capabilities.supportsWindowControls, false);
+      assert.equal(info.capabilities.supportsDiscordRpc, false);
+      assert.equal(info.capabilities.usesNativeRoutePicker, true);
+    }
+  });
+
   it("tells an iPad from an iPhone when the native side says ios for both", () => {
     const ipad = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)";
     const iphone = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko)";
@@ -133,7 +148,7 @@ describe("resolvePlatformInfo", () => {
     const direct = resolvePlatformInfo({ queryPlatform: "ipados" });
     assert.equal(direct.platform, "ipados");
     assert.equal(direct.isIPad, true);
-    assert.equal(direct.isAppleMobile, true);
+    assert.equal(direct.isMobile, true);
     assert.equal(direct.capabilities.supportsWindowControls, false);
     assert.equal(direct.capabilities.supportsDiscordRpc, false);
     assert.equal(direct.capabilities.usesNativeRoutePicker, true);

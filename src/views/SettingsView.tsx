@@ -75,7 +75,7 @@ import {
 } from "lucide-react";
 import { DOWNLOAD_QUALITY_LABEL, LOUDNESS_LABEL, STREAM_QUALITY_LABEL, useSettings } from "../stores/settings";
 import { usePanelLayout } from "../stores/panelLayout";
-import { capabilities, isAppleMobile, isWindows } from "../lib/platform";
+import { capabilities, isAndroid, isMobile, isWindows } from "../lib/platform";
 import {
   clearDiagnosticEntries,
   formatDiagnosticsReport,
@@ -969,12 +969,12 @@ function SoundPane() {
 function OutputDevice() {
   if (capabilities.usesNativeRoutePicker) {
     return (
-      <Group title="Output" note="On iPhone and iPad, audio routes to AirPlay, HomePod, Bluetooth headsets, or speakers through the system picker.">
+      <Group title="Output" note={isAndroid ? "Audio plays on the speaker, headset or cast device chosen in Android." : "On iPhone and iPad, audio routes to AirPlay, HomePod, Bluetooth headsets, or speakers through the system picker."}>
         <Row
           icon={Speaker}
           title="Audio output"
-          note="AirPlay & Bluetooth via iOS Control Center and the native route picker"
-          badge="iOS"
+          note={isAndroid ? "Choose it from the media controls in the notification shade" : "AirPlay & Bluetooth via iOS Control Center and the native route picker"}
+          badge={isAndroid ? "Android" : "iOS"}
         />
       </Group>
     );
@@ -1477,7 +1477,7 @@ function LibraryPane() {
         <Row
           icon={FolderDown}
           title="Download folder"
-          note={s.downloadDir ?? "Default: your system Downloads folder / ByTune"}
+          note={s.downloadDir ?? (isAndroid ? "Default: inside ByTune, erased if you uninstall it. Choose Music or Download to keep the files" : "Default: your system Downloads folder / ByTune")}
           control={<ChevronRight className="st-go" />}
           onClick={() => void browse()}
         />
@@ -1735,7 +1735,7 @@ function IosDiagnosticsGroup() {
 
   return (
     <Group
-      title="iOS Diagnostics"
+      title="Diagnostics"
       note="Shows configuration flags and recent network/runtime events without tokens or secrets."
     >
       <div data-setting-row className="px-4 py-3 flex flex-wrap items-center gap-2 text-[11px]">
@@ -1743,7 +1743,7 @@ function IosDiagnosticsGroup() {
           Supabase: {cfg.hasSupabase ? "configured" : "missing"}
         </Badge>
         <Badge dot={cfg.hasGoogleIosClientId ? "live" : undefined}>
-          Google iOS ID: {cfg.hasGoogleIosClientId ? "configured" : "missing"}
+          Google client ID: {cfg.hasGoogleIosClientId ? "configured" : "missing"}
         </Badge>
         <Badge dot={cfg.hasGoogleReversedScheme ? "live" : undefined}>
           Google scheme: {cfg.hasGoogleReversedScheme ? "configured" : "missing"}
@@ -1819,7 +1819,7 @@ function AboutPane() {
           onClick={() => window.open("https://github.com/ItsDark008/ByTune", "_blank", "noopener")}
         />
       </Group>
-      {isAppleMobile && <IosDiagnosticsGroup />}
+      {isMobile && <IosDiagnosticsGroup />}
     </>
   );
 }
@@ -1828,19 +1828,19 @@ function DiscordPane() {
   if (!capabilities.supportsDiscordRpc) {
     return (
       <Group
-        title="Discord on iOS & iPadOS"
-        note="iOS sandboxing does not allow local IPC to the Discord app, so live listening status is disabled on mobile."
+        title="Discord on phones and tablets"
+        note="The Discord app only takes a live listening status from programs on a computer, so it is disabled on mobile."
       >
         <Row
           icon={MessageSquare}
           title="Live Rich Presence status"
-          note="Unavailable on iOS & iPadOS due to Apple sandbox restrictions"
+          note="Unavailable on phones and tablets"
           badge="Desktop only"
         />
         <Row
           icon={Users}
           title="Room invites on Discord"
-          note="Fully supported — share any Room via the iOS Share Sheet or open bytune://room/CODE links directly"
+          note="Supported: open bytune://room/CODE links directly"
           badge="Supported"
         />
       </Group>

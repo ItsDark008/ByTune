@@ -111,7 +111,7 @@ export function triggerLightHaptic(): void {
   if (performance.now() - lastHaptic < 80) return;
   if (typeof window === "undefined" || !("__TAURI_INTERNALS__" in window)) return;
   const plat = window.bytune?.platform || window.__BYTUNE_RUNTIME__?.platform || "";
-  if (plat !== "ios" && plat !== "ipados") return;
+  if (plat !== "ios" && plat !== "ipados" && plat !== "android") return;
   lastHaptic = performance.now();
   void rawInvoke("plugin:bytune-files|trigger_haptic", { style: "light" }).catch(() => undefined);
 }
@@ -125,6 +125,8 @@ export interface AttachEdgeSwipeBackOptions {
 }
 
 export function attachEdgeSwipeBack(opts: AttachEdgeSwipeBackOptions): () => void {
+  // Android has its own back gesture on that edge (lib/androidBack.ts).
+  if (typeof document !== "undefined" && document.documentElement?.classList?.contains("platform-android")) return () => undefined;
   const { surfaceEl, shadowEl, getAction, onCommit, readSafeLeft = readSafeLeftPx } = opts;
 
   let active = false;
@@ -304,4 +306,19 @@ export function attachEdgeSwipeBack(opts: AttachEdgeSwipeBackOptions): () => voi
     window.removeEventListener("touchend", onTouchEnd);
     window.removeEventListener("touchcancel", onTouchCancel);
   };
+}
+
+/** What Android's back button closes or leaves, from the top down (see androidBack.ts). */
+export type BackAction = "overlay" | "now-playing" | "lyrics" | "page" | "background";
+
+export function resolveBackAction(state: {
+  overlay: boolean;
+  nowPlayingOpen: boolean;
+  lyricsCenter: boolean;
+  navPastLength: number;
+}): BackAction {
+  if (state.overlay) return "overlay";
+  if (state.nowPlayingOpen) return "now-playing";
+  if (state.lyricsCenter) return "lyrics";
+  return state.navPastLength > 0 ? "page" : "background";
 }

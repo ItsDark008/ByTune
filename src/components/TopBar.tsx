@@ -28,7 +28,7 @@ import {
   Square,
   X,
 } from "lucide-react";
-import { capabilities, isAppleMobile } from "../lib/platform";
+import { capabilities, isMobile } from "../lib/platform";
 import { useViewport } from "../lib/viewport";
 import { withSearchRows } from "../shared/ytm";
 import { reloadHomeFeed } from "../lib/recs/feed";
@@ -591,12 +591,12 @@ export function TopBar({
        so its content centres in the full 68px — equal space above and below. */
     <div
       className={`app-drag relative shrink-0 flex items-center gap-3 chrome-glass pl-3 ${
-        isAppleMobile ? "" : "h-[68px]"
+        isMobile ? "" : "h-[68px]"
       } ${
         (fieldFocused && suggestOpen && suggests.length > 0) || historyOpen ? "z-dropdown" : "z-chrome"
       }${glassDrawn ? " glass-drawn" : ""}`}
       style={
-        isAppleMobile
+        isMobile
           ? {
               height: "calc(64px + var(--safe-top))",
               paddingTop: "var(--safe-top)",

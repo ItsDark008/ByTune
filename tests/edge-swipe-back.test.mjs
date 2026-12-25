@@ -6,6 +6,7 @@ import {
   isInEdgeZone,
   resolveEdgeSwipeAction,
   shouldCommitEdgeSwipe,
+  resolveBackAction,
 } from "../.test-build/edge-swipe-back.mjs";
 
 describe("edgeSwipeBack", () => {
@@ -58,5 +59,17 @@ describe("edgeSwipeBack", () => {
       resolveEdgeSwipeAction({ navPastLength: 2, lyricsCenter: false, nowPlayingOpen: false, hasBlockingOverlay: true }),
       "none"
     );
+  });
+});
+
+describe("resolveBackAction (Android)", () => {
+  it("closes what is on top first, and leaves the app only from the first page", () => {
+    const state = { overlay: true, nowPlayingOpen: true, lyricsCenter: true, navPastLength: 2 };
+    assert.equal(resolveBackAction(state), "overlay");
+    assert.equal(resolveBackAction({ ...state, overlay: false }), "now-playing");
+    assert.equal(resolveBackAction({ ...state, overlay: false, nowPlayingOpen: false }), "lyrics");
+    const page = { overlay: false, nowPlayingOpen: false, lyricsCenter: false };
+    assert.equal(resolveBackAction({ ...page, navPastLength: 2 }), "page");
+    assert.equal(resolveBackAction({ ...page, navPastLength: 0 }), "background");
   });
 });

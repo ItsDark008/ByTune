@@ -110,6 +110,7 @@ export function Popover({
       ref={panelRef}
       role="dialog"
       aria-label={ariaLabel}
+      data-closes-on-back
       style={{
         left: `${pos.left}px`,
         top: `${pos.top}px`,

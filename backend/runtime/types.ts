@@ -8,7 +8,7 @@
  *   - In-process Web Worker + Rust/Swift bridge on iOS / iPadOS (Milestone 3)
  */
 
-export type RuntimeTarget = "node" | "ios" | "ipados" | "web-preview";
+export type RuntimeTarget = "node" | "ios" | "ipados" | "android" | "web-preview";
 
 export interface RuntimePaths {
   userData: string;

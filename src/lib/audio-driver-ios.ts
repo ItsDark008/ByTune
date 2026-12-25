@@ -1,11 +1,12 @@
 /**
- * iOS / iPadOS `AudioDeckDriver` bridging `src/lib/audio.ts` to the native Swift
+ * iOS / iPadOS / Android `AudioDeckDriver` bridging `src/lib/audio.ts` to the native
  * Tauri v2 plugin `tauri-plugin-bytune-audio` (`AVAudioEngine`, `AudioFileStream`,
  * `AVAudioUnitEQ`, `MPNowPlayingInfoCenter`, `MPRemoteCommandCenter`, `AVRoutePickerView`).
  *
  * Also appends `&pcm=1` for local `.ogg` / `.opus` / `.webm` tracks routed through
  * the loopback proxy so Rust `symphonia` streams progressive PCM WAV directly to
- * `AVAudioEngine` (iOS `AudioToolbox` cannot natively decode Vorbis/Opus/WebM).
+ * `AVAudioEngine` (iOS `AudioToolbox` cannot natively decode Vorbis/Opus/WebM). On Android the
+ * plugin is Kotlin over Media3, which plays those formats as they are.
  */
 import { invoke as rawInvoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
@@ -41,7 +42,7 @@ function invokeAudio<T = unknown>(cmd: string, args?: Record<string, unknown>): 
  */
 export function normalizeIosStreamUrl(url: string, localExtHint?: string): string {
   if (!url) return "";
-  if (url.includes("pcm=1")) return url;
+  if (url.includes("pcm=1") || window.__BYTUNE_RUNTIME__?.platform === "android") return url;
   const isLocalProxy = /[?&]lid=/.test(url);
   if (!isLocalProxy) return url;
   const needsPcm =

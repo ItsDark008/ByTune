@@ -1,6 +1,6 @@
 import { useCallback, useRef, useSyncExternalStore } from "react";
 import { clearCoverBitmapCache } from "./ditherGlow";
-import { isAppleMobile } from "./platform";
+import { isMobile } from "./platform";
 import { trimShadowCache } from "./softShadow";
 import { createVisualActivity } from "./visualActivityCore";
 import { activityState, observeWindowActivity, type WindowActivity } from "./windowActivity";
@@ -48,7 +48,7 @@ export function initializeVisualActivity(): () => void {
   const update = (): void => {
     const visible = document.visibilityState !== "hidden";
     const state = native?.state ?? (bridge ? "hidden" : activityState({ visible, minimized: false, focused: document.hasFocus() }));
-    const windowVisible = isAppleMobile
+    const windowVisible = isMobile
       ? visible
       : native
         ? native.visible && !native.minimized

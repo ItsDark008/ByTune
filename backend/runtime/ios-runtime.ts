@@ -41,7 +41,7 @@ export interface IosRuntimeInitOptions {
   masterKeyHex?: string;
   /** Preloaded store snapshot from Rust `mobile_store_snapshot` (`{ "<name>.json": "<json>" }`). */
   initialFiles?: Record<string, string>;
-  target?: "ios" | "ipados";
+  target?: "ios" | "ipados" | "android";
   env?: Record<string, string>;
 }
 
