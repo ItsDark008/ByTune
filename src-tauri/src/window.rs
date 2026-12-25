@@ -83,6 +83,10 @@ pub fn place_on_screen(r: Rect, areas: &[Rect]) -> Option<Rect> {
     Some(Rect { x, y, width, height })
 }
 
+/// How long a closing window waits for the page to hand over what it hasn't saved.
+#[cfg(target_os = "linux")]
+const CLOSING_WRITES: Duration = Duration::from_millis(400);
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CloseAction {
     Close,
@@ -458,6 +462,21 @@ pub fn create_main_window(app: &AppHandle) -> tauri::Result<()> {
                 });
                 match action {
                     CloseAction::Close => {
+                        // WebKitGTK drops the page without a "pagehide", and with it the changes the
+                        // stores hadn't written yet: ask for them, and close a moment later.
+                        #[cfg(target_os = "linux")]
+                        if !quitting {
+                            api.prevent_close();
+                            st.window.quitting.store(true, Ordering::SeqCst);
+                            let _ = handle_evt.emit_to("main", "app:closing", ());
+                            let _ = win.hide();
+                            let win = win.clone();
+                            tauri::async_runtime::spawn(async move {
+                                tokio::time::sleep(CLOSING_WRITES).await;
+                                let _ = win.close();
+                            });
+                            return;
+                        }
                         // Allow real close; also close PiP.
                         let h = handle_evt.clone();
                         tauri::async_runtime::spawn(async move {

@@ -135,14 +135,29 @@ leftovers() {
     esac
   done
 }
-if [ "$MODE" = x11 ]; then
-  wmctrl -x -c bytune.Bytune
-else
-  # An AppImage's own process is only a wrapper: signal the app itself.
-  for app in $(leftovers | sed -n 's/^bytune(\(.*\))$/\1/p'); do kill -TERM "$app" 2>/dev/null; done
-fi
+close_app() {
+  if [ "$MODE" = x11 ]; then
+    wmctrl -x -c bytune.Bytune
+  else
+    # An AppImage's own process is only a wrapper: signal the app itself.
+    for app in $(leftovers | sed -n 's/^bytune(\(.*\))$/\1/p'); do kill -TERM "$app" 2>/dev/null; done
+  fi
+}
 gone() { [ -z "$(leftovers)" ]; }
+close_app
 if wait_for 15 gone; then pass "nothing left running"; else fail "left running: $(leftovers | tr '\n' ' ')"; fi
+
+# ---- opened again: the last song goes on from where it was ----
+if [ "$MODE" = x11 ]; then
+  saved=$(find "$XDG_DATA_HOME" -name 'player*.json' -exec cat {} + 2>/dev/null | grep -oE '"position": *[0-9]+' | tail -1 | grep -oE '[0-9]+$')
+  if [ "${saved:-0}" -ge 3 ]; then pass "closing saved the position (${saved}s)"; else fail "closing lost the position (${saved:-none})"; fi
+fi
+"$@" "$SONG" >"$OUT/app-again.log" 2>&1 &
+APP=$!
+STARTED+=("$APP")
+if wait_for 45 loud; then pass "the song is heard after a restart"; else fail "silence after a restart"; fi
+close_app
+wait_for 15 gone || fail "left running after a restart: $(leftovers | tr '\n' ' ')"
 
 if grep -E '\[panic\]|renderer:' "$LOG"; then fail "errors in the log"; else pass "no errors in the log"; fi
 exit $FAILED

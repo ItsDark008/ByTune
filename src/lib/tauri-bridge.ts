@@ -868,6 +868,10 @@ export function installTauriBridge(): void {
     installLinuxResizeAdapter(api.platform);
     installDragRegionAdapter(api.platform);
     installLinuxErrorLogger(api);
+    if (api.platform === "linux") {
+      // The window closes a moment after this: persist.ts writes what it still holds.
+      subscribe("app:closing", () => window.dispatchEvent(new Event("bytune:closing")));
+    }
   }
 
   // Refresh version metadata asynchronously if initialization_script wasn't present.

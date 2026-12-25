@@ -128,6 +128,8 @@ export const coalescedStorage: PersistStorage<any> = (() => {
     };
     window.addEventListener("pagehide", flushAll);
     window.addEventListener("beforeunload", flushAll);
+    // Linux: WebKitGTK fires neither when the window closes (tauri-bridge.ts sends this instead).
+    window.addEventListener("bytune:closing", flushAll);
   }
 
   return {
