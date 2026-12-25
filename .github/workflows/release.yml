@@ -86,9 +86,18 @@ jobs:
       release: true
     secrets: inherit
 
+  android:
+    name: Android
+    uses: ./.github/workflows/android.yml
+    permissions:
+      contents: read
+    with:
+      release: true
+    secrets: inherit
+
   publish:
     name: Publish GitHub Release
-    needs: [build, linux]
+    needs: [build, linux, android]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
@@ -99,12 +108,19 @@ jobs:
           merge-multiple: true
           path: linux
 
-      - name: Add the Linux packages to the draft release
+      - name: Download the Android APK
+        uses: actions/download-artifact@v4
+        with:
+          name: android-apk
+          path: android
+
+      - name: Add the Linux and Android packages to the draft release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release upload "${GITHUB_REF_NAME}" \
             linux/*.AppImage linux/*.AppImage.sig linux/*.deb linux/*.rpm linux/*.pkg.tar.zst \
+            android/*.apk \
             --repo "${GITHUB_REPOSITORY}" \
             --clobber
 

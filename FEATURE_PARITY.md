@@ -125,6 +125,9 @@ Create/rename/delete/add/remove/queue/play next: IMPLEMENTED (pre-existing). Pin
 ## Desktop-native
 Keyboard shortcuts, media keys, SMTC, right-click menus: IMPLEMENTED (pre-existing). Drag-to-reorder: IMPLEMENTED for the queue and playlists (a playlist song can still be dragged out onto another playlist or the queue). Tray/mini-player: N/A (v1). Android Auto / widgets / haptics / overscroll: N/A — no desktop equivalent needed.
 
+## Android
+The phone and tablet app shares the interface and the mobile backend with iOS. Its own parts: two Media3 decks with the 10-band EQ, notification and lock-screen controls, folder scanning, downloads, "Open with ByTune", Google/Spotify/Apple Music sign-in. Not there: Android Auto, widgets, in-app updates, Discord Rich Presence.
+
 ## Security hardening (this pass)
 CSP meta (script/style/img/media/connect allowlists), `sandbox: true` on the BrowserWindow, DevTools gated to dev builds, filesystem allowlist for open/reveal/download paths (only user-picked or default download dirs + app data), proxy token map (no raw-URL relay), npm audit: 0 vulnerabilities.
 

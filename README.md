@@ -4,7 +4,7 @@
 
 # ByTune
 
-**Free, open-source desktop music player for Windows and Linux — powered by Tauri v2 & Rust.**  
+**Free, open-source music player for Windows, Linux and Android — powered by Tauri v2 & Rust.**  
 YouTube Music and your local library in one lightweight app, with word-synced lyrics, Rooms, Discord Rich Presence, and zero ads.
 
 <p>
@@ -20,6 +20,7 @@ YouTube Music and your local library in one lightweight app, with word-synced ly
   <a href="#installation">
     <img src="https://img.shields.io/badge/Windows_10%2F11_x64-0078D6?style=for-the-badge&logo=windows11&logoColor=white" alt="Windows 10/11 x64" />
     <img src="https://img.shields.io/badge/Linux_x64-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="Linux x64" />
+    <img src="https://img.shields.io/badge/Android_8%2B-3DDC84?style=for-the-badge&logo=android&logoColor=black" alt="Android 8 or later" />
   </a>
   <a href="LICENSE">
     <img src="https://img.shields.io/github/license/ItsDark008/ByTune?style=for-the-badge&color=27272a&labelColor=18181b" alt="GPL-3.0 License" />
@@ -44,7 +45,7 @@ YouTube Music and your local library in one lightweight app, with word-synced ly
 
 > [!NOTE]
 > **Unofficial Tauri v2 fork** of [rishiteja21/ByTune](https://github.com/rishiteja21/ByTune), migrated from Electron to **Tauri v2 + Rust + WebView2 + a Node 24 SEA sidecar** for lower RAM usage and smaller installers while preserving the full UI, features, and GPL-3.0 license.  
-> Official builds target **Windows 10/11 (x64)** and **Linux (x64)**.
+> Official builds target **Windows 10/11 (x64)**, **Linux (x64)** and **Android 8+**.
 
 ---
 
@@ -134,8 +135,9 @@ Download the latest version from **[GitHub Releases](https://github.com/ItsDark0
 | **`bytune-bin-<version>-1-x86_64.pkg.tar.zst`** | CachyOS and Arch: `sudo pacman -U ./bytune-bin-*.pkg.tar.zst` |
 | **`ByTune_<version>_amd64.deb`** | Debian, Ubuntu, Mint. |
 | **`ByTune-<version>-1.x86_64.rpm`** | Fedora, openSUSE. |
+| **`ByTune_<version>_android.apk`** | Android 8 or later, phones and tablets. Open it and allow your browser to install apps; install the next version over it to update. |
 
-See [LINUX_BUILD.md](LINUX_BUILD.md) for how Linux differs, and what to do if something goes wrong.
+See [LINUX_BUILD.md](LINUX_BUILD.md) for how Linux differs, and what to do if something goes wrong. To build the Android app, see [ANDROID_BUILD_AND_QA.md](ANDROID_BUILD_AND_QA.md).
 
 > [!TIP]
 > **Windows SmartScreen:** Because installers are not code-signed with an EV certificate yet, Windows SmartScreen may show a one-time warning on first launch — click **More info → Run anyway**.
