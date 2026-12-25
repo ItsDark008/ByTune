@@ -4,14 +4,14 @@ use tauri::{
 };
 
 pub mod models;
-#[cfg(not(target_os = "ios"))]
+#[cfg(desktop)]
 mod desktop;
-#[cfg(target_os = "ios")]
+#[cfg(mobile)]
 mod mobile;
 
-#[cfg(not(target_os = "ios"))]
+#[cfg(desktop)]
 pub use desktop::ByTuneAuth;
-#[cfg(target_os = "ios")]
+#[cfg(mobile)]
 pub use mobile::ByTuneAuth;
 
 use models::*;
@@ -84,9 +84,9 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
             clear_auth_cookies,
         ])
         .setup(|app, api| {
-            #[cfg(target_os = "ios")]
+            #[cfg(mobile)]
             let auth = mobile::init(app, api)?;
-            #[cfg(not(target_os = "ios"))]
+            #[cfg(desktop)]
             let auth = desktop::init(app, api)?;
             app.manage(auth);
             Ok(())
