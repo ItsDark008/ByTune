@@ -46,8 +46,9 @@ new Function("require", "module", "exports", outputFiles[0].text)(require, modul
 const { ContextMenu, useUI, useLibrary, trackMenuItems, playlistFolderItems, playlistOwnItems } = module.exports;
 const { ListPlus, Trash2 } = require("lucide-react");
 
-async function mount() {
+async function mount({ width = 1024 } = {}) {
   const dom = new JSDOM("<div id='root'></div>", { url: "http://localhost", pretendToBeVisual: true });
+  dom.window.innerWidth = width;
   globalThis.window = dom.window;
   globalThis.document = dom.window.document;
   // The menu checks what it's handed against the DOM's own classes, as a page can.
@@ -66,6 +67,11 @@ async function mount() {
     open: (items, options) => act(async () => useUI.getState().openContextMenu(40, 40, items, options)),
     row: (label) => $$("[data-menu-row]").find((r) => r.querySelector(".menu-label")?.textContent === label),
     press: (el) => act(async () => el.click()),
+    /** a finger's tap: the press reaches the window before the click does */
+    tap: async (el) => {
+      await act(async () => el.dispatchEvent(new PE("pointerdown", { bubbles: true })));
+      await act(async () => el.isConnected && el.click());
+    },
     over: (el) => act(async () => el.dispatchEvent(new PE("pointerover", { bubbles: true }))),
     key: (key) => act(async () => window.dispatchEvent(new window.KeyboardEvent("keydown", { key, bubbles: true }))),
     close: async () => {
@@ -276,4 +282,29 @@ test("only the listener's own scrolling closes a menu: the page scrolling by its
   } finally {
     await h.close();
   }
+});
+
+test("on a phone, tapping a row in the sheet runs it, a row's own menu opens, and the scrim closes it", async () => {
+  const t = await mount({ width: 390 });
+  const ran = [];
+  const items = [
+    { label: "Play next", action: () => ran.push("next") },
+    { label: "Add to playlists", children: [{ label: "Road trip", action: () => ran.push("road trip") }] },
+  ];
+  const button = (label) => t.$$('[role="menuitem"]').find((b) => b.textContent === label);
+  await t.open(items);
+  await t.tap(button("Play next"));
+  assert.deepEqual(ran, ["next"]);
+  assert.equal(useUI.getState().contextMenu, null, "and the sheet closes");
+
+  await t.open(items);
+  await t.tap(button("Add to playlists"));
+  await t.tap(button("Road trip"));
+  assert.deepEqual(ran, ["next", "road trip"]);
+
+  await t.open(items);
+  await t.tap(t.$('[aria-label="Close menu"]'));
+  assert.equal(useUI.getState().contextMenu, null);
+  assert.equal(ran.length, 2);
+  await t.close();
 });
