@@ -2,7 +2,7 @@
 name = "tauri-plugin-bytune-files"
 version = "0.1.0"
 edition = "2021"
-description = "Native iOS/iPadOS document picker, security-scoped bookmarks, Keychain, share sheet, photos, clipboard, and haptics plugin for ByTune"
+description = "Native iOS/iPadOS and Android document picker, security-scoped bookmarks, Keychain, share sheet, photos, clipboard, and haptics plugin for ByTune"
 links = "tauri-plugin-bytune-files"
 
 [dependencies]

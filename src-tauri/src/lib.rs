@@ -502,6 +502,8 @@ pub fn run() {
             files::playlist_export,
             files::playlist_import,
             files::replay_save_image,
+            files::mobile_opened_take,
+            files::mobile_opened_forget,
             deeplink::room_take_invite,
         ])
         .setup(|app| {
@@ -544,7 +546,13 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while building ByTune Mobile");
 
-    app.run(|_app_handle, _event| {});
+    app.run(|_app_handle, _event| {
+        // "Open with ByTune". A bytune:// link comes here too, and the deep-link plugin already has it.
+        #[cfg(target_os = "android")]
+        if let tauri::RunEvent::Opened { urls } = _event {
+            files::queue_opened_urls(_app_handle, urls);
+        }
+    });
 }
 
 #[cfg(test)]

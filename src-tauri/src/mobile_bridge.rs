@@ -990,6 +990,7 @@ pub async fn start_download_to_file(
     client: &reqwest::Client,
     registry: &DownloadRegistry,
     req: MobileDownloadRequest,
+    part_dir: Option<&Path>,
 ) -> Result<MobileDownloadResult, String> {
     let dest = PathBuf::from(&req.dest_path);
     if let Some(parent) = dest.parent() {
@@ -997,7 +998,10 @@ pub async fn start_download_to_file(
             .await
             .map_err(|e| format!("create download dir failed: {e}"))?;
     }
-    let part = PathBuf::from(format!("{}.part", req.dest_path));
+    let part = match (part_dir, dest.file_name()) {
+        (Some(dir), Some(name)) => dir.join(format!("{}.part", name.to_string_lossy())),
+        _ => PathBuf::from(format!("{}.part", req.dest_path)),
+    };
     let mut cancel_rx = registry.register(&req.id);
 
     let result = async {
@@ -1618,7 +1622,7 @@ impl MobileBridgeState {
     }
 }
 
-fn app_user_data_dir(app: &AppHandle) -> PathBuf {
+pub(crate) fn app_user_data_dir(app: &AppHandle) -> PathBuf {
     app.path()
         .data_dir()
         .unwrap_or_else(|_| std::env::temp_dir())
@@ -1809,10 +1813,22 @@ pub fn mobile_downloads_register(state: State<'_, AppState>, files: Vec<TrackPat
 
 #[tauri::command]
 pub async fn mobile_download_start(
+    #[cfg_attr(not(target_os = "android"), allow(unused_variables))] app: AppHandle,
     state: State<'_, AppState>,
     req: MobileDownloadRequest,
 ) -> Result<MobileDownloadResult, String> {
-    let res = start_download_to_file(&state.mobile.http_client, &state.mobile.downloads, req.clone()).await?;
+    // Android's shared Music folder takes finished audio files, not a `.part`.
+    #[cfg(target_os = "android")]
+    let part_dir = app.path().app_cache_dir().ok();
+    #[cfg(not(target_os = "android"))]
+    let part_dir: Option<PathBuf> = None;
+    let res = start_download_to_file(
+        &state.mobile.http_client,
+        &state.mobile.downloads,
+        req.clone(),
+        part_dir.as_deref(),
+    )
+    .await?;
     state
         .mobile
         .queue_cache
@@ -2275,6 +2291,7 @@ mod tests {
                 artist: "Artist".to_string(),
                 album: None,
             },
+            None,
         )
         .await
         .unwrap();

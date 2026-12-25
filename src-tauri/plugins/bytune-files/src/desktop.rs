@@ -56,4 +56,7 @@ impl<R: Runtime> ByTuneFiles<R> {
     pub async fn trigger_haptic(&self, _args: HapticArgs) -> Result<(), String> {
         Ok(())
     }
+    pub async fn move_to_background(&self) -> Result<(), String> {
+        Ok(())
+    }
 }

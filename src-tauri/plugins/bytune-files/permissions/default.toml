@@ -12,4 +12,5 @@ permissions = [
   "allow-save-image-to-photos",
   "allow-copy-image",
   "allow-trigger-haptic",
+  "allow-move-to-background",
 ]

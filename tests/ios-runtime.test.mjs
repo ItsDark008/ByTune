@@ -292,6 +292,8 @@ test("createIosBackendHost handles guest login, Google config error, and selecti
     const writes = [];
     const rustFetches = [];
     const events = [];
+    let scanned = [];
+    const forgotten = [];
     const host = createIosBackendHost({
       invoke: async (cmd, args) => {
         if (cmd === "mobile_runtime_init") {
@@ -305,6 +307,8 @@ test("createIosBackendHost handles guest login, Google config error, and selecti
           };
         }
         if (cmd === "mobile_store_snapshot") return {};
+        if (cmd === "mobile_local_scan_tags") return scanned;
+        if (cmd === "mobile_opened_forget") forgotten.push(...args.paths);
         if (cmd === "mobile_store_write_atomic") {
           writes.push(args);
           return true;
@@ -328,6 +332,21 @@ test("createIosBackendHost handles guest login, Google config error, and selecti
     assert.equal(sess.displayName, "Rocco");
     assert.ok(writes.some((w) => w.name === "profile"), "profile must be persisted via mobile_store_write_atomic");
     assert.ok(events.some((e) => e.ev === "auth:changed"), "auth:changed event must fire");
+
+    // Files opened with ByTune: newest first, what can't play is named, copies go with the entry
+    const song = "/data/opened/0123456789abcdef/a.mp3";
+    const alac = "/data/opened/1123456789abcdef/b.m4a";
+    const wma = "/data/opened/2123456789abcdef/c.wma";
+    scanned = [{ id: "local:b", path: alac, codec: "alac" }, { id: "local:a", path: song, codec: "mp3" }];
+    const opened = await host.dispatch("files:open", [[song, alac, wma]]);
+    assert.deepEqual(opened.tracks.map((t) => t.id), ["local:a"]);
+    assert.deepEqual(opened.unplayable, ["ALAC", "WMA"]);
+    assert.deepEqual(forgotten, [alac, wma]);
+    scanned = [{ id: "local:d", path: "/data/opened/3123456789abcdef/d.mp3" }];
+    await host.dispatch("files:open", [[scanned[0].path]]);
+    assert.deepEqual((await host.dispatch("library:opened", [])).map((t) => t.id), ["local:d", "local:a"]);
+    assert.deepEqual((await host.dispatch("library:forgetOpened", ["local:a"])).map((t) => t.id), ["local:d"]);
+    assert.deepEqual(forgotten, [alac, wma, song]);
 
     // Google Drive sign-in without Client ID returns clear GoogleAuthError message
     await assert.rejects(
