@@ -160,8 +160,14 @@ fi
 APP=$!
 STARTED+=("$APP")
 if wait_for 45 loud; then pass "the song is heard after a restart"; else fail "silence after a restart"; fi
+# Now and then a page process of WebKit hangs instead of quitting: hang it here, the app has to end it.
+# Only under x11, where the window is closed; elsewhere the app is killed and has no say.
+if [ "$MODE" = x11 ]; then
+  pages=$(leftovers | sed -n 's/^WebKitWebProces(\(.*\))$/\1/p')
+  [ -n "$pages" ] && kill -STOP $pages || fail "no WebKit page process found"
+fi
 close_app
-wait_for 15 gone || fail "left running after a restart: $(leftovers | tr '\n' ' ')"
+if wait_for 15 gone; then pass "nothing left running after a restart"; else fail "left running after a restart: $(leftovers | tr '\n' ' ')"; fi
 
 # A stall is only a slow machine, which a virtual one without a graphics card is.
 if grep -E '\[panic\]|renderer:' "$LOG" | grep -v ':stall\]'; then fail "errors in the log"; else pass "no errors in the log"; fi

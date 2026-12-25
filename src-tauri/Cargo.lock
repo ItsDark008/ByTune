@@ -465,6 +465,7 @@ dependencies = [
  "hyper",
  "hyper-util",
  "keyring",
+ "libc",
  "lofty",
  "open",
  "png 0.17.16",

@@ -448,6 +448,8 @@ pub fn run() {
                 media.stop().await;
                 sidecar.shutdown().await;
             });
+            #[cfg(target_os = "linux")]
+            window::end_web_processes();
         }
         _ => {}
     });
