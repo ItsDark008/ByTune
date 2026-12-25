@@ -25,7 +25,7 @@ const FORMATS = {
 };
 
 let code = null;
-async function load({ offered = [251, 140], localTracks = {}, playerFails = false, home = [] } = {}) {
+async function load({ offered = [251, 140], localTracks = {}, playerFails = false, home = [], poToken = async () => "po", refuse = null } = {}) {
   code ??= build({
     stdin: {
       contents: `export * as music from "./backend/services/music-service"; export * as downloads from "./backend/services/downloads";`,
@@ -64,7 +64,7 @@ async function load({ offered = [251, 140], localTracks = {}, playerFails = fals
         },
       },
     },
-    "./po-token": { getPoToken: async () => "po", invalidatePoToken() {} },
+    "./po-token": { getPoToken: poToken, invalidatePoToken() {} },
     "./market": { resolveMarket: () => ({ country: "US", source: "test" }), DEFAULT_MARKET: "US", rejectsMarket: () => false },
     "./local-library": { localTrackById: (id) => localTracks[id] ?? null },
     "./local-index": { localTrackById: (id) => localTracks[id] ?? null },
@@ -82,6 +82,7 @@ async function load({ offered = [251, 140], localTracks = {}, playerFails = fals
     // makes download bodies stop sending without ending.
     fetch: async (url, init) => {
       s.fetched.push(String(url));
+      if (refuse?.test(String(url))) return new Response("", { status: 403 });
       const size = Number(FORMATS[/\/(\d+)\?/.exec(String(url))?.[1]]?.content_length ?? 3);
       const range = init?.headers?.Range ?? "";
       const from = Number(/bytes=(\d+)-/.exec(range)?.[1] ?? 0);
@@ -121,7 +122,35 @@ test("a player script that can't be fetched doesn't stop songs from resolving", 
   const { music, s } = await load({ playerFails: true });
   const stream = await music.resolveStream(ID);
   assert.equal(stream.itag, 251, "VISIONOS's plain URLs need no player");
+  await music.getYT();
   assert.deepEqual(s.creates, [false, true, false], "bootstrap, the session with the player, then the same one without it");
+});
+
+test("the first song doesn't wait for the PO token", async () => {
+  let mint;
+  const { music, s } = await load({ poToken: () => new Promise((resolve) => (mint = resolve)) });
+  assert.equal((await music.resolveStream(ID)).itag, 251);
+  assert.deepEqual(s.creates, [false], "the full session is still being made");
+  mint("po");
+  await music.getYT();
+  assert.deepEqual(s.creates, [false, true], "and it reuses the quick one's visitor data");
+});
+
+test("only a client's first stream is checked, until one is refused", async () => {
+  const { music, s } = await load();
+  await music.resolveStream(ID);
+  assert.equal(s.fetched.length, 1, "the client is new: its URL is tried");
+  await music.resolveStream(OTHER);
+  assert.equal(s.fetched.length, 1, "it works: the next song starts without the extra request");
+  await music.resolveStream(OTHER, true);
+  assert.equal(s.fetched.length, 2, "the proxy was refused: tried again");
+});
+
+test("a stream the quick session can't get comes from the full one, on another client", async () => {
+  const { music, s } = await load({ refuse: /n=[12]$/ });
+  const stream = await music.resolveStream(ID);
+  assert.equal(stream.client, "IOS");
+  assert.deepEqual(s.calls, [`${ID} VISIONOS`, `${ID} VISIONOS`, `${ID} IOS`]);
 });
 
 test("retryStream drops the song's cached renditions and starts from the next client", async () => {
