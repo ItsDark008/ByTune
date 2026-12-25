@@ -163,6 +163,20 @@ if wait_for 45 loud; then pass "the song is heard after a restart"; else fail "s
 close_app
 wait_for 15 gone || fail "left running after a restart: $(leftovers | tr '\n' ' ')"
 
+# ---- and again: a process left behind only shows up now and then ----
+stuck=0
+for _ in $(seq "${SMOKE_RESTARTS:-0}"); do
+  "$@" "$SONG" >"$OUT/app-again.log" 2>&1 &
+  STARTED+=("$!")
+  wait_for 45 loud || fail "silence after more restarts"
+  close_app
+  wait_for 15 gone && continue
+  stuck=$((stuck + 1))
+  fail "left running after more restarts: $(leftovers | tr '\n' ' ')"
+  leftovers | sed 's/.*(\(.*\))$/\1/' | xargs -r kill -KILL
+done
+[ "${SMOKE_RESTARTS:-0}" = 0 ] || echo "stuck $stuck of $SMOKE_RESTARTS restarts"
+
 # A stall is only a slow machine, which a virtual one without a graphics card is.
 if grep -E '\[panic\]|renderer:' "$LOG" | grep -v ':stall\]'; then fail "errors in the log"; else pass "no errors in the log"; fi
 exit $FAILED

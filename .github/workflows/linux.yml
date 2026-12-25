@@ -155,7 +155,7 @@ jobs:
           run package-kwin-m4a kwin m4a bytune
           run package-x11 x11 flac bytune
           run appimage-kwin kwin m4a "$PWD"/packages/*.AppImage
-          run appimage-x11 x11 opus "$PWD"/packages/*.AppImage
+          SMOKE_RESTARTS=8 run appimage-x11 x11 opus "$PWD"/packages/*.AppImage
           exit $failed
 
       - uses: actions/upload-artifact@v4

@@ -748,6 +748,34 @@ pub fn request_real_quit(app: &AppHandle) {
     app.exit(0);
 }
 
+/// Whether a `/proc/<pid>/stat` line is a WebKit page process started by `parent`.
+#[cfg(any(target_os = "linux", test))]
+fn is_web_process_of(stat: &str, parent: u32) -> bool {
+    // The name is cut to 15 characters, and may itself hold parentheses.
+    let Some((head, tail)) = stat.rsplit_once(')') else {
+        return false;
+    };
+    head.split_once('(').is_some_and(|(_, name)| name == "WebKitWebProces")
+        && tail.split_whitespace().nth(1).and_then(|p| p.parse().ok()) == Some(parent)
+}
+
+/// Ends the page processes still there at exit. WebKit leaves them to quit by themselves, and now
+/// and then one hangs and outlives the app. Nothing is lost: the page has handed over its changes
+/// (`CLOSING_WRITES`), and WebKit's network process, which writes its storage, is left alone.
+#[cfg(target_os = "linux")]
+pub fn end_web_processes() {
+    let own = std::process::id();
+    for entry in std::fs::read_dir("/proc").into_iter().flatten().flatten() {
+        let Some(pid) = entry.file_name().to_str().and_then(|n| n.parse::<i32>().ok()) else {
+            continue;
+        };
+        if std::fs::read_to_string(entry.path().join("stat")).is_ok_and(|s| is_web_process_of(&s, own)) {
+            // SAFETY: a plain signal to our own child, which keeps its pid until we reap it.
+            unsafe { libc::kill(pid, libc::SIGKILL) };
+        }
+    }
+}
+
 /* ------------------------------------------------------------------ */
 /* Windows System Tray                                                */
 /* ------------------------------------------------------------------ */
@@ -1167,9 +1195,18 @@ mod tests {
     use serde_json::json;
 
     use super::{
-        close_action, place_on_screen, read_window_state, resolve_activity_flags,
-        try_pass_cooldown, windows_natural, CloseAction, CloseContext, Rect, WindowState,
+        close_action, is_web_process_of, place_on_screen, read_window_state,
+        resolve_activity_flags, try_pass_cooldown, windows_natural, CloseAction, CloseContext, Rect, WindowState,
     };
+
+    #[test]
+    fn only_this_apps_own_web_processes_are_ended() {
+        assert!(is_web_process_of("47167 (WebKitWebProces) S 46980 46980 1 0", 46980));
+        assert!(!is_web_process_of("47167 (WebKitWebProces) S 1 46980 1 0", 46980), "another app's");
+        assert!(!is_web_process_of("47160 (WebKitNetworkPr) S 46980 46980 1 0", 46980), "writes the storage");
+        assert!(!is_web_process_of("50 (a) (WebKitWebProces) S 46980 1", 46980), "a name with parentheses");
+        assert!(!is_web_process_of("", 46980));
+    }
 
     #[test]
     fn resolves_authoritative_focus_and_visibility_overrides() {
