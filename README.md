@@ -45,7 +45,7 @@ YouTube Music and your local library in one lightweight app, with word-synced ly
 
 > [!NOTE]
 > **Unofficial Tauri v2 fork** of [rishiteja21/ByTune](https://github.com/rishiteja21/ByTune), migrated from Electron to **Tauri v2 + Rust + WebView2 + a Node 24 SEA sidecar** for lower RAM usage and smaller installers while preserving the full UI, features, and GPL-3.0 license.  
-> Official builds target **Windows 10/11 (x64)**, **Linux (x64)** and **Android 8+**.
+> Official builds target **Windows 10/11 (x64)**, **Linux (x64)** and, from the first release with an APK, **Android 8+**.
 
 ---
 
@@ -135,7 +135,7 @@ Download the latest version from **[GitHub Releases](https://github.com/ItsDark0
 | **`bytune-bin-<version>-1-x86_64.pkg.tar.zst`** | CachyOS and Arch: `sudo pacman -U ./bytune-bin-*.pkg.tar.zst` |
 | **`ByTune_<version>_amd64.deb`** | Debian, Ubuntu, Mint. |
 | **`ByTune-<version>-1.x86_64.rpm`** | Fedora, openSUSE. |
-| **`ByTune_<version>_android.apk`** | Android 8 or later, phones and tablets. Open it and allow your browser to install apps; install the next version over it to update. |
+| **`ByTune_<version>_android.apk`** | Android 8 or later, phones and tablets (in releases that list it). Open it and allow your browser to install apps; install the next version over it to update. |
 
 See [LINUX_BUILD.md](LINUX_BUILD.md) for how Linux differs, and what to do if something goes wrong. To build the Android app, see [ANDROID_BUILD_AND_QA.md](ANDROID_BUILD_AND_QA.md).
 

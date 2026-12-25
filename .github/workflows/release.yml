@@ -111,13 +111,16 @@ jobs:
       - name: Download the Android APK
         uses: actions/download-artifact@v4
         with:
-          name: android-apk
+          # A pattern, as there may be none: see android.yml.
+          pattern: android-*
+          merge-multiple: true
           path: android
 
       - name: Add the Linux and Android packages to the draft release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          shopt -s nullglob
           gh release upload "${GITHUB_REF_NAME}" \
             linux/*.AppImage linux/*.AppImage.sig linux/*.deb linux/*.rpm linux/*.pkg.tar.zst \
             android/*.apk \

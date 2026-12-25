@@ -1,7 +1,8 @@
 name: Android
 
 # Builds the APK, runs the plugins' own tests, and checks the signature. A release needs the real key: an
-# APK signed with another one can't update the app people already have.
+# APK signed with another one can't update the app people already have. Until ANDROID_KEYSTORE_BASE64 is
+# set, releases go out without an APK.
 
 on:
   pull_request:
@@ -13,7 +14,7 @@ on:
   workflow_call:
     inputs:
       release:
-        description: Require the release secrets and sign with the release key
+        description: Sign with the release key, or hand over no APK
         type: boolean
         default: false
 
@@ -67,14 +68,17 @@ jobs:
         run: npm ci
 
       - name: Prepare the signing key
+        id: key
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           GOOGLE_CLIENT_ID: ${{ secrets.BYTUNE_GOOGLE_ANDROID_CLIENT_ID }}
           RELEASE: ${{ inputs.release }}
         run: |
-          if [ "$RELEASE" = true ]; then
-            [ -n "$KEYSTORE_BASE64" ] || { echo "Missing ANDROID_KEYSTORE_BASE64"; exit 1; }
+          if [ "$RELEASE" = true ] && [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::warning::No ANDROID_KEYSTORE_BASE64: this release has no Android APK"
+            echo "unsigned=true" >> "$GITHUB_OUTPUT"
+          elif [ "$RELEASE" = true ]; then
             [ -n "$KEYSTORE_PASSWORD" ] || { echo "Missing ANDROID_KEYSTORE_PASSWORD"; exit 1; }
             [ -n "$GOOGLE_CLIENT_ID" ] || { echo "Missing BYTUNE_GOOGLE_ANDROID_CLIENT_ID"; exit 1; }
           fi
@@ -103,11 +107,12 @@ jobs:
           apk="$RUNNER_TEMP/apk/ByTune_${version}_android.apk"
           cp src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk "$apk"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$apk" | tee certs.txt
-          if [ "${{ inputs.release }}" = true ] && grep -q "CN=Android Debug" certs.txt; then
+          if [ "${{ inputs.release && !steps.key.outputs.unsigned }}" = true ] && grep -q "CN=Android Debug" certs.txt; then
             echo "This APK is signed with a debug key"; exit 1
           fi
 
       - uses: actions/upload-artifact@v4
+        if: ${{ !steps.key.outputs.unsigned }}
         with:
           name: android-apk
           path: ${{ runner.temp }}/apk/*.apk
