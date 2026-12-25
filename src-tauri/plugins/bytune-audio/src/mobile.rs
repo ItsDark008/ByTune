@@ -9,6 +9,7 @@ use tauri::{
 
 use crate::models::*;
 
+#[cfg(target_os = "ios")]
 tauri::ios_plugin_binding!(init_plugin_bytune_audio);
 
 #[derive(Debug, Deserialize)]
@@ -27,9 +28,11 @@ pub fn init<R: Runtime, C: DeserializeOwned>(
     app: &AppHandle<R>,
     api: PluginApi<R, C>,
 ) -> Result<ByTuneAudio<R>, String> {
-    let handle = api
-        .register_ios_plugin(init_plugin_bytune_audio)
-        .map_err(|e| format!("failed to register bytune-audio iOS plugin: {e}"))?;
+    #[cfg(target_os = "ios")]
+    let registered = api.register_ios_plugin(init_plugin_bytune_audio);
+    #[cfg(target_os = "android")]
+    let registered = api.register_android_plugin("com.bytune.audio", "ByTuneAudioPlugin");
+    let handle = registered.map_err(|e| format!("failed to register bytune-audio plugin: {e}"))?;
 
     // Wire native Swift events (timeupdate, state, error, remote-command,
     // route-unplug, interruption, background-advanced) through Tauri's official
