@@ -58,7 +58,7 @@ Per copiare negli appunti il valore del secret:
 | `ANDROID_KEYSTORE_PASSWORD` | La password del keystore (la stessa per la chiave) |
 | `BYTUNE_GOOGLE_ANDROID_CLIENT_ID` | Client OAuth di tipo Android ([GOOGLE_DRIVE_SETUP.md](GOOGLE_DRIVE_SETUP.md)) |
 
-Il workflow `android.yml` compila l'APK a ogni pull request; in una release questi tre secret sono obbligatori, e senza di loro la release non viene pubblicata.
+Il workflow `android.yml` compila l'APK a ogni pull request; senza `ANDROID_KEYSTORE_BASE64` una release esce senza APK, e con quello servono anche gli altri due.
 
 ---
 
