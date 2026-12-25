@@ -1,0 +1,15 @@
+[default]
+description = "Default permissions for the ByTune native files/keychain/haptics plugin"
+permissions = [
+  "allow-pick-folder",
+  "allow-pick-audio-files",
+  "allow-resolve-bookmarks",
+  "allow-keychain-get",
+  "allow-keychain-set",
+  "allow-keychain-delete",
+  "allow-share-text",
+  "allow-share-image",
+  "allow-save-image-to-photos",
+  "allow-copy-image",
+  "allow-trigger-haptic",
+]

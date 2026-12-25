@@ -1,4 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { BottomTabBar } from "./components/mobile/BottomTabBar";
+import { MiniPlayerBar } from "./components/mobile/MiniPlayerBar";
+import { isAppleMobile, isTouch } from "./lib/platform";
+import { useTouchContextMenu } from "./lib/useTouchContextMenu";
+import { attachEdgeSwipeBack, resolveEdgeSwipeAction } from "./lib/edgeSwipeBack";
+import { useViewport } from "./lib/viewport";
 import { ContextMenu } from "./components/ContextMenu";
 import { Dialog } from "./components/primitives";
 import { closeMoveCard, MoveToDrive, offerMoveOncePerLaunch, takeMovedNote, useMoveCard } from "./components/MoveToDrive";
@@ -22,6 +28,7 @@ import { listenForOpenedFiles } from "./lib/openedFiles";
 import { watchSpotify } from "./lib/spotify";
 import { listenForRooms } from "./lib/rooms";
 import { listenForDiscordRpc } from "./lib/discordRpc";
+import { isLinux } from "./lib/platform";
 import { DiscordJoinModal } from "./components/DiscordJoinModal";
 import { DiscordJoinRequestBanner } from "./components/DiscordJoinRequestBanner";
 import { FileDropOverlay } from "./components/FileDropOverlay";
@@ -329,14 +336,74 @@ export default function App() {
   // ByTune's own sleeves as smooth pictures (their SVG gradients come out in rings).
   useEffect(() => prepareSmoothCovers(), []);
   const viewName = useUI((s) => s.view.name);
+  const rightPanel = useUI((s) => s.rightPanel);
   const rightRailHiddenInRoom = useUI((s) => s.rightRailHiddenInRoom);
   const viewReloadNonce = useUI((s) => s.viewReloadNonce);
   const pendingScroll = useUI((s) => s.pendingScroll);
   const lyricsCenter = useUI((s) => s.lyricsCenter);
+  /** The page starts with a full-bleed picture. */
+  const heroPage = useUI((s) => s.collectionHero || ["album", "artist", "ytplaylist"].includes(s.view.name));
   const shellRef = useRef<HTMLDivElement | null>(null);
+  const mainPaneRef = useRef<HTMLElement | null>(null);
+  const edgeShadowRef = useRef<HTMLDivElement | null>(null);
   const viewScrollRef = useRef<HTMLDivElement | null>(null);
   const session = useSession();
   const panelDrop = usePanelDrop();
+  const { isCompact, isMedium } = useViewport();
+  useTouchContextMenu(isTouch || isAppleMobile);
+
+  const [mediumSidebarOpen, setMediumSidebarOpen] = useState(false);
+  const [mediumRightOpen, setMediumRightOpen] = useState(false);
+
+  // Reset transient medium states when switching out of medium.
+  useEffect(() => {
+    if (!isMedium) {
+      setMediumSidebarOpen(false);
+      setMediumRightOpen(false);
+    }
+  }, [isMedium]);
+
+  // Native-feel iOS edge swipe-back gesture (left edge -> right). Zero setState per frame.
+  useEffect(() => {
+    if (!isTouch && !isAppleMobile) return;
+    const surfaceEl = mainPaneRef.current;
+    if (!surfaceEl) return;
+    return attachEdgeSwipeBack({
+      surfaceEl,
+      shadowEl: edgeShadowRef.current,
+      getAction: () => {
+        const ui = useUI.getState();
+        return resolveEdgeSwipeAction({
+          navPastLength: ui.navPast.length,
+          lyricsCenter: ui.lyricsCenter,
+          nowPlayingOpen: ui.nowPlayingOpen,
+          hasBlockingOverlay: hasBlockingOverlay(ui),
+        });
+      },
+      onCommit: (action) => {
+        const ui = useUI.getState();
+        if (action === "lyrics-close") ui.toggleLyrics();
+        else if (action === "nav-back") ui.goBack();
+      },
+    });
+  }, [session.loaded, session.mode, isCompact, isMedium]);
+  // In medium mode, opening queue/room drawer also opens the slide-over RightRail.
+  useEffect(() => {
+    if (isMedium && (rightPanel === "queue" || rightPanel === "room") && !(viewName === "room" && rightRailHiddenInRoom)) {
+      setMediumRightOpen(true);
+    }
+  }, [isMedium, rightPanel, viewName, rightRailHiddenInRoom]);
+  // Escape closes the transient medium slide-over RightRail drawer.
+  useEffect(() => {
+    if (!isMedium || !mediumRightOpen) return;
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key === "Escape") {
+        setMediumRightOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [isMedium, mediumRightOpen]);
 
   // Back/forward land the user at the scroll they left the view at. Runs as a
   // layout effect so the offset applies before the first paint of the restored
@@ -366,15 +433,15 @@ export default function App() {
   useEffect(() => listenForOpenedFiles(), []);
   useEffect(() => watchSpotify(), []);
   useEffect(() => listenForRooms(), []);
-  useEffect(() => listenForDiscordRpc(), []);
+  useEffect(() => (isAppleMobile ? undefined : listenForDiscordRpc()), []);
 
   // Native miniplayer bridge: push playback snapshots to the PiP window and
   // execute transport commands coming back from it.
-  useEffect(() => startPipSync(), []);
+  useEffect(() => (isAppleMobile ? undefined : startPipSync()), []);
 
   // macOS application menu: commands in (play/pause, navigation…), playback
   // state out (menu checkmarks). No-op off macOS.
-  useEffect(() => watchMenuCommands(), []);
+  useEffect(() => (isAppleMobile ? undefined : watchMenuCommands()), []);
 
   // The old versions' synced "update available" playlist: this version is the update.
   useEffect(() => watchUpdateNotice(), []);
@@ -386,6 +453,9 @@ export default function App() {
   // The class removes itself on animationend so no transform lingers over the
   // fixed overlays.
   useEffect(() => {
+    // On Linux tiling/Wayland compositors, maximize/configure toggles fire often and
+    // a shell-wide scale transform can linger or disrupt fixed overlays.
+    if (isLinux) return;
     let clearTimer: number | null = null;
     const off = window.bytune?.onMaximizeChange(() => {
       const el = shellRef.current;
@@ -471,7 +541,7 @@ export default function App() {
 
   // First run / reinstall gate — no shell is rendered until a mode is chosen.
   // Mount DiscordJoinModal alongside Onboarding so incoming Discord invites aren't dropped before sign-in.
-  if (!session.loaded) return <div className="h-screen bg-canvas" />;
+  if (!session.loaded) return <div className="h-[100dvh] bg-canvas" />;
   if (session.mode === null) {
     return (
       <>
@@ -490,87 +560,173 @@ export default function App() {
   }
   // Usernames are retiring with ByTune accounts: an account that never picked one goes straight in (and is offered the move).
 
+  const pagePaddingClass = isCompact
+    ? "view-page animate-rise-in px-4 pt-3.5 pb-10"
+    : isMedium
+      ? "view-page animate-rise-in px-6 pt-4 pb-5"
+      : "view-page animate-rise-in px-10 pt-5 pb-6";
+
+  const mainPane = (
+    <main
+      ref={mainPaneRef}
+      className={`flex-1 min-w-0 flex flex-col overflow-hidden relative ${isCompact ? "" : "bg-surface rounded-2xl"}`}
+      {...panelDrop.props}
+    >
+      {/* Full-panel drop highlight — same design as the sidebar rows'
+          hover, drawn over the whole surface while a song is over a
+          page that accepts it (open playlist / liked / local folder). */}
+      <div
+        aria-hidden
+        className={`pointer-events-none absolute inset-0 z-30 rounded-2xl ring-2 ring-inset ring-accent/60 bg-ink-hi/[0.08] transition-opacity duration-150 ${
+          panelDrop.hovering ? "opacity-100" : "opacity-0"
+        }`}
+      />
+      {!isCompact && <CoverGlow />}
+      <SwipeArrow />
+      {/* The picture melts into the title bar instead of starting on a line. */}
+      {isCompact && heroPage && !lyricsCenter && (
+        <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 z-10 h-10 bg-gradient-to-b from-surface to-transparent" />
+      )}
+      {lyricsCenter ? (
+        <LyricsCenter />
+      ) : (
+        <>
+          {/* No native scrollbar: it would take a strip of its own and cut
+              full-bleed covers short of the panel's right edge.
+              PanelScrollbar draws the thumb over the page instead.
+              Rooms uses its own zero-outer-scroll 3-column workspace. */}
+          <div
+            ref={viewScrollRef}
+            className={`flex-1 min-h-0 relative ${
+              viewName === "room" ? "overflow-hidden flex flex-col" : "overflow-y-auto no-scrollbar"
+            }`}
+            id="view-scroll"
+          >
+            {/* The reload nonce rides in the key: a bump remounts the current
+                view so its data effects re-run — that is the Refresh button's
+                mechanism everywhere except Home (which re-orchestrates its
+                feed without a remount). */}
+            <div
+              key={`${viewReloadNonce}:${viewName}`}
+              className={
+                viewName === "room"
+                  ? "flex-1 min-h-0 h-full overflow-hidden flex flex-col animate-rise-in"
+                  : pagePaddingClass
+              }
+            >
+              <ErrorBoundary>
+                <CurrentView />
+              </ErrorBoundary>
+            </div>
+          </div>
+          {viewName !== "room" && !isCompact && <PanelScrollbar target={viewScrollRef} />}
+          {viewName === "search" && (
+            <div aria-hidden className="search-band pointer-events-none absolute inset-x-0 top-0 h-16" />
+          )}
+        </>
+      )}
+    </main>
+  );
+
   return (
     <div
       ref={shellRef}
       onAnimationEnd={(e) => {
         if (e.animationName === "win-settle") e.currentTarget.classList.remove("win-settle");
       }}
-      className="h-screen flex flex-col ambient-root text-ink overflow-hidden select-none origin-center"
+      className={`h-[100dvh] relative flex flex-col ${isCompact ? "bg-surface" : "ambient-root"} text-ink overflow-hidden select-none origin-center`}
     >
       <VisualScope activity={homeVisualActivity}>
-      <TopBar />
-      {/* Three-pane shell: sidebar · content · right rail, over a black canvas.
-          The 8px gaps are draggable, and Your Library folds to a rail of covers; 4px strip above the play bar. */}
-      <ResizablePanels
-        library={(rail) => <Sidebar rail={rail} />}
-        nowPlaying={<RightRail />}
-        hideNowPlaying={viewName === "room" && rightRailHiddenInRoom}
-      >
-        <main
-          className="flex-1 min-w-0 flex flex-col bg-surface rounded-2xl overflow-hidden relative"
-          {...panelDrop.props}
-        >
-          {/* Full-panel drop highlight — same design as the sidebar rows'
-              hover, drawn over the whole surface while a song is over a
-              page that accepts it (open playlist / liked / local folder). */}
-          <div
-            aria-hidden
-            className={`pointer-events-none absolute inset-0 z-30 rounded-2xl ring-2 ring-inset ring-accent/60 bg-ink-hi/[0.08] transition-opacity duration-150 ${
-              panelDrop.hovering ? "opacity-100" : "opacity-0"
-            }`}
-          />
-          <CoverGlow />
-          <SwipeArrow />
-          {lyricsCenter ? (
-            <LyricsCenter />
-          ) : (
-            <>
-              {/* No native scrollbar: it would take a strip of its own and cut
-                  full-bleed covers short of the panel's right edge.
-                  PanelScrollbar draws the thumb over the page instead.
-                  Rooms uses its own zero-outer-scroll 3-column workspace. */}
+        {isCompact ? (
+          <>
+            {/* Edge to edge, so the glow starts at the very top, under the title bar. */}
+            <CoverGlow />
+            <TopBar />
+            <div
+              className="flex-1 min-h-0 flex flex-col overflow-hidden relative"
+              style={{ paddingLeft: "var(--safe-left)", paddingRight: "var(--safe-right)" }}
+            >
               <div
-                ref={viewScrollRef}
-                className={`flex-1 min-h-0 relative ${
-                  viewName === "room" ? "overflow-hidden flex flex-col" : "overflow-y-auto no-scrollbar"
-                }`}
-                id="view-scroll"
+                ref={edgeShadowRef}
+                aria-hidden
+                className="pointer-events-none fixed inset-y-0 left-0 w-6 z-chrome opacity-0"
+                style={{
+                  background: "linear-gradient(to left, rgb(0 0 0 / 0.35), transparent)",
+                }}
+              />
+              {mainPane}
+            </div>
+            <MiniPlayerBar />
+            <BottomTabBar />
+          </>
+        ) : isMedium ? (
+          <>
+            <TopBar
+              onToggleSidebar={() => setMediumSidebarOpen((v) => !v)}
+              sidebarOpen={mediumSidebarOpen}
+            />
+            <div
+              className="flex-1 min-h-0 flex gap-2 mx-2 mb-1 relative"
+              style={
+                isAppleMobile
+                  ? {
+                      paddingLeft: "var(--safe-left)",
+                      paddingRight: "var(--safe-right)",
+                    }
+                  : undefined
+              }
+            >
+              <div
+                className="h-full shrink-0 flex flex-col min-h-0 transition-[width] duration-200 ease-out motion-reduce:transition-none"
+                style={{ width: mediumSidebarOpen ? "clamp(240px, 31vw, 280px)" : "80px" }}
               >
-                {/* The reload nonce rides in the key: a bump remounts the current
-                    view so its data effects re-run — that is the Refresh button's
-                    mechanism everywhere except Home (which re-orchestrates its
-                    feed without a remount). */}
-                <div
-                  key={`${viewReloadNonce}:${viewName}`}
-                  className={
-                    viewName === "room"
-                      ? "flex-1 min-h-0 h-full overflow-hidden flex flex-col animate-rise-in"
-                      : "view-page animate-rise-in px-10 pt-5 pb-6"
-                  }
-                >
-                  <ErrorBoundary>
-                    <CurrentView />
-                  </ErrorBoundary>
-                </div>
+                <Sidebar
+                  rail={!mediumSidebarOpen}
+                  onOpenLibrary={() => setMediumSidebarOpen(true)}
+                  onToggleCollapse={() => setMediumSidebarOpen((v) => !v)}
+                />
               </div>
-              {viewName !== "room" && <PanelScrollbar target={viewScrollRef} />}
-              {/* The band behind the search filter row. It lives OUTSIDE
-                  the scroller, so it stays put over the panel's full width
-                  (clipped by main's rounded corners) and reads the list's
-                  scroll through the shared timeline hoisted by timeline-scope
-                  on <main>. Tree order puts it above the scrolling rows; the
-                  sticky pills (z-10 inside the scroller) paint above it. It is
-                  the panel itself, the glow drawn again (the same picture, to
-                  the pixel), so the rows slip out of sight under the pills. */}
-              {viewName === "search" && (
-                <div aria-hidden className="search-band pointer-events-none absolute inset-x-0 top-0 h-16" />
+              {mainPane}
+
+              {/* Medium slide-over RightRail drawer */}
+              {mediumRightOpen && !(viewName === "room" && rightRailHiddenInRoom) && (
+                <div className="fixed inset-0 z-modal flex justify-end">
+                  <button
+                    type="button"
+                    aria-label="Close right panel drawer"
+                    onClick={() => setMediumRightOpen(false)}
+                    className="absolute inset-0 bg-black/55 backdrop-blur-[2px]"
+                  />
+                  <div
+                    className="relative z-10 w-[min(360px,88vw)] h-full min-h-0 p-2 bg-base/95 backdrop-blur-xl shadow-float flex flex-col"
+                    style={{
+                      paddingTop: "calc(8px + var(--safe-top))",
+                      paddingBottom: "calc(8px + var(--safe-bottom))",
+                      paddingRight: "calc(8px + var(--safe-right))",
+                    }}
+                  >
+                    <RightRail />
+                  </div>
+                </div>
               )}
-            </>
-          )}
-        </main>
-      </ResizablePanels>
-      <PlayerBar />
+            </div>
+            <PlayerBar onOpenRightDrawer={() => setMediumRightOpen(true)} />
+          </>
+        ) : (
+          <>
+            <TopBar />
+            {/* Three-pane shell: sidebar · content · right rail, over a black canvas.
+                The 8px gaps are draggable, and Your Library folds to a rail of covers; 4px strip above the play bar. */}
+            <ResizablePanels
+              library={(rail) => <Sidebar rail={rail} />}
+              nowPlaying={<RightRail />}
+              hideNowPlaying={viewName === "room" && rightRailHiddenInRoom}
+            >
+              {mainPane}
+            </ResizablePanels>
+            <PlayerBar />
+          </>
+        )}
       </VisualScope>
       <NowPlaying />
       <Dialog />

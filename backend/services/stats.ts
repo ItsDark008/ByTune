@@ -26,9 +26,9 @@
  * machine): switching accounts swaps Replay, and a wiped device or a
  * reinstall restores it from the cloud like the rest of the library.
  */
+import { ensureDefaultRuntime } from "#runtime-default";
 import { hostApp as app } from "../host";
-import * as fs from "fs";
-import * as path from "path";
+import { pathJoin, utf8ByteLength } from "../runtime/iso";
 import * as persist from "./persist";
 import { creditNames } from "../../src/lib/replayFormat";
 import type { Track } from "../../src/types";
@@ -288,20 +288,21 @@ function migrateLegacyStats(): void {
   // `userData/data/data/stats` is the same folder preserved from an older
   // userData layout that ended up inside the current one.
   const roots = [
-    path.join(app.getPath("userData"), "data", "stats"),
-    path.join(app.getPath("userData"), "data", "data", "stats"),
+    pathJoin(app.getPath("userData"), "data", "stats"),
+    pathJoin(app.getPath("userData"), "data", "data", "stats"),
   ];
+  const rfs = ensureDefaultRuntime().fs;
   for (const dir of roots) {
     let files: string[];
     try {
-      files = fs.readdirSync(dir).filter((f) => /^\d{4}-\d{2}\.json$/.test(f));
+      files = rfs.readdirSync(dir).filter((f) => /^\d{4}-\d{2}\.json$/.test(f));
     } catch {
       continue; // no legacy copy here
     }
     let imported = 0;
     for (const f of files) {
       try {
-        const clean = coerceBucket(JSON.parse(fs.readFileSync(path.join(dir, f), "utf-8")));
+        const clean = coerceBucket(JSON.parse(rfs.readTextSync(pathJoin(dir, f))));
         if (!clean || open.has(clean.month)) continue;
         pruneBucket(clean);
         open.set(clean.month, clean);
@@ -323,7 +324,7 @@ function migrateLegacyStats(): void {
     } catch (err) {
       console.warn("[bytune] stats recovery flush failed:", err instanceof Error ? err.message : err);
     }
-    fs.rmSync(dir, { recursive: true, force: true });
+    rfs.rmSync(dir, { recursive: true, force: true });
     console.log(`[bytune] recovered ${imported} Replay month(s) from legacy stats files`);
   }
 }
@@ -525,7 +526,7 @@ export function fitForSync(payload: unknown): unknown {
   const buckets = (payload as { state?: { buckets?: unknown } } | null)?.state?.buckets;
   if (!Array.isArray(buckets)) return payload;
   let out = buckets;
-  while (out.length > 0 && Buffer.byteLength(JSON.stringify({ state: { buckets: out }, version: 1 })) > SYNC_BUDGET_BYTES) {
+  while (out.length > 0 && utf8ByteLength(JSON.stringify({ state: { buckets: out }, version: 1 })) > SYNC_BUDGET_BYTES) {
     out = out.slice(1);
   }
   if (out === buckets) return payload;

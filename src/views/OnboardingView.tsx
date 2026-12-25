@@ -22,6 +22,8 @@ import { CoverDrum } from "../components/CoverDrum";
 import { GoogleG } from "../components/GoogleMark";
 import { useSession } from "../lib/session";
 import { accountsOpen } from "../lib/config";
+import { isAppleMobile } from "../lib/platform";
+import { useViewport } from "../lib/viewport";
 import { ipcMessage } from "../lib/spotify";
 import {
   availabilityState,
@@ -439,53 +441,58 @@ function ChooseContent({ navigate }: { navigate: (s: Screen) => void }) {
   };
 
   const icon = "w-[18px] h-[18px]";
+  const deviceWord = isAppleMobile ? "this device" : "this computer";
   return (
-    <div>
-      {/* Two lines that rise out of their own masks; the text stays one heading for screen readers. */}
-      <h2 className="ob-hero">
-        <span className="ob-line">
-          <span>Stream what's new.</span>
-        </span>{" "}
-        <span className="ob-line ob-line-dim" style={{ ["--d" as string]: "90ms" }}>
-          <span>Play what's yours.</span>
-        </span>
-      </h2>
-      <p className="ob-lede ob-hero-lede">One library for both. Free and open source.</p>
-      <ul className="ob-ways">
-        <Way
-          main
-          icon={busy ? <Spinner /> : <GoogleG className={icon} />}
-          title="Continue with Google"
-          note={busy ? "Finish in your browser" : "Your library syncs through your own Google Drive"}
-          onClick={() => void google()}
-          busy={busy}
-          disabled={busy}
-        />
-        <Way
-          icon={<HardDrive className={icon} />}
-          title="Continue as guest"
-          note="Everything stays on this computer"
-          onClick={() => navigate("guestname")}
-          disabled={busy}
-        />
-      </ul>
-      <ErrorNote msg={error} />
-      {busy ? (
-        <div className="ob-foot">
-          <button type="button" className={btnText} onClick={() => void window.bytune?.authCancelGoogle()}>
-            Cancel
-          </button>
-        </div>
-      ) : (
-        accountsOpen() && (
-          <p className="ob-switch">
-            Had a ByTune account?{" "}
-            <button type="button" onClick={() => navigate("signin")} className="ob-link">
-              Bring your library
+    <div className="ob-choose-grid">
+      <div className="ob-choose-copy">
+        {/* Two lines that rise out of their own masks; the text stays one heading for screen readers. */}
+        <h2 className="ob-hero">
+          <span className="ob-line">
+            <span>Stream what's new.</span>
+          </span>{" "}
+          <span className="ob-line ob-line-dim" style={{ ["--d" as string]: "90ms" }}>
+            <span>Play what's yours.</span>
+          </span>
+        </h2>
+        <p className="ob-lede ob-hero-lede">One library for both. Free and open source.</p>
+      </div>
+      <div className="ob-choose-panel">
+        <ul className="ob-ways">
+          <Way
+            main
+            icon={busy ? <Spinner /> : <GoogleG className={icon} />}
+            title="Continue with Google"
+            note={busy ? "Finish in your browser" : "Your library syncs through your own Google Drive"}
+            onClick={() => void google()}
+            busy={busy}
+            disabled={busy}
+          />
+          <Way
+            icon={<HardDrive className={icon} />}
+            title="Continue as guest"
+            note={`Everything stays on ${deviceWord}`}
+            onClick={() => navigate("guestname")}
+            disabled={busy}
+          />
+        </ul>
+        <ErrorNote msg={error} />
+        {busy ? (
+          <div className="ob-foot">
+            <button type="button" className={btnText} onClick={() => void window.bytune?.authCancelGoogle()}>
+              Cancel
             </button>
-          </p>
-        )
-      )}
+          </div>
+        ) : (
+          accountsOpen() && (
+            <p className="ob-switch">
+              Had a ByTune account?{" "}
+              <button type="button" onClick={() => navigate("signin")} className="ob-link">
+                Bring your library
+              </button>
+            </p>
+          )
+        )}
+      </div>
     </div>
   );
 }
@@ -521,7 +528,9 @@ function GuestNameContent({ onBack }: { onBack: () => void }) {
       }}
     >
       <BackLink onClick={onBack} disabled={busy !== "none"} />
-      <Title lede="Everything stays on this computer. It isn't backed up.">What should we call you?</Title>
+      <Title lede={`Everything stays on ${isAppleMobile ? "this device" : "this computer"}. It isn't backed up.`}>
+        What should we call you?
+      </Title>
       <DisplayNameField value={name} onChange={setName} hint="Shown around ByTune" autoFocus disabled={busy !== "none"} />
       <ErrorNote msg={error} />
       <div className="ob-actions">
@@ -559,7 +568,9 @@ function ResumeContent({ onSignInInstead }: { onSignInInstead: () => void }) {
   const [error, setError] = useState<string | null>(null);
   return (
     <div>
-      <Title lede="We found it on this computer, from an earlier install.">Your guest library is still here</Title>
+      <Title lede={`We found it on ${isAppleMobile ? "this device" : "this computer"}, from an earlier install.`}>
+        Your guest library is still here
+      </Title>
       <div className="ob-actions">
         <button
           disabled={busy}
@@ -705,6 +716,7 @@ function PickUsernameContent() {
 /* ------------------------------------------------------------------ */
 
 export function Onboarding({ initial }: { initial: Screen }) {
+  const { isCompact } = useViewport();
   const [screen, setScreen] = useState<Screen>(initial);
   const [dir, setDir] = useState<"fwd" | "back">("fwd");
   /** Steps taken, back steps counting down: the drum turns a notch the way each one went. */
@@ -719,14 +731,17 @@ export function Onboarding({ initial }: { initial: Screen }) {
   };
 
   return (
-    <div className="ob-root h-screen flex flex-col bg-canvas text-ink overflow-hidden select-none relative">
+    <div className="ob-root h-[100dvh] flex flex-col bg-canvas text-ink overflow-hidden select-none relative">
       <CoverDrum turn={turn} busy={screen === "restoring"} />
 
       {/* Frameless-window chrome: a bare drag strip with the caption buttons. macOS draws its
-          traffic lights top-left over this strip, so there's nothing to render there. */}
-      <div className="app-drag h-12 shrink-0 flex items-start justify-end relative z-10">
-        <CaptionButtons />
-      </div>
+          traffic lights top-left over this strip, so there's nothing to render there. Hidden on
+          compact/mobile viewports so safe-area space stays clean. */}
+      {!isCompact && !isAppleMobile && (
+        <div className="app-drag h-12 shrink-0 flex items-start justify-end relative z-10">
+          <CaptionButtons />
+        </div>
+      )}
 
       <div className="ob-scroll">
         <div className="ob-side">

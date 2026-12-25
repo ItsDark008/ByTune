@@ -92,7 +92,7 @@ function DownloadRow({
       alwaysShowMore={busy}
       leadingSlot={<DownloadCover item={item} />}
       statusSlot={
-        <div className="w-44 shrink-0 text-[13px] tabular-nums">
+        <div className="dl-status-col w-44 shrink-0 text-[13px] tabular-nums truncate">
           <StatusText item={item} />
         </div>
       }

@@ -23,6 +23,7 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import * as persist from "./persist";
+import { registerLocalTrackLookup } from "./local-index";
 import { folderHolds, isUnderPath } from "../../src/shared/local-paths";
 import { isKnownAudio, isPlayableAudio, unplayableFormat } from "./audio-types";
 
@@ -108,8 +109,13 @@ const NON_MUSIC_PATHS = [
 ];
 const NON_MUSIC_NAMES = ["voice", "recording", "record_", "call_", "memo", "note", "audio_", "clip"];
 
-/** Windows paths are case-insensitive, so normalize to lowercase for track/folder identity. */
-const caseKey = (p: string): string => p.toLowerCase();
+/**
+ * A path as the file system tells files apart: lowercase on Windows and macOS,
+ * whose file systems ignore case (erring toward "same file" never indexes one
+ * twice), exact on Linux, where Song.mp3 and song.mp3 are two files.
+ */
+const CASE_SENSITIVE = os.platform() === "linux";
+const caseKey = (p: string): string => (CASE_SENSITIVE ? p : p.toLowerCase());
 
 function hashPath(p: string): string {
   return crypto.createHash("sha1").update(caseKey(p)).digest("hex").slice(0, 16);
@@ -523,7 +529,7 @@ function storeArt(data: Buffer): string | undefined {
     } else {
       const k = Math.min(1, ART_SIDE / side);
       const sized = k < 1 ? img.resize({ width: Math.max(1, Math.round(width * k)), height: Math.max(1, Math.round(height * k)), quality: "best" }) : img;
-      out = sized.toJPEG(ART_QUALITY);
+      out = Buffer.from(sized.toJPEG(ART_QUALITY));
     }
   } else if (data.length <= KEEP_AS_IS_BYTES && (isJpeg(data) || isPng(data))) {
     // One the host decoder can't read here: a small JPEG or PNG still shows as it came.
@@ -826,6 +832,7 @@ export function readLocalArtThumb(thumb: string): { data: Buffer; mime: string }
 export function localTrackById(id: string): LocalTrack | null {
   return readLocalLibrary().tracks.find((t) => t.id === id) ?? openedFiles().find((t) => t.id === id) ?? null;
 }
+registerLocalTrackLookup((id) => localTrackById(id) ?? undefined);
 
 /* ------------------------- files opened with ByTune ------------------------- */
 

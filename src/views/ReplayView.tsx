@@ -1101,7 +1101,7 @@ function ShareSheet({ make, fileName, onClose }: { make: () => Promise<Blob>; fi
       size="custom"
       className="w-[min(760px,calc(100vw-48px))] !p-[26px]"
     >
-      <div className="grid grid-cols-1 md:grid-cols-[300px_minmax(0,1fr)] gap-[30px]">
+      <div className="rp-share-grid grid grid-cols-1 md:grid-cols-[300px_minmax(0,1fr)] gap-[30px]">
         {/* The card's shadow sits on a shell: the card itself clips its picture. */}
         <div className="rp-share-shell">
           <SoftShadow shadows={[{ x: 0, y: 18, blur: 40, alpha: 0.5 }]} radius={18} />

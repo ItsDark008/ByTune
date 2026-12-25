@@ -878,6 +878,30 @@ body.bytune-dragging * {
   z-index: -1;
   pointer-events: none;
 }
+.cover-wall-shade {
+  bottom: -2px;
+}
+.collection-hero::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -2px;
+  height: 64px;
+  z-index: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    to bottom,
+    rgb(var(--surface) / 0) 0%,
+    rgb(var(--surface) / 0.85) 68%,
+    rgb(var(--surface)) 92%,
+    rgb(var(--surface)) 100%
+  );
+}
+.collection-hero-text {
+  position: relative;
+  z-index: 1;
+}
 .collection-light.is-over-wall {
   mix-blend-mode: screen;
 }
@@ -1292,6 +1316,12 @@ input[type="range"].slider.slider-dot::-webkit-slider-thumb {
 .pip-controls {
   zoom: var(--pip-s, 1);
 }
+/* WebKitGTK (Linux) misplaces absolute popovers and range thumbs under CSS zoom; use transform scale there. */
+html.platform-linux .pip-controls {
+  zoom: 1;
+  transform: scale(var(--pip-s, 1));
+  transform-origin: center;
+}
 /* The app-wide :focus-visible reset hides outlines; the miniplayer's
    controls draw the app's focus ring for keyboard users. */
 .pip-root :is(button, input):focus-visible {
@@ -1701,7 +1731,7 @@ select:focus-visible,
 .st-nav-item[aria-current] svg {
   color: rgb(var(--ink-hi));
 }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .st-nav-item:hover {
     color: rgb(var(--ink-hi));
     background: rgb(var(--ink-hi) / 0.05);
@@ -1856,7 +1886,7 @@ select:focus-visible,
   cursor: pointer;
   transition: background-color 0.16s var(--st-ease);
 }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .st-row.is-action:hover:not(:has(.st-row-wide:hover, .st-row-body:hover)) {
     background: rgb(var(--ink-hi) / 0.035);
   }
@@ -1931,7 +1961,7 @@ select:focus-visible,
   color: rgb(var(--ink-hi) / 0.4);
   transition: transform 0.25s var(--st-ease), color 0.16s var(--st-ease);
 }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .st-row.is-action:hover .st-pick {
     background: rgb(var(--ink-hi) / 0.12);
   }
@@ -1976,7 +2006,7 @@ select:focus-visible,
   background: transparent;
   box-shadow: inset 0 0 0 1px rgb(229 72 77 / 0.35);
 }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .st-btn:hover:not(:disabled) {
     background: rgb(var(--ink-hi) / 0.14);
   }
@@ -2040,7 +2070,7 @@ select:focus-visible,
 .st-choice-option[aria-checked="true"] {
   color: rgb(var(--ink-hi));
 }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .st-choice-option:hover {
     color: rgb(var(--ink-hi) / 0.92);
   }
@@ -2363,7 +2393,7 @@ select:focus-visible,
   background: rgb(14 14 16 / 0.74);
   box-shadow: inset 0 0 0 1px rgb(var(--ink-hi) / 0.12);
 }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .st-id .st-btn:hover:not(:disabled) {
     background: rgb(38 38 42 / 0.86);
   }
@@ -2456,7 +2486,7 @@ select:focus-visible,
 .st-eq:not(.is-off) .st-chip:disabled {
   opacity: 0.4;
 }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .st-chip:hover:not(:disabled):not([aria-pressed="true"]) {
     color: rgb(var(--ink-hi));
     background: rgb(var(--ink-hi) / 0.12);
@@ -2527,7 +2557,7 @@ select:focus-visible,
   border-radius: 10px;
   transition: background-color 0.16s var(--st-ease);
 }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .st-eq:not(.is-off) .st-eq-band:hover::before {
     background: rgb(var(--ink-hi) / 0.045);
   }
@@ -2915,7 +2945,7 @@ select:focus-visible,
 .ob-back-link svg {
   transition: transform 0.25s var(--ob-ease);
 }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .ob-back-link:hover:not(:disabled) {
     color: rgb(var(--ink-hi));
     background: rgb(var(--ink-hi) / 0.06);
@@ -3004,7 +3034,7 @@ select:focus-visible,
   color: rgb(var(--ink-hi) / 0.3);
   transition: transform 0.25s var(--ob-ease), color 0.2s var(--ob-ease);
 }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .ob-way:hover:not(:disabled) {
     background: rgb(var(--ink-hi) / 0.05);
   }
@@ -3177,7 +3207,7 @@ select:focus-visible,
   color: rgb(var(--ink-hi));
   box-shadow: inset 0 0 0 1px rgb(var(--ink-hi) / 0.12);
 }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .ob-btn-primary:hover:not(:disabled) {
     background: rgb(var(--ink-hi) / 0.88);
   }
@@ -3401,7 +3431,7 @@ select:focus-visible,
 .ob-tile.is-lit {
   --lift: 14px;
 }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .ob-tile:hover {
     --lift: 30px;
   }
@@ -3719,10 +3749,10 @@ html.reduce-motion .ob-way-go {
   pointer-events: none;
   visibility: hidden;
   opacity: 0;
-  will-change: transform, opacity;
 }
 .swipe-arrow.is-on {
   visibility: visible;
+  will-change: transform, opacity;
 }
 .swipe-arrow[data-dir="back"] {
   left: 0;
@@ -5626,7 +5656,7 @@ html.reduce-motion .edge-fades {
   color: rgb(var(--ink-hi) / 0.78);
   background: transparent;
 }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .mv-btn-primary:hover:not(:disabled) { background: rgb(var(--ink-hi) / 0.88); }
   .mv-btn-quiet:hover:not(:disabled) { color: rgb(var(--ink-hi)); background: rgb(var(--ink-hi) / 0.08); }
 }
@@ -5671,5 +5701,674 @@ html.reduce-motion .mv-path span {
 @container room (min-width: 680px) {
   .room-lobby-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* ============================================================
+   Adaptive Mobile & Tablet Rules (Milestone 2)
+   Strictly scoped to `vp-compact`, `vp-medium`, and `platform-touch`
+   so Desktop Windows (>= 1000px, pointer: fine) is 100% untouched.
+   ============================================================ */
+
+#view-scroll {
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Prevent horizontal overflow inside compact & medium content panes */
+html.vp-compact .view-page,
+html.vp-medium .view-page {
+  max-width: 100%;
+  overflow-x: clip;
+}
+
+/* Compact track rows & lists (320px Slide Over -> 699px) */
+html.vp-compact .tl-header,
+html.vp-compact .tl-album {
+  display: none !important;
+}
+
+html.vp-compact .tl-row {
+  min-height: 62px;
+  height: auto;
+  padding: 8px 10px;
+  gap: 12px;
+}
+
+/* Align row dividers with compact artwork + gap */
+html.vp-compact .tl > div > div.h-px {
+  margin-left: 68px;
+  margin-right: 10px;
+}
+
+/* Generous vertical rhythm between sections on compact screens */
+html.vp-compact .view-page section + section {
+  margin-top: 28px;
+}
+
+html.vp-compact .dl-status-col {
+  width: auto !important;
+  max-width: 96px;
+  font-size: 11.5px;
+}
+
+@media (max-width: 430px) {
+  html.vp-compact .tl-index {
+    display: none !important;
+  }
+  html.vp-compact .tl-duration {
+    display: none !important;
+  }
+}
+
+/* Ensure touch devices always see action menu affordance with 44px hit targets */
+html.platform-touch body {
+  touch-action: manipulation;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+html.platform-touch :is(input, textarea, [contenteditable="true"], [data-allow-select], [data-allow-select] *) {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
+html.platform-touch :is(input:not([type="range"]):not([type="checkbox"]):not([type="radio"]), textarea, select) {
+  font-size: max(16px, 1rem);
+}
+html.platform-touch .ly-row {
+  transition:
+    opacity 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    scale 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+html.platform-touch .tl-actions {
+  opacity: 1 !important;
+}
+html.platform-touch .tl-actions button,
+html.platform-touch .tl-more {
+  opacity: 1 !important;
+  min-width: 44px;
+  min-height: 44px;
+  display: grid;
+  place-items: center;
+}
+/* Slightly stronger secondary contrast inside compact lists for mobile readability */
+html.vp-compact .tl-row .text-ink-dim {
+  color: rgb(var(--ink-hi) / 0.68);
+}
+@media (hover: none) {
+  .tl-actions {
+    opacity: 1 !important;
+  }
+  .tl-more {
+    opacity: 1 !important;
+    min-width: 36px;
+    min-height: 36px;
+    display: grid;
+    place-items: center;
+  }
+}
+
+/* Compact: ensure Settings, Replay, Heroes, and Onboarding fit cleanly down to 320px */
+html.vp-compact .tile-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+html.vp-compact .st-wrap,
+html.vp-compact .st-layout,
+html.vp-compact .st-main,
+html.vp-compact .st-card {
+  max-width: 100%;
+  min-width: 0;
+}
+
+html.vp-compact .st-row {
+  column-gap: 12px;
+}
+html.vp-compact .st-row-title > .truncate {
+  white-space: normal;
+}
+
+html.vp-compact .st-row-body {
+  grid-column: 1 / -1;
+}
+
+html.vp-compact .st-choice {
+  max-width: 100%;
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+}
+
+html.vp-compact .st-choice-option {
+  padding: 0 3px;
+  font-size: 11.5px;
+  min-width: 0;
+}
+
+@media (max-width: 350px) {
+  html.vp-compact .st-choice-option {
+    font-size: 11px;
+    padding: 0 2px;
+  }
+}
+
+html.vp-compact .st-eq {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  max-width: 100%;
+}
+
+html.vp-compact .rp-page,
+html.vp-compact .rp-hero,
+html.vp-compact .rp-hero-main {
+  max-width: 100%;
+  min-width: 0;
+}
+
+html.vp-compact .rp-hero-main {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 20px;
+}
+
+html.vp-compact .rp-yr,
+html.vp-compact .rp-cal-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+html.vp-compact .ob-root {
+  --ob-gutter: 0px;
+  min-height: 100dvh;
+  height: 100dvh;
+}
+
+html.vp-compact .ob-stage {
+  display: none !important;
+}
+
+html.vp-compact .ob-light-box {
+  inset: 0;
+}
+
+html.vp-compact .ob-light {
+  background: radial-gradient(ellipse 85% 55% at 50% 0%, rgb(var(--ink-hi) / 0.08), transparent 72%);
+}
+
+html.vp-compact .ob-scroll {
+  pointer-events: auto;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding:
+    max(16px, var(--safe-top, 0px))
+    max(20px, var(--safe-right, 0px))
+    max(20px, var(--safe-bottom, 0px))
+    max(20px, var(--safe-left, 0px));
+}
+
+html.vp-compact .ob-side {
+  width: 100%;
+  max-width: 420px;
+  margin-inline: auto;
+  min-height: 100%;
+  padding: 8px 0 16px;
+  justify-content: center;
+}
+
+html.vp-compact .ob-brand {
+  margin-top: 0;
+  margin-bottom: 24px;
+}
+
+html.vp-compact .ob-column {
+  max-width: 100%;
+  margin-block: 0;
+  padding-block: 0;
+}
+
+html.vp-compact .ob-hero {
+  font-size: clamp(28px, 8.2vw, 38px);
+  line-height: 1.08;
+  white-space: normal;
+  width: auto;
+  max-width: 100%;
+  text-wrap: balance;
+  margin-left: 0;
+}
+
+html.vp-compact .ob-title {
+  font-size: clamp(24px, 7vw, 30px);
+}
+
+html.vp-compact .ob-lede,
+html.vp-compact .ob-hero-lede {
+  font-size: 14.5px;
+  margin-top: 10px;
+}
+
+html.vp-compact .ob-ways {
+  width: 100%;
+  margin: 24px 0 0;
+  gap: 12px;
+}
+
+html.vp-compact .ob-way {
+  min-height: 68px;
+  height: auto;
+  padding: 14px 16px;
+  border-radius: 18px;
+  background: rgb(var(--ink-hi) / 0.06);
+  box-shadow: inset 0 0 0 1px rgb(var(--ink-hi) / 0.1);
+}
+
+html.vp-compact .ob-way:has(.ob-way-icon.is-main) {
+  background: rgb(var(--ink-hi) / 0.12);
+  box-shadow: inset 0 0 0 1px rgb(var(--ink-hi) / 0.22), 0 8px 24px rgb(0 0 0 / 0.35);
+}
+
+html.vp-compact .ob-way-note {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: unset;
+  line-height: 1.35;
+}
+
+html.vp-compact .ob-foot {
+  justify-content: center;
+  margin-top: 16px;
+}
+
+html.vp-compact .ob-text,
+html.vp-compact .ob-back-link {
+  min-height: 44px;
+}
+
+/* Desktop/portrait keep the flat vertical flow; iPhone landscape uses 2 balanced columns. */
+.ob-choose-grid,
+.ob-choose-copy,
+.ob-choose-panel {
+  display: contents;
+}
+
+html.vp-compact.vp-landscape .ob-side {
+  max-width: min(760px, 100%);
+  padding-block: 8px;
+}
+
+html.vp-compact.vp-landscape .ob-brand {
+  margin-bottom: 14px;
+}
+
+html.vp-compact.vp-landscape .ob-choose-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
+  gap: 24px;
+  align-items: center;
+}
+
+html.vp-compact.vp-landscape .ob-choose-copy,
+html.vp-compact.vp-landscape .ob-choose-panel {
+  display: block;
+  min-width: 0;
+}
+
+html.vp-compact.vp-landscape .ob-hero {
+  font-size: clamp(26px, 4.6vw, 34px);
+}
+
+html.vp-compact.vp-landscape .ob-ways {
+  margin-top: 0;
+  gap: 10px;
+}
+
+html.vp-compact.vp-landscape .ob-way {
+  min-height: 60px;
+  padding: 12px 14px;
+}
+
+html.vp-compact .rp-share-grid {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+}
+
+/* Medium: tighten view spacing & allow Replay year grid scroll inside card */
+html.vp-medium .rp-yr {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+/* Horizontal library/playlist card grids on compact (1 col) and medium (2 cols) */
+html.vp-compact .stack-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+html.vp-medium .stack-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+html.vp-compact .view-page section:has(> .stack-grid) {
+  margin-top: 24px;
+}
+
+/* Collection hero edge-to-edge margins and compact/medium spacing */
+html.vp-compact .collection-hero {
+  margin-inline: -16px;
+  margin-top: -12px;
+}
+html.vp-compact .collection-hero-text {
+  padding-inline: 16px;
+  padding-top: 72px;
+  padding-bottom: 24px;
+}
+html.vp-medium .collection-hero {
+  margin-inline: -24px;
+  margin-top: -16px;
+}
+html.vp-medium .collection-hero-text {
+  padding-inline: 24px;
+  padding-top: 148px;
+  padding-bottom: 28px;
+}
+
+/* RoomLobby safe top-alignment on compact viewports so headings never clip */
+html.vp-compact .room-lobby-scroll {
+  justify-content: flex-start;
+  align-items: stretch;
+  padding: 16px 16px 28px;
+}
+html.vp-compact .room-lobby-inner {
+  margin-top: 0;
+  margin-bottom: 0;
+}
+
+/* ---------- iPhone and iPad (platform-mobile: never a Windows touch laptop) ---------- */
+
+html.platform-mobile {
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+html.platform-mobile,
+html.platform-mobile body {
+  overscroll-behavior: none;
+}
+/* A long press picks nothing up on a phone: it would only fight the scroll. */
+html.platform-mobile.vp-compact [draggable="true"] {
+  -webkit-user-drag: none;
+}
+
+/* The seek bar (components/Controls, TouchSeekBar): a 4px line in the middle of a 44px touch area. */
+.touch-seek {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  width: 100%;
+}
+.touch-seek-hit {
+  position: relative;
+  grid-column: 1 / -1;
+  grid-row: 1;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  touch-action: none;
+  outline: none;
+}
+.touch-seek-hit[aria-disabled="true"] {
+  opacity: 0.45;
+}
+.touch-seek-track {
+  position: relative;
+  width: 100%;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgb(var(--ink-hi) / 0.2);
+  transition: height 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.touch-seek-fill {
+  position: absolute;
+  inset: 0;
+  background: rgb(var(--ink-hi));
+  transform: scaleX(0);
+  transform-origin: left;
+}
+.touch-seek-fill.is-buffer {
+  background: rgb(var(--ink-hi) / 0.16);
+}
+/* The thumb rides a box as wide as the track, clipped so its travel never widens the page. */
+.touch-seek-rail {
+  position: absolute;
+  inset: 0 -8px;
+  overflow: hidden;
+  pointer-events: none;
+}
+.touch-seek-thumb {
+  position: absolute;
+  inset: 0 8px;
+}
+.touch-seek-thumb::before {
+  content: "";
+  position: absolute;
+  left: -6px;
+  top: calc(50% - 6px);
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: rgb(var(--ink-hi));
+  transform: scale(0);
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.touch-seek-hit[data-dragging] .touch-seek-track {
+  height: 6px;
+}
+.touch-seek-hit:is([data-dragging], :focus-visible) .touch-seek-thumb::before {
+  transform: scale(1);
+}
+.touch-seek-time {
+  grid-row: 2;
+  margin-top: -10px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: rgb(var(--ink-hi) / 0.6);
+  pointer-events: none;
+}
+.touch-seek-time.is-end {
+  text-align: right;
+}
+/* One line, times at the sides: the iPad's player bar and a phone on its side. */
+.touch-seek.is-inline {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+}
+.touch-seek.is-inline .touch-seek-hit {
+  grid-column: 2;
+  height: 36px;
+}
+.touch-seek.is-inline .touch-seek-time {
+  grid-row: 1;
+  min-width: 40px;
+  margin-top: 0;
+  text-align: right;
+}
+.touch-seek.is-inline .touch-seek-time.is-end {
+  text-align: left;
+}
+
+/* The other sliders keep a thin line too: the tall box is only what the thumb can grab. */
+html.platform-mobile input[type="range"].slider {
+  touch-action: none;
+}
+html.platform-mobile :not(.st-range) > input[type="range"].slider {
+  height: 36px;
+  border-radius: 0;
+  background: transparent;
+}
+html.platform-mobile :not(.st-range) > input[type="range"].slider::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(to right, #fff var(--fill, 0%), rgb(255 255 255 / 0.22) var(--fill, 0%));
+}
+html.platform-mobile :not(.st-range) > input[type="range"].slider::-webkit-slider-thumb {
+  margin-top: -4.5px;
+  opacity: 1;
+  transform: none;
+}
+
+/* What a mouse reveals by hovering is simply there. (The cards' play disc ignores taps, so it stays out.) */
+html.platform-mobile :is(button, div).group-hover\:opacity-100:not(.pointer-events-none) {
+  opacity: 1;
+}
+
+/* A song row carries one button, ⋯: like, download and the rest are in the sheet it opens. */
+html.vp-compact.platform-mobile .tl-actions:has(> .tl-more) > :is(button:not(.tl-more), .tl-more-alt) {
+  display: none;
+}
+
+/* The search filters run off the edge and scroll sideways: centred, the first two were out of reach. */
+html.vp-compact .search-filters {
+  margin-inline: -16px;
+  padding-inline: 0;
+}
+html.vp-compact .search-filters > div {
+  flex-wrap: nowrap;
+  justify-content: flex-start;
+  overflow-x: auto;
+  padding-inline: 16px;
+  scrollbar-width: none;
+}
+html.vp-compact .search-filters > div::-webkit-scrollbar {
+  display: none;
+}
+html.vp-compact .search-filters button {
+  height: 36px;
+}
+
+html.platform-mobile .touch-actions button {
+  min-width: 40px;
+  min-height: 44px;
+  display: grid;
+  place-items: center;
+}
+
+html.platform-mobile .menu-row {
+  min-height: 44px;
+  font-size: 15px;
+}
+html.platform-mobile :is(button.app-no-drag.w-9, #library-panel button:is(.w-8, .w-10)) {
+  width: 44px;
+  height: 44px;
+}
+
+/* These drift on an animation, which gets its own layer anyway: no need to hold one while paused. */
+html.platform-mobile :is(.cover-wall-row, .st-id-wall-row) {
+  will-change: auto;
+}
+
+/* A press answers at once and lets go cleanly. */
+html.platform-mobile button:active:not(:disabled):not([class*="active:"]) {
+  opacity: 0.7;
+}
+
+.touch-key svg {
+  width: 20px;
+  height: 20px;
+}
+
+/* ---------- Now Playing on iPhone and iPad (components/NowPlaying) ---------- */
+@keyframes np-sheet-in {
+  from {
+    transform: translate3d(0, 100%, 0);
+  }
+}
+.np-sheet {
+  animation: np-sheet-in 380ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+/* Closing runs from wherever the finger left it. */
+.np-sheet.is-exiting {
+  transform: translate3d(0, 100%, 0) !important;
+  transition: transform 260ms cubic-bezier(0.32, 0.72, 0, 1) !important;
+}
+.np-art {
+  width: min(100%, 42dvh, 380px);
+  transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.np-art.is-resting {
+  transform: scale(0.94);
+}
+.np-portrait {
+  max-width: 460px;
+}
+html:not(.vp-compact) .np-portrait {
+  max-width: 600px;
+}
+html:not(.vp-compact) .np-portrait .np-art {
+  width: min(100%, 48dvh, 540px);
+}
+html.vp-compact.vp-landscape .np-art {
+  width: min(36vw, 58dvh, 230px);
+}
+.np-split .np-art {
+  width: min(100%, 48dvh, 480px);
+}
+.np-split .np-controls {
+  max-width: 480px;
+}
+.np-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.np-controls.is-small {
+  gap: 4px;
+}
+.np-key {
+  position: relative;
+}
+.np-key svg {
+  width: 20px;
+  height: 20px;
+}
+.np-key.is-skip svg {
+  width: 26px;
+  height: 26px;
+}
+.np-key.is-play svg {
+  width: 26px;
+  height: 26px;
+}
+.np-key.is-on::after {
+  content: "";
+  position: absolute;
+  bottom: 4px;
+  left: calc(50% - 2px);
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
+}
+/* The segments are 32px tall to the eye and 44px to the thumb. */
+.np-tab::after {
+  content: "";
+  position: absolute;
+  inset: -6px 0;
+}
+html.reduce-motion .np-sheet {
+  animation: none;
+}
+html.reduce-motion :is(.np-sheet.is-exiting, .np-art, .touch-seek-track, .touch-seek-thumb::before) {
+  transition: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .np-sheet.is-exiting {
+    transition: none !important;
   }
 }

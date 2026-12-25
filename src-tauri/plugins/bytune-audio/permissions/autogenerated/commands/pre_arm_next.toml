@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-pre-arm-next"
+description = "Enables the pre_arm_next command without any pre-configured scope."
+commands.allow = ["pre_arm_next"]
+
+[[permission]]
+identifier = "deny-pre-arm-next"
+description = "Denies the pre_arm_next command without any pre-configured scope."
+commands.deny = ["pre_arm_next"]

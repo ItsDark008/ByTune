@@ -19,8 +19,8 @@
  * Semantics are replace, not merge (mobile parity): importing wipes the
  * current stores first, so a backup never doubles plays or mixes configs.
  */
+import { ensureDefaultRuntime } from "#runtime-default";
 import { hostDialog as dialog } from "../host";
-import * as fs from "fs";
 import * as persist from "./persist";
 import {
   envelope,
@@ -73,7 +73,7 @@ export async function backupExport(parent: unknown = null): Promise<{ path?: str
     ? await dialog.showSaveDialog(parent, saveOpts)
     : await dialog.showSaveDialog(saveOpts);
   if (res.canceled || !res.filePath) return { cancelled: true };
-  await fs.promises.writeFile(res.filePath, JSON.stringify(file, null, 2), "utf-8");
+  await ensureDefaultRuntime().fs.writeFile(res.filePath, JSON.stringify(file, null, 2));
   return { path: res.filePath };
 }
 
@@ -90,13 +90,14 @@ export async function backupImport(
     : await dialog.showOpenDialog(openOpts);
   if (res.canceled || res.filePaths.length === 0) return { cancelled: true };
   const file = res.filePaths[0];
-  const stat = await fs.promises.stat(file).catch(() => null);
-  if (!stat || !stat.isFile() || stat.size > MAX_BACKUP_BYTES) {
+  const rfs = ensureDefaultRuntime().fs;
+  const stat = await rfs.stat(file).catch(() => null);
+  if (!stat || !stat.isFile || stat.size > MAX_BACKUP_BYTES) {
     throw new Error("That backup file is too large to import");
   }
   let raw: unknown;
   try {
-    raw = JSON.parse(await fs.promises.readFile(file, "utf-8"));
+    raw = JSON.parse(await rfs.readText(file));
   } catch {
     throw new Error("That doesn't look like a ByTune backup");
   }

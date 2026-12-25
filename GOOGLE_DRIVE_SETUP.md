@@ -68,8 +68,9 @@ code: `invalid_grant` means the pair is right, `invalid_client` means it isn't.
    It adds a yes/no check, asked before any sign-in: does this Google account still have a library
    here from the old "Continue with Google"? So someone new never touches the server.
 3. **Authentication → Sign In / Providers → Google → Client IDs:** add the **Desktop** client ID
-   after the Web one, separated by a comma (web first). Rooms signs Drive accounts in with their
-   Google sign-in (`signInWithIdToken`); without this, Rooms can't sign them in.
+   and the **iOS** one (`BYTUNE_GOOGLE_IOS_CLIENT_ID`) after the Web one, separated by commas (web
+   first). Rooms signs Drive accounts in with their Google sign-in (`signInWithIdToken`); an app
+   whose client ID is missing here can't open Rooms ("Unacceptable audience in id_token" in its log).
 
 ## 4. The closing date
 

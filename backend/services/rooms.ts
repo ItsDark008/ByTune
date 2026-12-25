@@ -13,6 +13,7 @@
  * puts the queue back.
  */
 import type { RealtimeChannel, SupabaseClient } from "@supabase/supabase-js";
+import { utf8ByteLength } from "../runtime/iso";
 import * as persist from "./persist";
 import * as auth from "./supabase";
 import { clockOffset, MAX_ROOM_QUEUE, roomState, roomTrack, type ClockSample } from "../../src/lib/roomSync";
@@ -416,7 +417,7 @@ function fitQueue(queue: Track[]): Track[] {
   let bytes = 2;
   for (const song of queue.map(roomTrack)) {
     if (!song) continue;
-    const songBytes = Buffer.byteLength(JSON.stringify(song));
+    const songBytes = utf8ByteLength(JSON.stringify(song));
     if (songBytes > SONG_BYTES) continue;
     bytes += songBytes + 1;
     if (fit.length >= MAX_ROOM_QUEUE || bytes > QUEUE_BYTES) break;

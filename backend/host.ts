@@ -1,13 +1,16 @@
 /**
- * Host RPC bridge for the ByTune Node sidecar.
+ * Host RPC bridge for the ByTune backend (isomorphic).
  *
- * Rust (src-tauri) owns all OS/window/dialog/keyring/WebView primitives and
- * launches this sidecar with NDJSON-RPC over stdin/stdout. This module holds
- * the boot configuration and provides reverse-RPC helpers back to Rust.
+ * - On Desktop (Node sidecar), `src-tauri` launches `backend/entry.ts` over
+ *   NDJSON-RPC and `#runtime-default` resolves to `node-runtime.ts`.
+ * - On iOS / iPadOS (Web Worker), `ios-worker.ts` installs `PlatformRuntimeIos`
+ *   and `#runtime-default` resolves to `browser-default.ts`.
+ *
+ * ZERO `node:*` imports, ZERO `Buffer` dependency.
  */
-import * as crypto from "node:crypto";
-import * as os from "node:os";
-import * as path from "node:path";
+import { defaultHostPaths, ensureDefaultRuntime } from "#runtime-default";
+import { hexToBytes, utf8Decode } from "./runtime/iso";
+import { getPlatformRuntime, hasPlatformRuntime } from "./runtime/types";
 
 export interface HostPaths {
   userData: string;
@@ -32,28 +35,15 @@ export interface HostTransport {
   emitEvent: (event: string, payload?: unknown) => void;
 }
 
-function defaultPaths(): HostPaths {
-  const home = os.homedir();
-  const appData = process.env.APPDATA || path.join(home, "AppData", "Roaming");
-  const userData = path.join(appData, "ByTune");
-  return {
-    userData,
-    appData,
-    downloads: path.join(home, "Downloads"),
-    music: path.join(home, "Music"),
-    appPath: process.cwd(),
-  };
-}
-
 let config: HostConfig = {
-  paths: defaultPaths(),
+  paths: defaultHostPaths(),
   isPackaged: false,
-  version: "1.5.0",
+  version: "1.7.0",
   locale: Intl.DateTimeFormat().resolvedOptions().locale || "en-US",
   countryCode: "",
 };
 
-let masterKey: Buffer | null = null;
+let masterKey: Uint8Array | null = null;
 let transport: HostTransport = {
   callHost: async (method) => {
     throw new Error(`Host transport not ready for ${method}`);
@@ -68,9 +58,12 @@ export function configureHost(next: Partial<HostConfig>, nextTransport?: HostTra
   if (typeof next.locale === "string" && next.locale) config.locale = next.locale;
   if (typeof next.countryCode === "string") config.countryCode = next.countryCode;
   if (typeof next.masterKeyHex === "string" && /^[0-9a-f]{64}$/i.test(next.masterKeyHex)) {
-    masterKey = Buffer.from(next.masterKeyHex, "hex");
+    masterKey = hexToBytes(next.masterKeyHex);
   }
   if (nextTransport) transport = nextTransport;
+  if (!hasPlatformRuntime()) {
+    ensureDefaultRuntime();
+  }
 }
 
 export function hostConfig(): HostConfig {
@@ -93,32 +86,33 @@ export function getHostPath(name: string): string {
 }
 
 export function isEncryptionAvailable(): boolean {
-  return masterKey !== null;
+  if (masterKey !== null) return true;
+  if (hasPlatformRuntime() && getPlatformRuntime().capabilities.target !== "node") {
+    return getPlatformRuntime().secrets.isAvailable();
+  }
+  return false;
 }
 
 /** Synchronous authenticated encryption using the OS-keyring-protected master key. */
-export function encryptBuffer(plaintext: string): Buffer {
-  if (!masterKey) throw new Error("Master key unavailable");
-  const iv = crypto.randomBytes(12);
-  const cipher = crypto.createCipheriv("aes-256-gcm", masterKey, iv);
-  const ciphertext = Buffer.concat([cipher.update(plaintext, "utf8"), cipher.final()]);
-  const tag = cipher.getAuthTag();
-  // Format: [version=1 (1B)][iv (12B)][tag (16B)][ciphertext]
-  return Buffer.concat([Buffer.from([1]), iv, tag, ciphertext]);
+export function encryptBuffer(plaintext: string): Uint8Array {
+  if (masterKey) {
+    return ensureDefaultRuntime().crypto.aesGcmSeal(masterKey, plaintext);
+  }
+  if (hasPlatformRuntime() && getPlatformRuntime().capabilities.target !== "node") {
+    return getPlatformRuntime().secrets.encryptString(plaintext);
+  }
+  throw new Error("Master key unavailable");
 }
 
 /** Synchronous authenticated decryption matching `encryptBuffer`. */
-export function decryptBuffer(payload: Buffer): string {
-  if (!masterKey) throw new Error("Master key unavailable");
-  if (payload.length < 1 + 12 + 16 || payload[0] !== 1) {
-    throw new Error("Unsupported secret format");
+export function decryptBuffer(payload: Uint8Array): string {
+  if (masterKey) {
+    return ensureDefaultRuntime().crypto.aesGcmOpen(masterKey, payload);
   }
-  const iv = payload.subarray(1, 13);
-  const tag = payload.subarray(13, 29);
-  const ciphertext = payload.subarray(29);
-  const decipher = crypto.createDecipheriv("aes-256-gcm", masterKey, iv);
-  decipher.setAuthTag(tag);
-  return Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString("utf8");
+  if (hasPlatformRuntime() && getPlatformRuntime().capabilities.target !== "node") {
+    return getPlatformRuntime().secrets.decryptString(payload);
+  }
+  throw new Error("Master key unavailable");
 }
 
 export function callHost<T = unknown>(method: string, ...params: unknown[]): Promise<T> {
@@ -146,9 +140,10 @@ export const hostApp = {
 };
 
 export const hostSafeStorage = {
+  isAvailable: (): boolean => isEncryptionAvailable(),
   isEncryptionAvailable: (): boolean => isEncryptionAvailable(),
-  encryptString: (plaintext: string): Buffer => encryptBuffer(plaintext),
-  decryptString: (encrypted: Buffer): string => decryptBuffer(encrypted),
+  encryptString: (plaintext: string): Uint8Array => encryptBuffer(plaintext),
+  decryptString: (encrypted: Uint8Array): string => decryptBuffer(encrypted),
 };
 
 export const hostShell = {
@@ -175,11 +170,11 @@ export const hostDialog = {
 };
 
 export const hostNativeImage = {
-  createFromBuffer: (_buf: Buffer) => ({
+  createFromBuffer: (_buf: Uint8Array) => ({
     isEmpty: () => true,
     getSize: () => ({ width: 0, height: 0 }),
-    resize: (_opts?: unknown) => ({ toJPEG: (_quality?: number) => Buffer.alloc(0) }),
-    toJPEG: (_quality?: number) => Buffer.alloc(0),
+    resize: (_opts?: unknown) => ({ toJPEG: (_quality?: number) => new Uint8Array(0) }),
+    toJPEG: (_quality?: number) => new Uint8Array(0),
   }),
 };
 
@@ -190,3 +185,5 @@ export const hostSession = {
     },
   }),
 };
+
+export { utf8Decode };

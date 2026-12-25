@@ -159,7 +159,7 @@ function TrackRow({
       {isCurrent && isPlaying && <EqBars />}
       {/* Hover buttons sit before the duration on every row, so durations line up. */}
       {(actions || onRemove || disabledPlayTip || disabledRemoveTip) && (
-        <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity shrink-0">
+        <div className="touch-actions flex items-center gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity shrink-0">
           {actions}
           {!onPlay && disabledPlayTip && (
             <Tooltip label={disabledPlayTip}>
@@ -757,7 +757,7 @@ export function RightRail() {
   return (
     <aside
       id="now-playing-panel"
-      className={`min-w-0 min-h-0 flex flex-col glass-pill rounded-2xl overflow-hidden${glassDrawn ? " glass-drawn" : ""}`}
+      className={`min-w-0 min-h-0 flex-1 h-full flex flex-col glass-pill rounded-2xl overflow-hidden${glassDrawn ? " glass-drawn" : ""}`}
       aria-label="Now playing panel"
     >
       <GlassBackdrop recipe="pill" />

@@ -15,7 +15,6 @@ use serde::Serialize;
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter, Manager, State, Window};
 use tauri_plugin_notification::NotificationExt;
-use tauri_plugin_opener::OpenerExt;
 use tokio::sync::Mutex;
 
 use crate::AppState;
@@ -83,14 +82,28 @@ pub fn tag_from_location(location: Option<&str>) -> Option<String> {
     Some(url::form_urlencoded::parse(raw.as_bytes()).next().map(|(k, _)| k.into_owned()).unwrap_or_else(|| raw.to_string()))
 }
 
-/// Manual download fallback page.
-pub fn download_page() -> String {
-    DOWNLOAD_PAGE.to_string()
+/// Where to download manually: `https://bytune.space`, except on Linux where GitHub releases
+/// hosts AppImage/deb/rpm directly.
+pub fn download_page(platform: &str) -> String {
+    if platform == "linux" {
+        format!("{RELEASES_URL}/latest")
+    } else {
+        DOWNLOAD_PAGE.to_string()
+    }
 }
 
-/// Whether in-app self-update installation is supported on Windows.
-pub fn can_self_install(plugin_enabled: bool, is_debug: bool) -> bool {
-    plugin_enabled && !is_debug
+/// Whether in-app self-update installation is supported on this platform/package.
+/// On Linux, `tauri-plugin-updater` only self-updates AppImages (`APPIMAGE` env set);
+/// `.deb`, `.rpm`, and AUR/pacman installs fall back to opening the GitHub release page.
+pub fn can_self_install(platform: &str, plugin_enabled: bool, is_debug: bool, has_appimage: bool) -> bool {
+    if !plugin_enabled || is_debug {
+        return false;
+    }
+    match platform {
+        "win32" => true,
+        "linux" => has_appimage,
+        _ => false,
+    }
 }
 
 pub struct UpdaterManager {
@@ -107,7 +120,11 @@ impl UpdaterManager {
             None
         };
         let current = test_ver.unwrap_or(app_version);
-        let installs = can_self_install(plugin_enabled, cfg!(debug_assertions));
+        let platform = crate::node_platform_name(std::env::consts::OS);
+        let has_appimage = std::env::var_os("APPIMAGE")
+            .map(|v| !v.is_empty())
+            .unwrap_or(false);
+        let installs = can_self_install(platform, plugin_enabled, cfg!(debug_assertions), has_appimage);
         Arc::new(Self {
             plugin_enabled,
             state: Mutex::new(UpdateState {
@@ -117,7 +134,7 @@ impl UpdaterManager {
                 percent: None,
                 error: None,
                 installs,
-                page: download_page(),
+                page: download_page(platform),
             }),
             checking: Mutex::new(false),
         })
@@ -305,7 +322,7 @@ impl UpdaterManager {
             return;
         }
         if !self.plugin_enabled || !snap.installs || snap.status == "error" {
-            let _ = app.opener().open_url(&snap.page, None::<&str>);
+            let _ = crate::external::open_url(app, &snap.page);
             return;
         }
 
@@ -446,13 +463,15 @@ pub async fn updates_restart(
 
 #[cfg(test)]
 mod tests {
-    use super::{can_self_install, download_page, newer_version, tag_from_location, DOWNLOAD_PAGE};
+    use super::{can_self_install, download_page, newer_version, tag_from_location, DOWNLOAD_PAGE, RELEASES_URL};
 
     #[test]
-    fn self_install_requires_release_and_enabled_plugin() {
-        assert!(can_self_install(true, false));
-        assert!(!can_self_install(false, false));
-        assert!(!can_self_install(true, true));
+    fn self_install_requires_appimage_on_linux() {
+        assert!(can_self_install("win32", true, false, false));
+        assert!(can_self_install("linux", true, false, true));
+        assert!(!can_self_install("linux", true, false, false));
+        assert!(!can_self_install("linux", false, false, true));
+        assert!(!can_self_install("linux", true, true, true));
     }
 
     #[test]
@@ -481,6 +500,7 @@ mod tests {
 
     #[test]
     fn resolves_platform_download_page() {
-        assert_eq!(download_page(), DOWNLOAD_PAGE);
+        assert_eq!(download_page("win32"), DOWNLOAD_PAGE);
+        assert_eq!(download_page("linux"), format!("{RELEASES_URL}/latest"));
     }
 }

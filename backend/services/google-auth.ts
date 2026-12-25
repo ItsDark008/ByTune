@@ -10,13 +10,14 @@
  * hidden folder in their Drive, nothing else in it. The refresh token is sealed on disk
  * (secrets.ts); access and ID tokens live in memory only.
  */
+import { awaitOAuthCode, cancelOAuthFlow } from "#runtime-oauth";
 import { hostShell as shell } from "../host";
-import * as http from "http";
-import { createHash, randomBytes } from "crypto";
-import type { AddressInfo } from "net";
+import { base64UrlToUtf8, bytesToBase64Url } from "../runtime/iso";
+import { randomBytes, sha256Base64Url } from "../runtime/iso-crypto";
+import { getPlatformRuntime, hasPlatformRuntime } from "../runtime/types";
 import * as persist from "./persist";
 import { openSecret, sealSecret } from "./secrets";
-import { GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET } from "../../src/lib/config";
+import { GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_IOS_CLIENT_ID } from "../../src/lib/config";
 import { normalizeRoomAvatarUrl } from "../../src/lib/avatar";
 
 export const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.appdata";
@@ -76,16 +77,36 @@ let idToken: Expiring | null = null;
 let refreshing: Promise<void> | null = null;
 /** Google refused the saved sign-in (revoked, or expired): the person has to sign in again. */
 let expired = false;
-let pending: { cancel: () => void } | null = null;
 
-export const configured = (): boolean => !!clientId && !!clientSecret;
+const isMobileOAuth = (): boolean => hasPlatformRuntime() && !getPlatformRuntime().capabilities.supportsLocalHttpOAuth;
+const activeClientId = (): string => {
+  if (isMobileOAuth()) {
+    const rt = getPlatformRuntime().oauth;
+    return rt?.clientId() || GOOGLE_IOS_CLIENT_ID || clientId;
+  }
+  return clientId;
+};
+const activeClientSecret = (): string => {
+  if (isMobileOAuth()) {
+    const rt = getPlatformRuntime().oauth;
+    return rt?.clientSecret() || "";
+  }
+  return clientSecret;
+};
 
-const b64url = (buf: Buffer): string => buf.toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+export const configured = (): boolean => {
+  if (isMobileOAuth()) {
+    const rt = getPlatformRuntime().oauth;
+    if (rt) return rt.isConfigured() || !!activeClientId();
+    return !!GOOGLE_IOS_CLIENT_ID;
+  }
+  return !!clientId && !!clientSecret;
+};
 
 /** PKCE: a random verifier and its S256 challenge. */
 export function pkcePair(): { verifier: string; challenge: string } {
-  const verifier = b64url(randomBytes(32));
-  return { verifier, challenge: b64url(createHash("sha256").update(verifier).digest()) };
+  const verifier = bytesToBase64Url(randomBytes(32));
+  return { verifier, challenge: sha256Base64Url(verifier) };
 }
 
 function load(): Stored | null {
@@ -123,16 +144,17 @@ export function readIdToken(token: string): GoogleIdentity & { exp: number } {
   const part = token.split(".")[1];
   let claims: Record<string, unknown>;
   try {
-    claims = JSON.parse(Buffer.from(part ?? "", "base64url").toString("utf8")) as Record<string, unknown>;
+    claims = JSON.parse(base64UrlToUtf8(part ?? "")) as Record<string, unknown>;
   } catch {
     throw new GoogleAuthError("Google sent back a sign-in ByTune couldn't read.", "failed");
   }
   const iss = claims.iss;
   const aud = claims.aud;
   const exp = Number(claims.exp);
+  const expectedClientId = activeClientId();
   if (
     (iss !== "https://accounts.google.com" && iss !== "accounts.google.com") ||
-    (aud !== clientId && !(Array.isArray(aud) && aud.includes(clientId))) ||
+    (aud !== expectedClientId && !(Array.isArray(aud) && aud.includes(expectedClientId))) ||
     typeof claims.sub !== "string" ||
     !claims.sub ||
     !Number.isFinite(exp) ||
@@ -150,72 +172,36 @@ export function readIdToken(token: string): GoogleIdentity & { exp: number } {
   };
 }
 
-/** The page the browser shows once the sign-in reached ByTune. */
-function donePage(ok: boolean): string {
-  const title = ok ? "You're signed in" : "Sign-in didn't finish";
-  const body = ok ? "You can close this tab and go back to ByTune." : "You can close this tab and try again in ByTune.";
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ByTune</title>
-<style>html,body{height:100%;margin:0}body{display:grid;place-items:center;background:#0b0b0c;color:#f4f4f5;font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
-main{text-align:center;padding:32px}h1{font-size:22px;font-weight:650;letter-spacing:-.01em;margin:0 0 6px}p{margin:0;color:#a1a1aa}</style></head>
-<body><main><h1>${title}</h1><p>${body}</p></main></body></html>`;
-}
-
-/** Waits on a one-time local address for Google's answer to this request. */
-function awaitCode(state: string, authUrl: (redirect: string) => string): Promise<{ code: string; redirect: string }> {
-  return new Promise((resolve, reject) => {
-    let settled = false;
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    const server = http.createServer((req, res) => {
-      const url = new URL(req.url ?? "/", "http://127.0.0.1");
-      if (url.pathname !== "/") {
-        res.writeHead(404).end();
-        return;
-      }
-      const code = url.searchParams.get("code");
-      const error = url.searchParams.get("error");
-      // Only the answer to THIS request counts; anything else on the port is turned away.
-      if (url.searchParams.get("state") !== state || (!code && !error)) {
-        res.writeHead(400, { "Content-Type": "text/plain" }).end("This sign-in link isn't for ByTune.");
-        return;
-      }
-      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" }).end(donePage(!!code));
-      if (code && code.length <= 2048) finish(null, code);
-      else if (error === "access_denied") finish(new GoogleAuthError("Sign-in was cancelled in the browser.", "denied"));
-      else finish(new GoogleAuthError("Google sign-in didn't finish. Please try again.", "failed"));
-    });
-    const finish = (err: Error | null, code?: string): void => {
-      if (settled) return;
-      settled = true;
-      if (timer) clearTimeout(timer);
-      pending = null;
-      server.close();
-      server.closeAllConnections?.();
-      if (err) reject(err);
-      else resolve({ code: code as string, redirect });
-    };
-    let redirect = "";
-    server.on("error", () => finish(new GoogleAuthError("ByTune couldn't start Google sign-in on this computer.", "failed")));
-    server.listen(0, "127.0.0.1", () => {
-      redirect = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-      pending = { cancel: () => finish(new GoogleAuthError("Sign-in was cancelled.", "cancelled")) };
-      timer = setTimeout(() => finish(new GoogleAuthError("Google sign-in timed out. Please try again.", "cancelled")), SIGN_IN_TIMEOUT_MS);
-      openBrowser(authUrl(redirect)).catch(() => finish(new GoogleAuthError("ByTune couldn't open your browser for Google sign-in.", "failed")));
-    });
-  });
+async function awaitCode(state: string, authUrl: (redirect: string) => string): Promise<{ code: string; redirect: string }> {
+  try {
+    return await awaitOAuthCode(state, authUrl, { openBrowser, timeoutMs: SIGN_IN_TIMEOUT_MS });
+  } catch (err) {
+    const e = err as { message?: string; problem?: GoogleAuthProblem } | null;
+    if (e && (e.problem === "cancelled" || e.problem === "denied" || e.problem === "failed")) {
+      throw new GoogleAuthError(e.message ?? "Google sign-in didn't finish. Please try again.", e.problem);
+    }
+    throw new GoogleAuthError(
+      err instanceof Error ? err.message : "Google sign-in didn't finish. Please try again.",
+      "failed"
+    );
+  }
 }
 
 /** Stops a sign-in still waiting for the browser. */
 export function cancelSignIn(): void {
-  pending?.cancel();
+  cancelOAuthFlow();
 }
 
 async function tokenRequest(params: Record<string, string>): Promise<Record<string, unknown>> {
   let res: Response;
+  const reqParams: Record<string, string> = { client_id: activeClientId(), ...params };
+  const secret = activeClientSecret();
+  if (secret) reqParams.client_secret = secret;
   try {
     res = await fetch(endpoints.token, {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ client_id: clientId, client_secret: clientSecret, ...params }).toString(),
+      body: new URLSearchParams(reqParams).toString(),
       signal: AbortSignal.timeout(30_000),
     });
   } catch {
@@ -254,11 +240,11 @@ export async function signIn(opts: { loginHint?: string } = {}): Promise<{ ident
   if (!configured()) throw new GoogleAuthError("Google sign-in isn't set up in this build of ByTune.", "config");
   cancelSignIn(); // one sign-in at a time: a newer click wins
   const { verifier, challenge } = pkcePair();
-  const state = b64url(randomBytes(16));
+  const state = bytesToBase64Url(randomBytes(16));
   const { code, redirect } = await awaitCode(state, (redirectUri) => {
     const url = new URL(endpoints.auth);
     url.search = new URLSearchParams({
-      client_id: clientId,
+      client_id: activeClientId(),
       redirect_uri: redirectUri,
       response_type: "code",
       scope: SCOPES.join(" "),
@@ -300,6 +286,9 @@ function refresh(): Promise<void> {
     try {
       const body = await tokenRequest({ refresh_token: s.refreshToken, grant_type: "refresh_token" });
       keepAccess(body);
+      if (typeof body.id_token !== "string") {
+        console.warn("[google-auth] refresh response omitted id_token");
+      }
       const refreshedIdentity = keepIdToken(body);
       expired = false;
       const nextRefresh = typeof body.refresh_token === "string" && body.refresh_token !== s.refreshToken ? body.refresh_token : s.refreshToken;
@@ -327,6 +316,11 @@ export async function accessToken(): Promise<string> {
 /** Drops the access token in memory (Google said it no longer works): the next call refreshes. */
 export function forgetAccessToken(): void {
   access = null;
+}
+
+/** Drops the ID token in memory so the next `currentIdToken()` call refreshes once from Google. */
+export function forgetIdToken(): void {
+  idToken = null;
 }
 
 /** A Google ID token good for at least another minute (Rooms signs in to ByTune's server with it). */

@@ -23,7 +23,10 @@
  *    / miniplayer / fullscreen — 16px icons white @70% → white on hover
  */
 import { useEffect, useRef, useState } from "react";
-import { Heart, ListMusic, ListPlus, Loader2, Moon, Play, Users } from "lucide-react";
+import { Airplay, Heart, ListMusic, ListPlus, Loader2, Moon, Play, Users } from "lucide-react";
+import { openNativeRoutePicker } from "../lib/audio";
+import { capabilities, isAppleMobile } from "../lib/platform";
+import { useViewport } from "../lib/viewport";
 import { getMyRoomCapabilities, useRoom } from "../stores/room";
 import { rejoinRoomPlayback } from "../lib/rooms";
 import {
@@ -57,6 +60,9 @@ import { addSongsToPlaylists, newPlaylistWith, toggleLikeSong } from "../lib/dev
 import { FitText } from "./FitText";
 import { SLEEP_MAX_MINUTES, formatSleepLeft, parseSleepMinutes, useSleepTimer } from "../lib/sleepTimer";
 
+/** Buttons are 32px for a mouse, 44px for a finger. */
+const BUTTON_SIZE = isAppleMobile ? "touch-key h-11 w-11" : "h-8 w-8";
+
 /* Transport button — 32×32, 16px glyph, colour-only hover (Spotify). */
 function TransportButton({
   onClick,
@@ -78,7 +84,7 @@ function TransportButton({
       disabled={disabled}
       title={title}
       aria-label={title}
-      className={`relative grid h-8 w-8 place-items-center rounded-full transition-colors ${
+      className={`relative grid ${BUTTON_SIZE} place-items-center rounded-full transition-colors ${
         disabled
           ? "text-ink-faint/35 cursor-not-allowed"
           : active
@@ -118,7 +124,7 @@ function BarButton({
       aria-label={title}
       aria-pressed={menu ? undefined : active}
       aria-haspopup={menu ? "menu" : undefined}
-      className={`relative grid h-8 w-8 place-items-center rounded-full transition-colors ${extra} ${
+      className={`relative grid ${BUTTON_SIZE} shrink-0 place-items-center rounded-full transition-colors ${extra} ${
         active ? "text-ink-hi" : "text-ink-hi/70 hover:text-ink-hi"
       }`}
     >
@@ -207,7 +213,14 @@ function SleepTimerButton() {
   );
 }
 
-export function PlayerBar({ embedded = false }: { embedded?: boolean } = {}) {
+export function PlayerBar({
+  embedded = false,
+  onOpenRightDrawer,
+}: {
+  embedded?: boolean;
+  onOpenRightDrawer?: () => void;
+} = {}) {
+  const { isMedium } = useViewport();
   const track = usePlayer(shownTrack);
   const playing = usePlayer((s) => s.playing);
   const buffering = usePlayer((s) => s.buffering);
@@ -353,9 +366,26 @@ export function PlayerBar({ embedded = false }: { embedded?: boolean } = {}) {
   const Wrapper = embedded ? "div" : "footer";
 
   return (
-    <Wrapper className="shrink-0 z-player bg-base px-2">
+    <Wrapper
+      className="shrink-0 z-player bg-base px-2"
+      style={
+        !embedded && isAppleMobile
+          ? {
+              paddingBottom: "var(--safe-bottom)",
+              paddingLeft: "calc(8px + var(--safe-left))",
+              paddingRight: "calc(8px + var(--safe-right))",
+            }
+          : undefined
+      }
+    >
       <div
-        className="h-[88px] grid grid-cols-[3fr_4fr_3fr] items-center"
+        className={`h-[88px] grid items-center ${
+          isAppleMobile
+            ? "grid-cols-[minmax(0,3fr)_minmax(0,4fr)_minmax(auto,3fr)] gap-3"
+            : isMedium
+              ? "grid-cols-[minmax(0,2.5fr)_minmax(0,4fr)_minmax(0,2.5fr)] gap-2"
+              : "grid-cols-[3fr_4fr_3fr]"
+        }`}
         role={embedded ? undefined : "contentinfo"}
         aria-label={embedded ? undefined : "Now playing bar"}
       >
@@ -411,7 +441,7 @@ export function PlayerBar({ embedded = false }: { embedded?: boolean } = {}) {
               title="Add to playlist"
               aria-label="Add to playlist"
               aria-haspopup="menu"
-              className="ml-4 flex h-8 w-4 shrink-0 items-center justify-center text-ink-dim transition-all hover:scale-105 hover:text-ink-hi active:scale-95"
+              className={`${isAppleMobile ? "touch-key ml-1 h-11 w-11" : "ml-4 h-8 w-4"} flex shrink-0 items-center justify-center text-ink-dim transition-all hover:scale-105 hover:text-ink-hi active:scale-95`}
             >
               {/* Spotify's model: the glyph reflects Liked state, the click
                   always opens the add-to-playlist picker. */}
@@ -421,7 +451,7 @@ export function PlayerBar({ embedded = false }: { embedded?: boolean } = {}) {
         </div>
 
         {/* Centre — [shuffle prev] play [next repeat], disc dead centre. */}
-        <div className="flex h-14 flex-col justify-center gap-2">
+        <div className={`flex flex-col justify-center ${isAppleMobile ? "h-full" : "h-14 gap-2"}`}>
           <div className="flex w-full items-center gap-4">
             <div className="flex flex-1 items-center justify-end gap-2">
               <TransportButton
@@ -454,7 +484,7 @@ export function PlayerBar({ embedded = false }: { embedded?: boolean } = {}) {
                       : "Play"
               }
               aria-label={sittingOut ? "Rejoin room playback" : playing ? "Pause" : "Play"}
-              className={`grid h-8 w-8 shrink-0 place-items-center rounded-full bg-primary text-on-primary transition-transform ${
+              className={`grid ${BUTTON_SIZE} shrink-0 place-items-center rounded-full bg-primary text-on-primary transition-transform ${
                 canUsePlayback ? "hover:scale-[1.06] active:scale-95" : "opacity-40 cursor-not-allowed"
               }`}
             >
@@ -505,7 +535,14 @@ export function PlayerBar({ embedded = false }: { embedded?: boolean } = {}) {
           <BarButton onClick={toggleLyrics} title="Lyrics" active={lyricsCenter}>
             <SpLyrics />
           </BarButton>
-          <BarButton onClick={toggleQueue} title="Queue" active={rightPanel === "queue"}>
+          <BarButton
+            onClick={() => {
+              toggleQueue();
+              if (isMedium && onOpenRightDrawer) onOpenRightDrawer();
+            }}
+            title="Queue"
+            active={rightPanel === "queue"}
+          >
             <SpQueue />
           </BarButton>
           {/* Sitting out quick-rejoin pill */}
@@ -537,7 +574,10 @@ export function PlayerBar({ embedded = false }: { embedded?: boolean } = {}) {
             </button>
           )}
           <BarButton
-            onClick={toggleRoom}
+            onClick={() => {
+              toggleRoom();
+              if (isMedium && onOpenRightDrawer) onOpenRightDrawer();
+            }}
             title={
               viewName === "room"
                 ? "Viewing Room"
@@ -549,21 +589,34 @@ export function PlayerBar({ embedded = false }: { embedded?: boolean } = {}) {
           >
             <Users size={16} strokeWidth={2} />
           </BarButton>
-          {!hideVolumeBar && <VolumeControl VolIcon={VolIcon} />}
-          <BarButton
-            onClick={toggleMiniPlayer}
-            active={pipOpen}
-            title={pipOpen ? "Close Miniplayer" : "Open Miniplayer"}
-            className="ml-2"
-          >
-            <SpMiniplayer />
-          </BarButton>
-          <BarButton
-            onClick={toggleNowPlaying}
-            title={nowPlayingOpen ? "Exit Full screen" : "Enter Full screen"}
-          >
-            {nowPlayingOpen ? <SpExitFullscreen /> : <SpFullscreen />}
-          </BarButton>
+          {!hideVolumeBar && !isAppleMobile && !isMedium && <VolumeControl VolIcon={VolIcon} />}
+          {isAppleMobile && (
+            <BarButton
+              onClick={() => void openNativeRoutePicker()}
+              title="AirPlay & Audio Output"
+            >
+              <Airplay size={16} strokeWidth={2} />
+            </BarButton>
+          )}
+          {capabilities.supportsPipWindow && (
+            <BarButton
+              onClick={toggleMiniPlayer}
+              active={pipOpen}
+              title={pipOpen ? "Close Miniplayer" : "Open Miniplayer"}
+              className="ml-2"
+            >
+              <SpMiniplayer />
+            </BarButton>
+          )}
+          {/* On an iPad the cover opens Now Playing; there's no window to make full screen. */}
+          {!isAppleMobile && (
+            <BarButton
+              onClick={toggleNowPlaying}
+              title={nowPlayingOpen ? "Exit Full screen" : "Enter Full screen"}
+            >
+              {nowPlayingOpen ? <SpExitFullscreen /> : <SpFullscreen />}
+            </BarButton>
+          )}
         </div>
       </div>
     </Wrapper>

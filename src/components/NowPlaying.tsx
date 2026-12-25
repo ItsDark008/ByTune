@@ -26,8 +26,18 @@
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { flushSync } from "react-dom";
-import { ChevronDown, Heart, Music2 } from "lucide-react";
+import { Airplay, ChevronDown, Heart, ListPlus, Loader2, MoreHorizontal, Music2, Play, Users } from "lucide-react";
 import { PlayerBar } from "./PlayerBar";
+import { SeekBar } from "./Controls";
+import { SpNext, SpPause, SpPlay, SpPrev, SpRepeat, SpRepeatOne, SpShuffle } from "./SpotifyIcons";
+import { openNativeRoutePicker } from "../lib/audio";
+import { capabilities, isAppleMobile } from "../lib/platform";
+import { useViewport } from "../lib/viewport";
+import { attachEdgeSwipeBack, triggerLightHaptic } from "../lib/edgeSwipeBack";
+import { trackMenuItems } from "../lib/trackActions";
+import { addSongsToPlaylists } from "../lib/devicePlaylists";
+import { rejoinRoomPlayback } from "../lib/rooms";
+import { getMyRoomCapabilities, useRoom } from "../stores/room";
 import { QueuePanel } from "./RightRail";
 import { LyricsView } from "./SyncedLyrics";
 import { LyricsTiming } from "./LyricsTiming";
@@ -75,12 +85,14 @@ function FsBackdropLayer({
   legacy,
   enter,
   playing,
+  compact = false,
 }: {
   artwork: string | null;
   boost: boolean;
   legacy: boolean;
   enter: boolean;
   playing: boolean;
+  compact?: boolean;
 }) {
   const palette = useArtworkPalette(artwork);
   const floor = rgbOf(palette.background);
@@ -95,7 +107,7 @@ function FsBackdropLayer({
         className="absolute -inset-[20%]"
         clip="parent"
         spec={{
-          ...(artwork && !legacy ? { src: upgradeArtwork(artwork, 1200), blur: 140 } : { blur: 0 }),
+          ...(artwork && !legacy ? { src: upgradeArtwork(artwork, compact ? 600 : 1200), blur: compact ? 64 : 140 } : { blur: 0 }),
           saturate: 1.25,
           brightness: 0.78,
           fit: "cover",
@@ -116,43 +128,45 @@ function FsBackdropLayer({
           ],
         }}
       />
-      {/* Two slow palette glows, light added over the floor; the scrim's share where each sits comes off. */}
-      <DitherGlow
-        className="absolute -inset-[20%] animate-drift"
-        clip="parent"
-        clipMargin={0.1}
-        // CSS owns the timeline: pause preserves its phase, and Priority 2's
-        // inactive !important rule still wins when playback resumes offscreen.
-        style={{ animationPlayState: playing ? "running" : "paused" }}
-        spec={{
-          blur: 0,
-          add: floor,
-          under: [
-            {
-              kind: "radial",
-              cx: 0.8,
-              cy: 0.74,
-              rx: 0.38,
-              ry: 0.4,
-              stops: [
-                { at: 0, color: wash, alpha: (boost ? 0.28 : 0.18) * 0.82 },
-                { at: 0.64, color: wash, alpha: 0 },
-              ],
-            },
-            {
-              kind: "radial",
-              cx: 0.22,
-              cy: 0.22,
-              rx: 0.42,
-              ry: 0.44,
-              stops: [
-                { at: 0, color: accent, alpha: (boost ? 0.24 : 0.15) * 0.91 },
-                { at: 0.66, color: accent, alpha: 0 },
-              ],
-            },
-          ],
-        }}
-      />
+      {/* Two slow palette glows, light added over the floor; omitted on compact/mobile to halve fill rate. */}
+      {!compact && (
+        <DitherGlow
+          className="absolute -inset-[20%] animate-drift"
+          clip="parent"
+          clipMargin={0.1}
+          // CSS owns the timeline: pause preserves its phase, and Priority 2's
+          // inactive !important rule still wins when playback resumes offscreen.
+          style={{ animationPlayState: playing ? "running" : "paused" }}
+          spec={{
+            blur: 0,
+            add: floor,
+            under: [
+              {
+                kind: "radial",
+                cx: 0.8,
+                cy: 0.74,
+                rx: 0.38,
+                ry: 0.4,
+                stops: [
+                  { at: 0, color: wash, alpha: (boost ? 0.28 : 0.18) * 0.82 },
+                  { at: 0.64, color: wash, alpha: 0 },
+                ],
+              },
+              {
+                kind: "radial",
+                cx: 0.22,
+                cy: 0.22,
+                rx: 0.42,
+                ry: 0.44,
+                stops: [
+                  { at: 0, color: accent, alpha: (boost ? 0.24 : 0.15) * 0.91 },
+                  { at: 0.66, color: accent, alpha: 0 },
+                ],
+              },
+            ],
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -167,11 +181,13 @@ function FsBackdrop({
   boost,
   legacy,
   playing,
+  compact = false,
 }: {
   artwork: string | null;
   boost: boolean;
   legacy: boolean;
   playing: boolean;
+  compact?: boolean;
 }) {
   const id = artwork ?? "none";
   const [layers, setLayers] = useState<string[]>([id]);
@@ -194,6 +210,7 @@ function FsBackdrop({
           legacy={legacy}
           enter={i === layers.length - 1}
           playing={playing}
+          compact={compact}
         />
       ))}
     </div>
@@ -323,7 +340,7 @@ function FsLyrics({
   }, [artRef, trackId]);
 
   return (
-    <div ref={panelRef} className="group relative flex-1 min-h-0 flex">
+    <div ref={panelRef} className="group relative flex-1 min-h-0 h-full flex flex-col">
       {/* Same LyricsView the centre pane uses, hero scale — keyed per track
           so the scroll position resets with the song, exactly like
           LyricsCenter. */}
@@ -335,8 +352,28 @@ function FsLyrics({
 /* ================================================================ the view */
 
 export function NowPlaying() {
+  const { isCompact, isMedium, width, orientation, isCompactLandscape } = useViewport();
+  // iPhone and iPad always get the sheet; the fullscreen room below is the desktop's.
+  const useSheet = isAppleMobile || isCompact || (isMedium && width < 900);
+  /** iPad on its side: player and words (or queue) next to each other. */
+  const split = isAppleMobile && !isCompact && orientation === "landscape" && width >= 840;
   const open = useUI((s) => s.nowPlayingOpen);
   const close = useUI((s) => s.toggleNowPlaying);
+  const [sheetTab, setSheetTab] = useState<"player" | "lyrics" | "queue">("player");
+  const sheetRef = useRef<HTMLDivElement | null>(null);
+  const sheetDragStartY = useRef<number | null>(null);
+  const sheetDragStartTs = useRef<number>(0);
+  const roomView = useRoom((s) => s.view);
+  const sittingOut = useRoom((s) => s.sittingOut);
+  const roomCaps = getMyRoomCapabilities(roomView.state, roomView.me);
+  const shuffle = usePlayer((s) => s.shuffle);
+  const repeat = usePlayer((s) => s.repeat);
+  const buffering = usePlayer((s) => s.buffering);
+  const togglePlayback = usePlayer((s) => s.toggle);
+  const toggleShuffle = usePlayer((s) => s.toggleShuffle);
+  const cycleRepeat = usePlayer((s) => s.cycleRepeat);
+  const nextTrack = usePlayer((s) => s.next);
+  const prevTrack = usePlayer((s) => s.prev);
 
   /**
    * Fullscreen transition state machine — enter/exit choreography without
@@ -472,13 +509,26 @@ export function NowPlaying() {
   // The artwork tile the lyrics panel (FsLyrics) measures its anchor against.
   const artRef = useRef<HTMLDivElement | null>(null);
 
+  // Inside the mobile sheet, left-edge swipe-back returns from Lyrics/Queue to Player
+  // without navigating the underlying route.
+  useEffect(() => {
+    if (!open || !useSheet || split || sheetTab === "player") return;
+    const el = sheetRef.current;
+    if (!el) return;
+    return attachEdgeSwipeBack({
+      surfaceEl: el,
+      getAction: () => "nav-back",
+      onCommit: () => setSheetTab("player"),
+    });
+  }, [open, useSheet, split, sheetTab]);
+
   // YouTube's rule: while music plays and the pointer rests, the controls
   // and the cursor go and the room re-centres on the whole screen (the
   // .fs-idle rules in index.css); a move brings them back. Paused, or under
   // a menu or dialog, the controls stay. It holds through the exit fade, so
   // leaving never replays the re-centring.
   const menuOpen = useUI((s) => hasBlockingOverlay(s));
-  const idle = useIdle(mounted && playing && !menuOpen, IDLE_MS, ".fs-chrome");
+  const idle = useIdle(mounted && playing && !menuOpen && !useSheet, IDLE_MS, ".fs-chrome");
   // While the room re-centres, the lyric lines ride their own layer
   // (.fs-moving in index.css): shifted by layout every frame, they would be
   // repainted, blur and all, every frame. Only while moving, since a layer
@@ -498,6 +548,10 @@ export function NowPlaying() {
   const [escToastShown, setEscToastShown] = useState(false);
   useEffect(() => {
     if (!open) return;
+    // Reopened while it was still sliding away: back to where it belongs.
+    sheetDragStartY.current = null;
+    sheetRef.current?.style.removeProperty("transform");
+    sheetRef.current?.style.removeProperty("transition");
     setEscToastShown(true);
     const t = window.setTimeout(() => setEscToastShown(false), 3000);
     return () => window.clearTimeout(t);
@@ -506,6 +560,344 @@ export function NowPlaying() {
   const heroDrag = useDrag({ track: shown ?? { id: "", title: "", artist: "", duration: 0, thumb: "" } });
 
   if (!mounted) return null;
+
+  if (useSheet) {
+    const canPlay = !roomCaps.inRoom || roomCaps.canPlayback || sittingOut;
+    const canSkip = !roomCaps.inRoom || roomCaps.canSkip;
+    const canSeek = !roomCaps.inRoom || roomCaps.canPlayback;
+    const applySheetOffset = (y: number, animate: boolean): void => {
+      const el = sheetRef.current;
+      if (!el) return;
+      el.style.transition = animate ? "transform 260ms cubic-bezier(0.22, 1, 0.36, 1)" : "none";
+      if (y > 0) el.style.transform = `translate3d(0, ${y}px, 0)`;
+      else el.style.removeProperty("transform");
+    };
+    const beginSheetDrag = (e: React.PointerEvent<HTMLDivElement>): void => {
+      if ((e.target as HTMLElement).closest('button, input[type="range"], [role="slider"]')) return;
+      sheetDragStartY.current = e.clientY;
+      sheetDragStartTs.current = e.timeStamp || performance.now();
+      e.currentTarget.setPointerCapture?.(e.pointerId);
+    };
+    const moveSheetDrag = (e: React.PointerEvent<HTMLDivElement>): void => {
+      if (sheetDragStartY.current === null) return;
+      applySheetOffset(Math.max(0, e.clientY - sheetDragStartY.current), false);
+    };
+    const endSheetDrag = (e: React.PointerEvent<HTMLDivElement>): void => {
+      if (sheetDragStartY.current === null) return;
+      const dy = e.clientY - sheetDragStartY.current;
+      const dt = Math.max(1, (e.timeStamp || performance.now()) - sheetDragStartTs.current);
+      sheetDragStartY.current = null;
+      // Let go far or fast enough, the sheet carries on down from the finger (.np-sheet.is-exiting).
+      if (e.type !== "pointercancel" && (dy > 96 || (dy > 36 && dy / dt > 0.45))) close();
+      else applySheetOffset(0, true);
+    };
+    const sheetDrag = {
+      onPointerDown: beginSheetDrag,
+      onPointerMove: moveSheetDrag,
+      onPointerUp: endSheetDrag,
+      onPointerCancel: endSheetDrag,
+    };
+
+    // Side by side the player is always there, so only what's beside it is chosen.
+    const tabs = split ? (["lyrics", "queue"] as const) : (["player", "lyrics", "queue"] as const);
+    const shownTab = split && sheetTab === "player" ? "lyrics" : sheetTab;
+    const small = isCompactLandscape;
+
+    const artwork = shown && (
+      <div
+        ref={artRef}
+        className={`np-art relative aspect-square rounded-2xl overflow-hidden shadow-art art-hairline bg-white/[0.04] ${
+          playing ? "" : "is-resting"
+        }`}
+        // The cover the rest of the app already loaded, until the big one is here.
+        style={shown.thumb ? { background: `center / cover url(${JSON.stringify(upgradeArtwork(shown.thumb))})` } : undefined}
+      >
+        {canvasUrl && animatedCanvas ? (
+          <>
+            <img src={upgradeArtwork(shown.thumb, 1200)} alt="" className="absolute inset-0 w-full h-full object-cover" />
+            <video
+              key={canvasUrl}
+              ref={canvasVideoRef}
+              src={canvasFragmented ? undefined : canvasUrl}
+              loop={!canvasFragmented}
+              muted
+              playsInline
+              className="relative w-full h-full object-cover"
+            />
+          </>
+        ) : shown.thumb ? (
+          <img
+            key={shown.id}
+            src={upgradeArtwork(shown.thumb, 1200)}
+            alt=""
+            draggable={false}
+            className="w-full h-full object-cover animate-art-in"
+          />
+        ) : (
+          <div className="w-full h-full grid place-items-center">
+            <Music2 className="w-14 h-14 text-white/35" />
+          </div>
+        )}
+      </div>
+    );
+
+    const roundButton = "w-11 h-11 shrink-0 grid place-items-center rounded-full bg-white/[0.08] active:scale-90 active:bg-white/[0.16] transition-transform";
+    const modeButton = (on: boolean): string =>
+      `np-key w-11 h-11 grid place-items-center rounded-full active:scale-90 transition-transform disabled:opacity-35 ${
+        on ? "is-on text-white" : "text-white/55"
+      }`;
+    const skipButton = "np-key is-skip w-14 h-14 grid place-items-center rounded-full text-white active:scale-90 transition-transform disabled:opacity-35";
+
+    const controls = shown && (
+      <div className={`np-controls w-full ${small ? "is-small" : ""}`}>
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="min-w-0 flex-1">
+            <div className={`font-display font-bold tracking-tight text-white truncate ${small ? "text-[19px]" : "text-[22px]"}`}>
+              {shortTitle(shown.title)}
+            </div>
+            <div className={`text-white/65 truncate mt-0.5 ${small ? "text-[14px]" : "text-[16px]"}`}>{shown.artist}</div>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              triggerLightHaptic();
+              toggleLikeSong(shown);
+            }}
+            aria-pressed={liked}
+            aria-label={liked ? "Remove from Liked Songs" : "Add to Liked Songs"}
+            className={`${roundButton} text-white`}
+          >
+            <Heart className={`w-5 h-5 ${liked ? "fill-white" : ""}`} />
+          </button>
+          <button
+            type="button"
+            onClick={() => useUI.getState().openPlaylistPicker([shown])}
+            aria-label="Add to playlist"
+            className={`${roundButton} text-white/85`}
+          >
+            <ListPlus className="w-5 h-5" />
+          </button>
+        </div>
+
+        <SeekBar thin={small} disabled={!canSeek} disabledTitle="Only the host or DJs can seek in this room" />
+
+        <div className="flex items-center justify-between">
+          <button
+            type="button"
+            onClick={toggleShuffle}
+            disabled={roomCaps.inRoom}
+            aria-pressed={!roomCaps.inRoom && shuffle}
+            aria-label="Toggle Shuffle"
+            className={modeButton(!roomCaps.inRoom && shuffle)}
+          >
+            <SpShuffle />
+          </button>
+          <button
+            type="button"
+            onClick={() => prevTrack()}
+            disabled={roomCaps.inRoom && !roomCaps.canPlayback}
+            aria-label="Previous track"
+            className={skipButton}
+          >
+            <SpPrev />
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              if (!canPlay) return;
+              triggerLightHaptic();
+              if (sittingOut) rejoinRoomPlayback();
+              else togglePlayback();
+            }}
+            disabled={!canPlay}
+            aria-label={sittingOut ? "Rejoin room playback" : playing ? "Pause" : "Play"}
+            className={`np-key is-play grid place-items-center rounded-full bg-white text-black active:scale-95 transition-transform disabled:opacity-40 ${
+              small ? "w-14 h-14" : "w-[68px] h-[68px]"
+            }`}
+          >
+            {buffering ? <Loader2 className="animate-spin" /> : playing ? <SpPause /> : <SpPlay />}
+          </button>
+          <button type="button" onClick={() => nextTrack(true)} disabled={!canSkip} aria-label="Next track" className={skipButton}>
+            <SpNext />
+          </button>
+          <button
+            type="button"
+            onClick={cycleRepeat}
+            disabled={roomCaps.inRoom}
+            aria-pressed={!roomCaps.inRoom && repeat !== "off"}
+            aria-label="Cycle Repeat"
+            className={modeButton(!roomCaps.inRoom && repeat !== "off")}
+          >
+            {repeat === "one" ? <SpRepeatOne /> : <SpRepeat />}
+          </button>
+        </div>
+
+        {(!small || roomView.state) && (
+          <div className="flex items-center justify-center gap-3">
+            {capabilities.usesNativeRoutePicker && !small && (
+              <button
+                type="button"
+                onClick={() => void openNativeRoutePicker()}
+                aria-label="AirPlay and audio output"
+                className="w-11 h-11 grid place-items-center rounded-full text-white/65 active:scale-90 transition-transform"
+              >
+                <Airplay className="w-5 h-5" />
+              </button>
+            )}
+            {roomView.state && (
+              <button
+                type="button"
+                onClick={() => {
+                  close();
+                  useUI.getState().navigate({ name: "room" });
+                }}
+                aria-label={`Open the room, ${roomView.state.members.length} listening`}
+                className="inline-flex items-center gap-1.5 px-4 h-11 rounded-full bg-white/[0.08] text-[14px] font-semibold text-white/90 active:bg-white/[0.16]"
+              >
+                <Users className="w-4 h-4" />
+                <span className="tabular-nums">{roomView.state.members.length}</span>
+              </button>
+            )}
+            {sittingOut && (
+              <button
+                type="button"
+                onClick={rejoinRoomPlayback}
+                className="inline-flex items-center gap-1.5 px-4 h-11 rounded-full bg-white text-black text-[14px] font-semibold active:scale-95 transition-transform"
+              >
+                <Play className="w-3.5 h-3.5 fill-current" />
+                <span>Rejoin</span>
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    );
+
+    const words = track && shown && (
+      <div className={`flex-1 min-h-0 w-full mx-auto max-w-[720px] flex flex-col pb-3 ${split ? "" : "px-5"}`}>
+        <div className="shrink-0 flex items-center justify-between gap-3 pb-2">
+          {!split && (
+            <div className="min-w-0">
+              <div className="text-[15px] font-bold text-white truncate">{shortTitle(shown.title)}</div>
+              <div className="text-[13px] text-white/60 truncate">{shown.artist}</div>
+            </div>
+          )}
+          <LyricsTiming trackId={track.id} className="ml-auto shrink-0" />
+        </div>
+        <FsLyrics artRef={artRef} trackId={track.id} lyrics={lyrics} loading={lyricsLoading} offset={lyricsOffset} />
+      </div>
+    );
+    const upNext = (
+      <div className="flex-1 min-h-0 w-full mx-auto max-w-[720px] flex flex-col px-2 pb-2">
+        <QueuePanel onClose={() => setSheetTab("player")} />
+      </div>
+    );
+
+    return (
+      <div ref={sheetRef} className={`np-sheet fixed inset-0 z-fullscreen overflow-hidden bg-base ${exiting ? "is-exiting" : ""}`}>
+        <FsBackdrop artwork={shown?.thumb ?? null} boost={boost} legacy={legacyMesh} playing={playing} compact />
+        <div
+          className="relative h-full flex flex-col"
+          style={{
+            paddingTop: "var(--safe-top)",
+            paddingBottom: "var(--safe-bottom)",
+            paddingLeft: "var(--safe-left)",
+            paddingRight: "var(--safe-right)",
+          }}
+        >
+          {/* Sheet grabber + header */}
+          <div className="shrink-0 touch-none" {...sheetDrag}>
+            <div className={`${small ? "pt-1.5" : "pt-2 pb-1"} flex justify-center`}>
+              <span className="w-9 h-[5px] rounded-full bg-white/30" />
+            </div>
+            <div className={`${small ? "h-11" : "h-12"} px-3 flex items-center justify-between gap-2`}>
+              <button
+                type="button"
+                onClick={close}
+                aria-label="Close Now Playing"
+                className="w-11 h-11 shrink-0 grid place-items-center rounded-full text-white/80 active:bg-white/10"
+              >
+                <ChevronDown className="w-6 h-6" />
+              </button>
+
+              <div className="flex items-center p-1 rounded-full bg-white/[0.09]">
+                {tabs.map((tab) => (
+                  <button
+                    key={tab}
+                    type="button"
+                    onClick={() => {
+                      triggerLightHaptic();
+                      setSheetTab(tab);
+                    }}
+                    aria-pressed={shownTab === tab}
+                    className={`np-tab relative min-w-[76px] px-3.5 h-8 rounded-full text-[13px] font-semibold capitalize transition-colors ${
+                      shownTab === tab ? "bg-white/[0.2] text-white" : "text-white/60"
+                    }`}
+                  >
+                    {tab}
+                  </button>
+                ))}
+              </div>
+
+              <button
+                type="button"
+                disabled={!shown}
+                onClick={(e) => {
+                  if (!shown) return;
+                  const r = e.currentTarget.getBoundingClientRect();
+                  useUI.getState().openContextMenu(r.right, r.bottom + 4, trackMenuItems(shown), { alignRight: true });
+                }}
+                aria-label="More track options"
+                className="w-11 h-11 shrink-0 grid place-items-center rounded-full text-white/80 active:bg-white/10 disabled:opacity-30"
+              >
+                <MoreHorizontal className="w-5 h-5" />
+              </button>
+            </div>
+          </div>
+
+          {!track || !shown ? (
+            <div className="flex-1 grid place-items-center px-6">
+              <div className="text-center">
+                <div className="w-16 h-16 rounded-[18px] glass grid place-items-center mx-auto mb-4">
+                  <Music2 className="w-7 h-7 text-white/55" />
+                </div>
+                <p className="text-[15px] text-white/85">Nothing playing yet</p>
+                <p className="text-[14px] text-white/55 mt-1">Play something and it will show up here.</p>
+              </div>
+            </div>
+          ) : split ? (
+            /* iPad on its side: the player on the left, the words or the queue always beside it. */
+            <div className="flex-1 min-h-0 grid grid-cols-2 gap-10 px-10 pb-6">
+              <div className="np-split min-w-0 min-h-0 flex flex-col items-center justify-center gap-8 touch-none" {...sheetDrag}>
+                {artwork}
+                {controls}
+              </div>
+              <div className="min-w-0 min-h-0 flex flex-col">{shownTab === "queue" ? upNext : words}</div>
+            </div>
+          ) : shownTab === "lyrics" ? (
+            words
+          ) : shownTab === "queue" ? (
+            upNext
+          ) : small ? (
+            <div className="flex-1 min-h-0 flex items-center gap-7 px-6 pb-2 overflow-hidden">
+              <div className="shrink-0 touch-none" {...sheetDrag}>
+                {artwork}
+              </div>
+              <div className="flex-1 min-w-0">{controls}</div>
+            </div>
+          ) : (
+            <div className="np-portrait flex-1 min-h-0 w-full mx-auto flex flex-col px-6 pb-3">
+              {/* The room round the cover takes the swipe down too. */}
+              <div className="flex-1 min-h-0 flex items-center justify-center py-3 touch-none" {...sheetDrag}>
+                {artwork}
+              </div>
+              {controls}
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div

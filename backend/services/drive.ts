@@ -5,6 +5,7 @@
  * Every call carries a fresh access token (google-auth.ts). Google's "slow down" answers (429, 5xx
  * and the rate-limit 403s) are retried with exponential backoff; a 401 refreshes the token once.
  */
+import { concatBytes, runtimeFetch, utf8Encode } from "../runtime/iso";
 import * as google from "./google-auth";
 
 const base = {
@@ -55,7 +56,7 @@ async function call(method: string, url: string, init: { body?: BodyInit; header
     const token = await google.accessToken();
     let res: Response;
     try {
-      res = await fetch(url, {
+      res = await runtimeFetch(url, {
         method,
         headers: { Authorization: `Bearer ${token}`, ...init.headers },
         body: init.body,
@@ -110,30 +111,30 @@ export async function getFile(id: string, fields = FILE_FIELDS): Promise<DriveFi
 }
 
 /** One file's content. */
-export async function download(id: string): Promise<Buffer> {
-  return Buffer.from(await (await call("GET", `${base.api}/files/${encodeURIComponent(id)}?alt=media`)).arrayBuffer());
+export async function download(id: string): Promise<Uint8Array> {
+  return new Uint8Array(await (await call("GET", `${base.api}/files/${encodeURIComponent(id)}?alt=media`)).arrayBuffer());
 }
 
 /** Metadata and content in one request (Drive's multipart upload). */
-function multipart(metadata: object, content: Buffer): { body: ArrayBuffer; type: string } {
+function multipart(metadata: object, content: Uint8Array): { body: ArrayBuffer; type: string } {
   const boundary = `bytune-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
-  const body = Buffer.concat([
-    Buffer.from(`--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(metadata)}\r\n--${boundary}\r\nContent-Type: application/octet-stream\r\n\r\n`),
+  const body = concatBytes(
+    utf8Encode(`--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(metadata)}\r\n--${boundary}\r\nContent-Type: application/octet-stream\r\n\r\n`),
     content,
-    Buffer.from(`\r\n--${boundary}--`),
-  ]);
+    utf8Encode(`\r\n--${boundary}--`),
+  );
   return { body: body.buffer.slice(body.byteOffset, body.byteOffset + body.byteLength) as ArrayBuffer, type: `multipart/related; boundary=${boundary}` };
 }
 
 /** A new file in the app folder. */
-export async function createFile(name: string, content: Buffer, appProperties?: Record<string, string>): Promise<DriveFile> {
+export async function createFile(name: string, content: Uint8Array, appProperties?: Record<string, string>): Promise<DriveFile> {
   const { body, type } = multipart({ name, parents: ["appDataFolder"], mimeType: "application/octet-stream", ...(appProperties ? { appProperties } : {}) }, content);
   const res = await call("POST", `${base.upload}/files?uploadType=multipart&fields=${encodeURIComponent(FILE_FIELDS)}`, { body, headers: { "Content-Type": type } });
   return (await res.json()) as DriveFile;
 }
 
 /** New content and/or properties for a file (properties not named are kept). */
-export async function updateFile(id: string, change: { content?: Buffer; appProperties?: Record<string, string> }): Promise<DriveFile> {
+export async function updateFile(id: string, change: { content?: Uint8Array; appProperties?: Record<string, string> }): Promise<DriveFile> {
   const metadata = change.appProperties ? { appProperties: change.appProperties } : {};
   if (change.content) {
     const { body, type } = multipart(metadata, change.content);

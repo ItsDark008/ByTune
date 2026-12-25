@@ -67,7 +67,7 @@ test("same-file writes commit in invocation order and snapshot mutable input", a
     module, exports: module.exports, setTimeout, console,
     require(name) {
       if (name === "../host") { const __e = { app: { getPath: () => dir } }; return { hostApp: __e.app, hostSafeStorage: __e.safeStorage, hostShell: __e.shell, hostDialog: __e.dialog, hostNativeImage: __e.nativeImage, hostSession: __e.session }; }
-      if (name === "fs") return fakeFs;
+      if (name === "fs" || name === "node:fs") return fakeFs;
       return require(name);
     },
   });

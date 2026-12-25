@@ -27,6 +27,12 @@ html.intro #intro {
   z-index: 2147483647;
   display: grid;
   place-items: center;
+  overflow: hidden;
+  padding:
+    var(--safe-top, env(safe-area-inset-top, 0px))
+    calc(16px + var(--safe-right, env(safe-area-inset-right, 0px)))
+    var(--safe-bottom, env(safe-area-inset-bottom, 0px))
+    calc(16px + var(--safe-left, env(safe-area-inset-left, 0px)));
   -webkit-app-region: drag;
 }
 
@@ -75,12 +81,15 @@ html.intro:not(.intro-wait) #intro {
 }
 
 /* The brand kit's tile-beside-wordmark lockup (01_Logo/alternate-badge): the wordmark 0.729 of the tile
-   tall (--word wide), 0.387 of it away (--gap), centred on it. */
+   tall (--word wide), 0.387 of it away (--gap), centred on it. Scales smoothly from --tile so narrow
+   phone viewports and Slide Over keep the entire lockup centered with safe-area padding. */
 .intro-lockup {
-  --gap: 37px;
-  --word: 268.5px;
+  --tile: clamp(44px, min(18vw, 18vh), 96px);
+  --gap: calc(var(--tile) * 0.3854);
+  --word: calc(var(--tile) * 2.7969);
   display: flex;
   align-items: center;
+  max-width: 100%;
 }
 
 /* How far right of its place the shell sits (intro-settle eases it). */
@@ -99,22 +108,21 @@ html.intro:not(.intro-wait) #intro {
   display: grid;
   flex: none;
   place-items: center;
-  width: 96px;
-  height: 96px;
+  width: var(--tile);
+  height: var(--tile);
   translate: var(--slide) 0;
   animation: intro-settle 0.65s linear 2.05s both;
 }
 
-/* The logo shell: 24px corners, black to graphite top to bottom, a 10% white outline (the gradient
-   spans it) and a soft shadow, popping in with its spring. Its own layer, so the
-   spark at its centre shows at full strength as it pops and the exit can fade it and fly the mark alone. */
+/* The logo shell: 24px corners at full 96px scale, black to graphite top to bottom, a 10% white outline
+   (the gradient spans it) and a soft shadow, popping in with its spring. */
 .intro-tile::before {
   content: "";
   position: absolute;
   inset: 0;
   z-index: -1;
   border: 1px solid rgb(255 255 255 / 0.1);
-  border-radius: 24px;
+  border-radius: calc(var(--tile) * 0.25);
   background: linear-gradient(180deg, #000000 0%, #151718 100%) border-box;
   box-shadow:
     0 20px 25px -5px rgb(0 0 0 / 0.2),
@@ -128,12 +136,13 @@ html.intro:not(.intro-wait) #intro {
   position: relative;
   display: block;
   padding-left: var(--gap);
+  min-width: 0;
 }
 
 .intro-word svg {
   display: block;
   width: var(--word);
-  height: 70px;
+  height: calc(var(--tile) * 0.7292);
   overflow: visible;
 }
 
@@ -204,6 +213,40 @@ html.intro:not(.intro-wait) #intro {
   }
 }
 
+/* iOS / iPadOS WKWebView: animate strictly on GPU transform/opacity instead of main-thread @property --slide. */
+html.intro-gpu .intro-tile {
+  translate: none;
+  animation: intro-settle-gpu 0.65s cubic-bezier(0.22, 1, 0.36, 1) 1.15s both;
+}
+
+html.intro-gpu .intro-l {
+  animation: intro-rise-gpu 0.55s cubic-bezier(0.22, 1, 0.36, 1) calc(1.38s + var(--i) * 0.045s) both;
+}
+
+html.intro-gpu .intro-mark {
+  animation: intro-breathe 1.8s ease-in-out 2.2s infinite;
+}
+
+@keyframes intro-settle-gpu {
+  from {
+    transform: translate3d(calc((var(--gap) + var(--word)) / 2), 0, 0);
+  }
+  to {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes intro-rise-gpu {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 170px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
 /* With reduced motion the logo shows as it ends: no pop, slide, rise or breathing, and no light show
    (public/intro.js). The darkening over the glass stays, a fade rather than a move. */
 @media (prefers-reduced-motion: reduce) {
@@ -217,20 +260,20 @@ html.intro:not(.intro-wait) #intro {
    starting up on this page's main thread can't stall it; public/intro.js starts it. The SVG mark is the logo
    as it ends: shown instead when there's no light show (reduced motion, or the worker didn't start). ---- */
 
-/* Centred on the shell and 240px across, so the ring and its glow fit. Its pixels are the screen's. */
+/* Centred on the shell and 2.5x across (240px at 96px), so the ring and its glow fit. */
 .intro-light {
   position: absolute;
-  top: -72px;
-  left: -72px;
-  width: 240px;
-  height: 240px;
+  top: calc(var(--tile) * -0.75);
+  left: calc(var(--tile) * -0.75);
+  width: calc(var(--tile) * 2.5);
+  height: calc(var(--tile) * 2.5);
   pointer-events: none;
 }
 
 .intro-mark {
   position: relative;
-  width: 96px;
-  height: 96px;
+  width: var(--tile);
+  height: var(--tile);
   overflow: visible;
 }
 

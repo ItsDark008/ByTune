@@ -17,9 +17,9 @@
  * leak from account A into account B. Guest → first account keeps local
  * data and migrates it up.
  */
+import { ensureDefaultRuntime } from "#runtime-default";
 import { hostApp as app } from "../host";
-import * as fs from "fs";
-import * as path from "path";
+import { pathJoin } from "../runtime/iso";
 import * as persist from "./persist";
 import { serializeData } from "./data-transition";
 import { validateCloudRows } from "./cloud-payload";
@@ -497,8 +497,8 @@ function mergeStore(name: string, local: unknown, remote: unknown, localDevice =
 }
 
 async function backupsDir(): Promise<string> {
-  const dir = path.join(app.getPath("userData"), "data", "backups");
-  await fs.promises.mkdir(dir, { recursive: true });
+  const dir = pathJoin(app.getPath("userData"), "data", "backups");
+  await ensureDefaultRuntime().fs.mkdir(dir, true);
   return dir;
 }
 
@@ -539,17 +539,19 @@ export function settleWrite(name: string, data: unknown): unknown {
 
 async function backupStore(name: string, data: unknown): Promise<void> {
   try {
+    const rfs = ensureDefaultRuntime().fs;
     const dir = await backupsDir();
-    const file = path.join(dir, `${name}-${new Date().toISOString().replace(/[:.]/g, "-")}.json`);
-    await fs.promises.writeFile(file, JSON.stringify(data), "utf-8");
+    const file = pathJoin(dir, `${name}-${new Date().toISOString().replace(/[:.]/g, "-")}.json`);
+    await rfs.writeFile(file, JSON.stringify(data));
     // Bound the snapshot directory: every merged store writes a file per sync,
     // so an adversarial account that flips values on each pull would otherwise
     // grow it indefinitely. Keep the newest few per store.
     const prefix = `${name}-`;
-    const siblings = (await fs.promises.readdir(dir)).filter((f) => f.startsWith(prefix) && f.endsWith(".json")).sort();
+    const entries = rfs.readdir ? await rfs.readdir(dir) : rfs.readdirSync(dir);
+    const siblings = entries.filter((f) => f.startsWith(prefix) && f.endsWith(".json")).sort();
     for (const stale of siblings.slice(0, Math.max(0, siblings.length - 5))) {
       try {
-        await fs.promises.unlink(path.join(dir, stale));
+        await rfs.unlink(pathJoin(dir, stale));
       } catch {
         /* best effort */
       }

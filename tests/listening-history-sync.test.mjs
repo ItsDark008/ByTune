@@ -130,7 +130,7 @@ test("fitForSync drops the oldest months until the payload fits the cloud cap", 
       b.onResolve({ filter: /^\.\.\/host$/ }, () => ({ path: "../host", namespace: "stub" }));
       b.onLoad({ filter: /.*/, namespace: "stub" }, (a) => ({
         contents: a.path === "../host"
-          ? 'export const hostApp = { getPath: () => { throw new Error("no filesystem"); } };'
+          ? 'export const hostApp = { getPath: () => { throw new Error("no filesystem"); } }; export const hostConfig = () => ({ paths: { userData: "" }, locale: "en-US", countryCode: "", version: "1.5.0", isPackaged: false }); export const isEncryptionAvailable = () => false; export const encryptBuffer = () => { throw new Error("no crypto"); }; export const decryptBuffer = () => { throw new Error("no crypto"); };'
           : 'export const readData = () => null; export const writeData = async () => {}; export const writeDataSync = () => {};',
         loader: "js" }));
     }}],

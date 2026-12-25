@@ -1,11 +1,13 @@
 /** JSON file persistence for renderer stores (userData/data/<name>.json). */
+import { ensureDefaultRuntime } from "#runtime-default";
 import { hostApp as app } from "../host";
-import * as fs from "fs";
-import * as path from "path";
+import { pathJoin } from "../runtime/iso";
+
+const rfs = () => ensureDefaultRuntime().fs;
 
 function dataDir(): string {
-  const dir = path.join(app.getPath("userData"), "data");
-  fs.mkdirSync(dir, { recursive: true });
+  const dir = pathJoin(app.getPath("userData"), "data");
+  rfs().mkdirSync(dir, true);
   sweepTmpFiles(dir);
   return dir;
 }
@@ -21,10 +23,10 @@ function sweepTmpFiles(dir: string): void {
   if (now - lastSweep < 5 * 60 * 1000) return;
   lastSweep = now;
   try {
-    for (const f of fs.readdirSync(dir)) {
-      if (f.endsWith(".tmp") && !activeTemps.has(path.join(dir, f))) {
+    for (const f of rfs().readdirSync(dir)) {
+      if (f.endsWith(".tmp") && !activeTemps.has(pathJoin(dir, f))) {
         try {
-          fs.unlinkSync(path.join(dir, f));
+          rfs().unlinkSync(pathJoin(dir, f));
         } catch {
           /* ignore */
         }
@@ -45,8 +47,8 @@ const BACKED_UP_STORES = new Set(["google-auth", "rooms-auth", "auth", "spotify"
 
 function tryReadJson(file: string): { ok: true; value: unknown } | { ok: false } {
   try {
-    if (!fs.existsSync(file)) return { ok: false };
-    const raw = fs.readFileSync(file, "utf-8");
+    if (!rfs().existsSync(file)) return { ok: false };
+    const raw = rfs().readTextSync(file);
     if (!raw.trim()) return { ok: false };
     return { ok: true, value: JSON.parse(raw) };
   } catch {
@@ -56,7 +58,7 @@ function tryReadJson(file: string): { ok: true; value: unknown } | { ok: false }
 
 export function readData(name: string): unknown {
   const clean = safeName(name);
-  const file = path.join(dataDir(), `${clean}.json`);
+  const file = pathJoin(dataDir(), `${clean}.json`);
   const primary = tryReadJson(file);
   if (primary.ok) return primary.value;
   if (BACKED_UP_STORES.has(clean)) {
@@ -65,7 +67,7 @@ export function readData(name: string): unknown {
     if (backup.ok) {
       // Self-heal the primary file from the last known good backup.
       try {
-        fs.copyFileSync(bak, file);
+        rfs().copyFileSync(bak, file);
       } catch {
         /* ignore */
       }
@@ -81,7 +83,7 @@ function updateAuthBackup(file: string, json: string, keepBackup: boolean): void
   // Explicit clear (e.g. signOut writing `null`) must also remove the backup so sign-out sticks.
   if (json === "null") {
     try {
-      fs.unlinkSync(bak);
+      rfs().unlinkSync(bak);
     } catch {
       /* absent */
     }
@@ -90,7 +92,7 @@ function updateAuthBackup(file: string, json: string, keepBackup: boolean): void
   // Preserve the previous valid primary file as `.bak` before replacing it.
   if (tryReadJson(file).ok) {
     try {
-      fs.copyFileSync(file, bak);
+      rfs().copyFileSync(file, bak);
     } catch {
       /* best effort */
     }
@@ -106,22 +108,22 @@ async function writeAtomic(file: string, json: string, current: () => boolean, k
   const tmp = `${file}.${Date.now()}.${Math.random().toString(36).slice(2, 8)}.tmp`;
   activeTemps.add(tmp);
   try {
-    await fs.promises.writeFile(tmp, json, "utf-8");
+    await rfs().writeFile(tmp, json);
     updateAuthBackup(file, json, keepBackup);
     for (let attempt = 0; attempt < 4; attempt++) {
       if (!current()) return;
       try {
         // No asynchronous OS commit may outlive this generation check and
         // overwrite a newer synchronous shutdown write (or a reset).
-        fs.renameSync(tmp, file);
+        rfs().renameSync(tmp, file);
         return;
       } catch {
         await new Promise((r) => setTimeout(r, 40 * (attempt + 1)));
       }
     }
-    if (current()) fs.copyFileSync(tmp, file);
+    if (current()) rfs().copyFileSync(tmp, file);
   } finally {
-    try { await fs.promises.unlink(tmp); } catch { /* absent after rename */ }
+    try { await rfs().unlink(tmp); } catch { /* absent after rename */ }
     activeTemps.delete(tmp);
   }
 }
@@ -142,7 +144,7 @@ export async function writeData(name: string, data: unknown): Promise<void> {
   if (resetting) throw new Error("App data reset in progress");
   const clean = safeName(name);
   const dir = dataDir();
-  const file = path.join(dir, `${clean}.json`);
+  const file = pathJoin(dir, `${clean}.json`);
   const keepBackup = BACKED_UP_STORES.has(clean);
   // Capture mutable callers (notably sync-meta) before waiting for disk.
   const json = JSON.stringify(data);
@@ -169,26 +171,26 @@ export function writeDataSync(name: string, data: unknown): void {
   if (resetting) throw new Error("App data reset in progress");
   const clean = safeName(name);
   const dir = dataDir();
-  const file = path.join(dir, `${clean}.json`);
+  const file = pathJoin(dir, `${clean}.json`);
   const json = JSON.stringify(data);
   // Invalidate older queued/in-flight snapshots. Async writes only prepare
   // temp files off-thread; their generation check + commit is synchronous.
   syncVersions.set(file, (syncVersions.get(file) ?? 0) + 1);
   const tmp = `${file}.${Date.now()}.${Math.random().toString(36).slice(2, 8)}.tmp`;
   try {
-    fs.writeFileSync(tmp, json, "utf-8");
+    rfs().writeFileSync(tmp, json);
     updateAuthBackup(file, json, BACKED_UP_STORES.has(clean));
     try {
-      fs.renameSync(tmp, file);
+      rfs().renameSync(tmp, file);
     } catch {
       try {
-        fs.copyFileSync(tmp, file);
+        rfs().copyFileSync(tmp, file);
       } catch {
-        fs.writeFileSync(file, json, "utf-8");
+        rfs().writeFileSync(file, json);
       }
     }
   } finally {
-    try { fs.unlinkSync(tmp); } catch { /* absent after rename */ }
+    try { rfs().unlinkSync(tmp); } catch { /* absent after rename */ }
   }
 }
 
@@ -240,24 +242,24 @@ export async function resetAppData(): Promise<void> {
         "home-engagement",
       ]);
       // Enumerate after draining so every ownership archive is accounted for.
-      for (const f of fs.readdirSync(dir)) {
+      for (const f of rfs().readdirSync(dir)) {
         if (f.startsWith("owner-") && f.endsWith(".json")) names.add(f.slice(0, -5));
       }
       for (const name of names) {
         for (const ext of [".json", ".json.bak"]) {
           try {
-            await fs.promises.unlink(path.join(dir, `${name}${ext}`));
+            await rfs().unlink(pathJoin(dir, `${name}${ext}`));
           } catch (err) {
-            if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+            if ((err as { code?: string }).code !== "ENOENT") throw err;
           }
         }
       }
       // Do not report success for an incomplete reset (e.g. a locked file).
-      await fs.promises.rm(path.join(dir, "stats"), { recursive: true, force: true });
+      await rfs().rm(pathJoin(dir, "stats"), { recursive: true, force: true });
       // Pre-merge cloud snapshots hold account-owned payloads; a reset must
       // not leave them recoverable on disk.
-      await fs.promises.rm(path.join(dir, "backups"), { recursive: true, force: true });
-      await fs.promises.rm(path.join(app.getPath("userData"), "local-art"), { recursive: true, force: true });
+      await rfs().rm(pathJoin(dir, "backups"), { recursive: true, force: true });
+      await rfs().rm(pathJoin(app.getPath("userData"), "local-art"), { recursive: true, force: true });
     } finally {
       // Invalidate every async write captured before the reset. They must
       // not resurrect pre-reset content; new writes are accepted again.
@@ -275,20 +277,21 @@ export async function resetAppData(): Promise<void> {
  * install's userData location on first boot.
  */
 export function migrateLegacyData(): void {
+  if (!ensureDefaultRuntime().capabilities.supportsSidecar) return;
   try {
     const current = dataDir();
     const legacyRoot = app.getPath("appData");
     for (const legacyName of ["EDITH Music"]) {
-      const legacyDir = path.join(legacyRoot, legacyName, "data");
-      if (path.resolve(legacyDir) === path.resolve(current)) continue;
-      if (!fs.existsSync(legacyDir)) continue;
-      const existing = fs.readdirSync(current).filter((f) => f.endsWith(".json"));
+      const legacyDir = pathJoin(legacyRoot, legacyName, "data");
+      if (legacyDir === current) continue;
+      if (!rfs().existsSync(legacyDir)) continue;
+      const existing = rfs().readdirSync(current).filter((f) => f.endsWith(".json"));
       if (existing.length > 0) return; // already has data — never overwrite
-      for (const f of fs.readdirSync(legacyDir)) {
+      for (const f of rfs().readdirSync(legacyDir)) {
         if (!f.endsWith(".json")) continue;
-        const src = path.join(legacyDir, f);
+        const src = pathJoin(legacyDir, f);
         try {
-          fs.copyFileSync(src, path.join(current, f));
+          rfs().copyFileSync(src, pathJoin(current, f));
         } catch {
           /* skip unreadable file */
         }

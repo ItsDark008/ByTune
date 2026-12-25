@@ -9,6 +9,8 @@ import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSPropert
 import { createPortal } from "react-dom";
 import { Check, ChevronRight } from "lucide-react";
 import { Artwork } from "./primitives";
+import { ActionSheet } from "./mobile/ActionSheet";
+import { useViewport } from "../lib/viewport";
 import { useUI, type ContextMenuState, type MenuItem, type MenuSubject } from "../stores/ui";
 import { CoverLight, MovingLightPaint } from "./RowLight";
 import { SoftShadow } from "./SoftShadow";
@@ -286,6 +288,7 @@ function Submenu({
 }
 
 export function ContextMenu() {
+  const { isCompact } = useViewport();
   const menu = useUI((s) => s.contextMenu);
   const close = useUI((s) => s.closeContextMenu);
   const ref = useRef<HTMLDivElement | null>(null);
@@ -437,6 +440,9 @@ export function ContextMenu() {
   }, [menu, close, sub]);
 
   if (!menu) return null;
+  if (isCompact) {
+    return <ActionSheet menu={menu} onClose={close} />;
+  }
   let sheet = sheets.current.get(menu);
   if (sheet === undefined) {
     sheet = ++opened.current;

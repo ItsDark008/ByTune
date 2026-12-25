@@ -12,9 +12,9 @@
  * Session tokens are sealed with host safeStorage (DPAPI) into the local
  * `auth` JSON store — the same protection the YouTube cookie gets.
  */
+import { ensureDefaultRuntime } from "#runtime-default";
 import { hostApp as app, hostShell as shell } from "../host";
-import * as fs from "fs";
-import * as path from "path";
+import { envVar, pathDirname, pathJoin } from "../runtime/iso";
 import { createClient, type Session, type SupabaseClient } from "@supabase/supabase-js";
 import * as persist from "./persist";
 import { openSecret, sealSecret } from "./secrets";
@@ -101,15 +101,20 @@ let carriedName: string | null = null;
  * the renderer should offer the "guest account found — continue?" prompt.
  */
 export function initInstallMarker(): void {
+  const rt = ensureDefaultRuntime();
+  if (!rt.capabilities.supportsSidecar) {
+    freshInstall = false;
+    return;
+  }
   try {
     const appPath = app.getAppPath();
-    const installDir = process.env.BYTUNE_GUI_PROFILE || (appPath.endsWith(".asar") ? path.dirname(appPath) : appPath);
-    const marker = path.join(installDir, ".bytune-install");
-    if (fs.existsSync(marker)) {
+    const installDir = envVar("BYTUNE_GUI_PROFILE") || (appPath.endsWith(".asar") ? pathDirname(appPath) : appPath);
+    const marker = pathJoin(installDir, ".bytune-install");
+    if (rt.fs.existsSync(marker)) {
       freshInstall = false;
       return;
     }
-    fs.writeFileSync(marker, new Date().toISOString(), "utf-8");
+    rt.fs.writeFileSync(marker, new Date().toISOString());
     freshInstall = true;
   } catch {
     freshInstall = false; // read-only install dir — never block on this

@@ -6,6 +6,7 @@
  * library) needs it. The session is sealed on disk like the others and tied to the Google account.
  */
 import { createClient, type Session, type SupabaseClient } from "@supabase/supabase-js";
+import { getPlatformRuntime, hasPlatformRuntime } from "../runtime/types";
 import * as persist from "./persist";
 import { openSecret, sealSecret } from "./secrets";
 import * as google from "./google-auth";
@@ -13,6 +14,42 @@ import { normalizeSupabaseUrl, SUPABASE_ANON_KEY, SUPABASE_URL } from "../../src
 
 const STORE = "rooms-auth";
 const EARLY_MS = 60_000;
+
+function formatSafeSupabaseError(err: unknown): string {
+  if (!err || typeof err !== "object") {
+    return typeof err === "string" ? err.slice(0, 200) : "no session";
+  }
+  const e = err as { status?: unknown; code?: unknown; message?: unknown; name?: unknown };
+  const parts: string[] = [];
+  if (typeof e.status === "number" && Number.isFinite(e.status)) parts.push(`status=${e.status}`);
+  if (typeof e.code === "string" && e.code) parts.push(`code=${e.code.slice(0, 64)}`);
+  const rawMsg =
+    typeof e.message === "string" && e.message
+      ? e.message
+      : typeof e.name === "string" && e.name
+        ? e.name
+        : "unknown error";
+  const safeMsg = rawMsg
+    .replace(/eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g, "[JWT_REDACTED]")
+    .replace(/Bearer\s+[A-Za-z0-9._\-~+/=]+/gi, "Bearer [REDACTED]")
+    .slice(0, 200);
+  parts.push(`msg=${safeMsg}`);
+  return parts.join(" ");
+}
+
+/**
+ * What to tell the person. A client ID missing from the server's Google provider (or that provider
+ * turned off) fails every time, so "try again later" would be wrong; the rest may well pass.
+ */
+function signInProblem(err: unknown): string {
+  const e = (err ?? {}) as { message?: unknown; name?: unknown };
+  const msg = typeof e.message === "string" ? e.message : "";
+  if (/unacceptable audience|provider .*(not enabled|disabled|could not be found)/i.test(msg)) {
+    return "Rooms aren't set up for this app's Google sign-in on ByTune's server yet.";
+  }
+  if (e.name === "AuthRetryableFetchError") return "Couldn't reach ByTune's Rooms server. Check your connection and try again.";
+  return "Rooms couldn't sign in with your Google account right now. Please try again later.";
+}
 
 let client: SupabaseClient | null = null;
 let session: Session | null = null;
@@ -50,6 +87,7 @@ function supabase(): SupabaseClient {
 
 async function save(): Promise<void> {
   await persist.writeData(STORE, session && owner ? { sealed: sealSecret(JSON.stringify({ owner, session })) } : null);
+  if (hasPlatformRuntime()) await getPlatformRuntime().flushPendingWrites?.();
 }
 
 const live = (s: Session | null): boolean =>
@@ -77,6 +115,8 @@ async function restore(): Promise<void> {
     if (!error && data.session) {
       session = data.session;
       restored = true;
+    } else if (error) {
+      console.warn("[bytune] rooms session restore failed:", formatSafeSupabaseError(error));
     }
   } catch {
     /* transient offline/network error: allow retry on next roomsAccount() call */
@@ -93,11 +133,37 @@ export async function roomsAccount(googleId: string): Promise<{ client: Supabase
   if (signingIn && signingInOwner === googleId) return signingIn;
   signingInOwner = googleId;
   const p = (async () => {
-    const token = await google.currentIdToken();
-    const { data, error } = await supabase().auth.signInWithIdToken({ provider: "google", token });
+    let token: string;
+    try {
+      token = await google.currentIdToken();
+    } catch (err) {
+      const problem =
+        err && typeof err === "object" && "problem" in err && typeof (err as { problem?: unknown }).problem === "string"
+          ? (err as { problem: string }).problem
+          : "unknown";
+      console.warn("[bytune] rooms id_token failed:", `problem=${problem}`, formatSafeSupabaseError(err));
+      throw err;
+    }
+    let { data, error } = await supabase().auth.signInWithIdToken({ provider: "google", token });
+    if (error && /expired/i.test(error.message ?? "")) {
+      google.forgetIdToken();
+      try {
+        token = await google.currentIdToken();
+        ({ data, error } = await supabase().auth.signInWithIdToken({ provider: "google", token }));
+      } catch (retryErr) {
+        const problem =
+          retryErr &&
+          typeof retryErr === "object" &&
+          "problem" in retryErr &&
+          typeof (retryErr as { problem?: unknown }).problem === "string"
+            ? (retryErr as { problem: string }).problem
+            : "unknown";
+        console.warn("[bytune] rooms id_token retry failed:", `problem=${problem}`, formatSafeSupabaseError(retryErr));
+      }
+    }
     if (error || !data.session) {
-      console.warn("[bytune] rooms sign-in:", error?.message ?? "no session");
-      throw new Error("Rooms couldn't sign in with your Google account right now. Please try again later.");
+      console.warn("[bytune] rooms sign-in failed:", formatSafeSupabaseError(error));
+      throw new Error(signInProblem(error));
     }
     owner = googleId;
     session = data.session;

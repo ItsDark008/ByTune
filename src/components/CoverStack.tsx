@@ -4,13 +4,14 @@
  * them out and lights the stack from below with its top cover. Motion lives in index.css (.stack-*).
  */
 import { useState, type HTMLAttributes } from "react";
-import { AlertTriangle, MoreHorizontal, Music2, type LucideIcon } from "lucide-react";
+import { AlertTriangle, MoreHorizontal, Music2, Play, type LucideIcon } from "lucide-react";
 import { DitherGlow } from "./DitherGlow";
 import { SoftShadow } from "./SoftShadow";
 import { FitText } from "./FitText";
 import { PlayOverlay } from "./primitives";
 import { upgradeArtwork } from "../lib/artwork";
 import { useSmoothCovers } from "../lib/smoothCovers";
+import { useViewport } from "../lib/viewport";
 
 /** At the same size as everywhere else a cover shows, so it downloads once. */
 const bg = (src: string): string => `url(${JSON.stringify(upgradeArtwork(src))})`;
@@ -46,10 +47,91 @@ export function CoverStack({
   rootProps?: HTMLAttributes<HTMLDivElement>;
 }) {
   useSmoothCovers((s) => s.version); // ByTune's own sleeves, once smooth (upgradeArtwork)
+  const { isCompact, isMedium } = useViewport();
   const shown = [...new Set(covers.filter((c): c is string => !!c))].slice(0, 3);
   // The light under the stack is drawn the first time it's wanted (hover, focus, a drag over it), not
   // for every card on the page up front.
   const [woken, setWoken] = useState(false);
+
+  if (isCompact || isMedium) {
+    return (
+      <div
+        {...rootProps}
+        className={`group flex items-center gap-3 p-2 pr-2 rounded-xl border transition-colors min-w-0 select-none ${
+          lit
+            ? "border-accent/60 bg-ink-hi/[0.11] ring-2 ring-accent/40"
+            : "border-white/[0.06] bg-ink-hi/[0.04] hover:bg-ink-hi/[0.08] active:bg-ink-hi/[0.11]"
+        }`}
+      >
+        <button
+          type="button"
+          onClick={onOpen}
+          aria-label={`Open ${title}`}
+          className="flex items-center gap-3 min-w-0 flex-1 text-left focus:outline-none"
+        >
+          <span className="relative w-[52px] h-[52px] shrink-0 rounded-lg overflow-hidden bg-ink-hi/[0.06] art-hairline grid place-items-center">
+            {shown[0] ? (
+              <img
+                src={upgradeArtwork(shown[0])}
+                alt=""
+                className="w-full h-full object-cover"
+              />
+            ) : (
+              <Fallback className="w-5 h-5 text-ink-hi/35" />
+            )}
+            {warn && (
+              <span
+                className="absolute bottom-1 right-1 w-5 h-5 rounded-full bg-black/75 text-amber-400 grid place-items-center"
+                aria-hidden
+              >
+                <AlertTriangle className="w-3 h-3" />
+              </span>
+            )}
+          </span>
+          <span className="min-w-0 flex-1">
+            <FitText text={title} className="text-[14.5px] font-semibold text-ink-hi leading-snug" />
+            <span className={`block text-[12.5px] truncate mt-0.5 ${warn ? "text-amber-400/90" : "text-ink-dim"}`}>
+              {subtitle}
+            </span>
+          </span>
+        </button>
+
+        {(onPlay || onMenu) && (
+          <div className="shrink-0 flex items-center gap-1">
+            {onPlay && (
+              <button
+                type="button"
+                aria-label={`Play ${title}`}
+                title={`Play ${title}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onPlay();
+                }}
+                className="w-9 h-9 grid place-items-center rounded-full bg-ink-hi/[0.08] text-ink-hi hover:bg-ink-hi/[0.16] active:scale-90 transition-all"
+              >
+                <Play className="w-4 h-4 fill-current translate-x-[0.5px]" />
+              </button>
+            )}
+            {onMenu && (
+              <button
+                type="button"
+                aria-label={`Options for ${title}`}
+                title="More options"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onMenu(e.clientX, e.clientY);
+                }}
+                className="w-9 h-9 grid place-items-center rounded-full text-ink-dim hover:text-ink-hi hover:bg-ink-hi/[0.08] active:scale-90 transition-all"
+              >
+                <MoreHorizontal className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div
       {...rootProps}

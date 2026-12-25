@@ -9,6 +9,7 @@ import * as path from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
+import { srcModule } from "./helpers/src-module.mjs";
 
 const require = createRequire(import.meta.url);
 
@@ -18,7 +19,7 @@ async function load() {
     entryPoints: [fileURLToPath(new URL("../backend/services/canvas.ts", import.meta.url))],
     bundle: true, platform: "node", format: "cjs", write: false,
     plugins: [{ name: "stub", setup(b) {
-      b.onResolve({ filter: /^\.\.?\// }, (a) => ({ path: a.path, namespace: "stub" }));
+      b.onResolve({ filter: /^\.\.?\// }, (a) => (a.path.includes("runtime/iso") ? undefined : { path: a.path, namespace: "stub" }));
       b.onLoad({ filter: /.*/, namespace: "stub" }, () => ({ contents: "exports.evictOldest = () => {};", loader: "js" }));
     } }],
   });
@@ -129,4 +130,30 @@ clip_1080-.mp4
   assert.equal(hlsSingleFile(media.replace(/^clip_1080-\.mp4$/m, "seg1.m4s"), base), null, "separate segment files");
   assert.equal(hlsSingleFile(media.replace(/#EXT-X-MAP.*\n/, ""), base), null, "no init segment");
   assert.equal(hlsSingleFile(media, "http://cdn.example/a/x.m3u8"), null, "https only");
+});
+
+test("Motion clips on an iPhone, where MediaSource doesn't exist", (t) => {
+  const { playFragmented } = srcModule("../src/lib/canvas");
+  const video = () => Object.assign(new EventTarget(), { buffered: { length: 0 }, src: "" });
+  const saved = { MediaSource: globalThis.MediaSource, ManagedMediaSource: globalThis.ManagedMediaSource };
+  t.after(() => Object.assign(globalThis, saved));
+  t.mock.method(URL, "createObjectURL", () => "blob:clip");
+  t.mock.method(URL, "revokeObjectURL", () => undefined);
+  delete globalThis.MediaSource;
+  delete globalThis.ManagedMediaSource;
+
+  const still = video();
+  playFragmented(still, "https://cdn.example/clip.mp4")();
+  assert.equal(still.src, "", "neither kind: no clip, and no crash");
+
+  globalThis.ManagedMediaSource = class extends EventTarget {};
+  const managed = video();
+  playFragmented(managed, "https://cdn.example/clip.mp4")();
+  assert.equal(managed.src, "blob:clip");
+  assert.equal(managed.disableRemotePlayback, true, "a managed source never opens without it");
+
+  globalThis.MediaSource = class extends EventTarget {};
+  const desktop = video();
+  playFragmented(desktop, "https://cdn.example/clip.mp4")();
+  assert.equal(desktop.disableRemotePlayback, undefined, "desktop is unchanged");
 });

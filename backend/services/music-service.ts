@@ -11,12 +11,14 @@
  * fails, we rotate InnerTube clients, then rebuild the session with a fresh
  * token, and finally fall back to public Piped mirrors.
  */
+import { readEmbeddedLyricsFile } from "#runtime-embedded-lyrics";
 import { Innertube } from "youtubei.js";
 import { hostApp as app } from "../host";
-import * as path from "path";
-import { localTrackById } from "./local-library";
+import { bytesToBase64, concatBytes, envVar, runtimeFetch, utf8Encode } from "../runtime/iso";
+import { getPlatformRuntime, hasPlatformRuntime } from "../runtime/types";
+import { localTrackById } from "./local-index";
 import { pickAudio, streamTtlMs } from "./audio-format";
-import { embeddedLrc, fetchLyrics } from "./lyrics";
+import { fetchLyrics } from "./lyrics";
 import { largestThumbUrl, upgradeThumb } from "../../src/shared/artwork";
 import { getPoToken, invalidatePoToken } from "./po-token";
 import { DEFAULT_MARKET, rejectsMarket, resolveMarket, type ResolvedMarket } from "./market";
@@ -79,7 +81,7 @@ function resolveDeviceMarket(): ResolvedMarket {
     marketValue = resolveMarket({
       osRegion: app.getLocaleCountryCode() || null,
       timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone ?? null,
-      override: process.env.BYTUNE_MARKET ?? null,
+      override: envVar("BYTUNE_MARKET") ?? null,
       isDev: !app.isPackaged,
     });
     console.log(`[bytune] market: ${marketValue.country} (${marketValue.source})`);
@@ -119,12 +121,18 @@ async function createSession(): Promise<any> {
   // makes the home feed, charts and search results regional. Resolved before
   // the bootstrap so visitor data and content context agree on the region.
   const market = resolveDeviceMarket();
+  const customFetch =
+    hasPlatformRuntime() && !getPlatformRuntime().capabilities.supportsSidecar
+      ? (input: RequestInfo | URL, init?: RequestInit) => runtimeFetch(input, init)
+      : undefined;
+  const fetchOpt = customFetch ? { fetch: customFetch } : {};
   // Phase 1: bootstrap session just to obtain visitor data.
   const bootstrap = await Innertube.create({
     retrieve_player: false,
     enable_session_cache: false,
     location: market.country,
     lang: displayLanguage(),
+    ...fetchOpt,
   });
   const visitorData: string | undefined = bootstrap?.session?.context?.client?.visitorData;
 
@@ -155,6 +163,7 @@ async function createSession(): Promise<any> {
     po_token: poToken,
     location: gl,
     lang: displayLanguage(),
+    ...fetchOpt,
   };
   const yt = await Innertube.create({ ...options, retrieve_player: true }).catch((err: unknown) => {
     console.warn("[bytune] player script unavailable, continuing without it:", err instanceof Error ? err.message : err);
@@ -163,6 +172,14 @@ async function createSession(): Promise<any> {
   (yt as any).__visitorData = visitorData;
   (yt as any).__poToken = poToken;
   (yt as any).__market = gl;
+  if (hasPlatformRuntime()) {
+    getPlatformRuntime().onInnerTubeSession?.({
+      visitorData,
+      poToken,
+      gl,
+      hl: displayLanguage(),
+    });
+  }
   console.log(
     `[bytune] innertube session: gl=${yt.session?.context?.client?.gl ?? "?"} hl=${yt.session?.context?.client?.hl ?? "?"}`
   );
@@ -273,10 +290,12 @@ function authorNames(item: any): string {
     const names = listed.map((a: any) => a?.name ?? text(a)).filter(Boolean);
     if (names.length) return names.join(", ");
   }
-  // Fall back to the "Artist • Album • Year" subtitle column.
+  // Fall back to the subtitle: "Artist • Plays" on a song row, but "Album • Artist • Year"
+  // on albums and song cards, whose kind word is in the user's language.
+  const kindFirst = itemKind(item) === "album" || (item?.type === "MusicTwoRowItem" && itemKind(item) === "song");
   const runs = item?.flex_columns?.[1]?.title?.runs;
   const joined = Array.isArray(runs) ? runs.map((r: any) => r?.text ?? "").join("") : text(item?.subtitle);
-  return (joined.split(" • ")[0] ?? "").trim();
+  return (joined.split(" • ")[kindFirst ? 1 : 0] ?? "").trim();
 }
 
 function parseTrackItem(item: any, kinds: string[] = ["song", "video"]): Track | null {
@@ -465,14 +484,14 @@ export async function searchPage(query: string, filter: SearchFilter): Promise<S
   if (!q) return { rows: [], continuation: null };
   const yt = await getYT();
   const response = await withRetry(() => callSearch(yt, q, SEARCH_FILTER_PARAMS[filter] ?? null));
-  return parseSearchPage(response, filter === "videos");
+  return parseSearchPage(response, filter);
 }
 
 /** The next page of the same search, via its continuation token. */
 export async function searchMore(token: string, filter: SearchFilter): Promise<SearchPageResult> {
   const yt = await getYT();
   const response = await withRetry(() => callSearchContinuation(yt, token));
-  return parseSearchPage(response, filter === "videos");
+  return parseSearchPage(response, filter);
 }
 
 function emptySearch(): SearchResults {
@@ -968,7 +987,7 @@ async function fetchYouTubeTranscriptCues(videoId: string): Promise<SyncedLyricL
   if (!/^[A-Za-z0-9_-]{11}$/.test(videoId)) return null;
   try {
     const yt = await getYT();
-    const params = Buffer.concat([Buffer.from([10, videoId.length]), Buffer.from(videoId)]).toString("base64");
+    const params = bytesToBase64(concatBytes(new Uint8Array([10, videoId.length]), utf8Encode(videoId)));
     const res: any = await yt.actions.execute("/get_transcript", { params });
     const body = res?.data ?? res;
     if (!body) return null;
@@ -1075,27 +1094,7 @@ function rememberLyrics(id: string, result: LyricsResult | null): LyricsResult |
 
 /** A local file's own timed lyrics tag; null when untagged, unreadable or untimed. */
 async function readEmbeddedLyrics(file: string): Promise<LyricsResult | null> {
-  try {
-    const { parseFile } = await import("music-metadata");
-    const { common } = await parseFile(file, { duration: false, skipCovers: true });
-    for (const tag of common.lyrics ?? []) {
-      // Tag text is untrusted (crafted frames can be multi-MB): bound it. A SYLT frame carries no text, and may be
-      // timed in MPEG frames rather than milliseconds.
-      if (typeof tag.text !== "string" || tag.text.length > 256 * 1024) continue;
-      // music-metadata already split an LRC string into millisecond rows (word stamps left in the text): rebuilt as
-      // LRC so lyrics.ts keeps the word timing.
-      const stamp = (t: number): string =>
-        `[${Math.floor(t / 60000)}:${String(Math.floor(t / 1000) % 60).padStart(2, "0")}.${String(t % 1000).padStart(3, "0")}]`;
-      const raw = tag.syncText?.length
-        ? tag.syncText.map(({ timestamp, text }) => stamp(Math.round(timestamp ?? 0)) + text).join("\n")
-        : tag.text;
-      const found = embeddedLrc(raw);
-      if (found) return { synced: found.synced, plain: null, source: found.source, wordSynced: found.wordSynced };
-    }
-  } catch {
-    /* unreadable or untagged: the sources answer as before */
-  }
-  return null;
+  return readEmbeddedLyricsFile(file);
 }
 
 /* ------------------------------------------------------------------ */
@@ -1211,6 +1210,10 @@ export interface ResolvedStream {
   /** the picked file (see PickedAudio) */
   itag?: number;
   clen?: number;
+  /** Authoritative track duration in seconds from InnerTube metadata. */
+  durationSec?: number;
+  /** InnerTube client that resolved this stream (for diagnostics). */
+  client?: string;
 }
 
 /**
@@ -1234,9 +1237,10 @@ export function resolveStream(
   videoId: string,
   refresh = false,
   maxKbps?: number,
-  mp4Only = false
+  mp4Only?: boolean
 ): Promise<ResolvedStream> {
-  const key = `${videoId}|${maxKbps ?? ""}|${mp4Only ? "mp4" : ""}`;
+  const effectiveMp4Only = mp4Only ?? (hasPlatformRuntime() ? getPlatformRuntime().capabilities.preferMp4Audio : false);
+  const key = `${videoId}|${maxKbps ?? ""}|${effectiveMp4Only ? "mp4" : ""}`;
   if (!refresh) {
     const hit = resolveCache.get(key);
     if (hit && Date.now() < hit.expiresAt) return Promise.resolve(hit.value);
@@ -1263,7 +1267,7 @@ export function resolveStream(
           console.log(
             `[bytune] stream ${client}: playability=${String((info as any)?.playability_status?.status ?? "?")} audio=${audioOnly.length} plainUrl=${audioOnly.filter((f: any) => typeof f.url === "string").length} sig=${audioOnly.filter((f: any) => typeof f.signature_cipher === "string" || typeof f.cipher === "string").length} hls=${sd?.hls_manifest_url ? "y" : "n"}`
           );
-          const picked = await pickAudio(info, yt, maxKbps, mp4Only, pin);
+          const picked = await pickAudio(info, yt, maxKbps, effectiveMp4Only, pin);
           if (!picked) throw new Error(`no audio format for client ${client}`);
           // Validate from the same network path the proxy will use; a bad URL
           // (e.g. SABR-gated) moves us to the next client instead of failing
@@ -1276,6 +1280,8 @@ export function resolveStream(
             lufs: picked.lufs,
             itag: picked.itag,
             clen: picked.clen,
+            ...(picked.durationSec ? { durationSec: picked.durationSec } : {}),
+            client,
           };
           const ts = Date.now();
           for (const [k, entry] of resolveCache) {
@@ -1284,6 +1290,9 @@ export function resolveStream(
           resolveCache.delete(key);
           resolveCache.set(key, { value, ts, expiresAt: ts + streamTtlMs(value.url, ts) });
           evictOldest(resolveCache, RESOLVE_CACHE_MAX);
+          if (hasPlatformRuntime()) {
+            getPlatformRuntime().onStreamResolved?.(videoId, maxKbps, value);
+          }
           return value;
         } catch (err) {
           lastErr = err;

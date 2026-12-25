@@ -1,5 +1,6 @@
 import { useCallback, useRef, useSyncExternalStore } from "react";
 import { clearCoverBitmapCache } from "./ditherGlow";
+import { isAppleMobile } from "./platform";
 import { trimShadowCache } from "./softShadow";
 import { createVisualActivity } from "./visualActivityCore";
 import { activityState, observeWindowActivity, type WindowActivity } from "./windowActivity";
@@ -47,7 +48,11 @@ export function initializeVisualActivity(): () => void {
   const update = (): void => {
     const visible = document.visibilityState !== "hidden";
     const state = native?.state ?? (bridge ? "hidden" : activityState({ visible, minimized: false, focused: document.hasFocus() }));
-    const windowVisible = native ? native.visible && !native.minimized : !bridge && visible;
+    const windowVisible = isAppleMobile
+      ? visible
+      : native
+        ? native.visible && !native.minimized
+        : !bridge && visible;
     const active = windowVisible && visible && state === "focused";
     document.documentElement.dataset.windowActivity = state;
     document.documentElement.dataset.visualActive = String(active);
@@ -69,6 +74,29 @@ export function initializeVisualActivity(): () => void {
   update();
   const off = bridge ? observeWindowActivity(bridge, (state) => { native = state; update(); }) : () => {};
   document.addEventListener("visibilitychange", update);
+  // On Linux Wayland/tiling compositors, if the page receives DOM focus while the
+  // native snapshot still lags behind (e.g. before the post-map focus event arrives),
+  // reconcile with the Rust host so the renderer never stays stuck hidden/unfocused.
+  let linuxReconcileAt = 0;
+  const onLinuxFocus = (): void => {
+    if (!bridge || bridge.platform !== "linux") return;
+    if (native && native.visible && native.focused && !native.minimized) return;
+    const now = Date.now();
+    if (now - linuxReconcileAt < 250) return;
+    linuxReconcileAt = now;
+    void bridge
+      .getWindowActivity()
+      .then((fresh) => {
+        if (!native || fresh.revision >= native.revision) {
+          native = fresh;
+          update();
+        }
+      })
+      .catch(() => undefined);
+  };
+  if (bridge?.platform === "linux") {
+    window.addEventListener("focus", onLinuxFocus);
+  }
   // Browser-only development has no native window lifecycle.
   if (!bridge) {
     window.addEventListener("focus", update);
@@ -78,6 +106,7 @@ export function initializeVisualActivity(): () => void {
     clearHiddenTrim();
     off();
     document.removeEventListener("visibilitychange", update);
+    window.removeEventListener("focus", onLinuxFocus);
     window.removeEventListener("focus", update);
     window.removeEventListener("blur", update);
     window.removeEventListener("pagehide", dispose);

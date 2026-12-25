@@ -18,12 +18,13 @@ export class ErrorBoundary extends Component<Props, State> {
 
   componentDidCatch(error: Error, info: ErrorInfo): void {
     console.error("[bytune] renderer crashed:", error, info.componentStack);
+    window.bytune?.logClientError?.("ErrorBoundary", `${error.name}: ${error.message}`);
   }
 
   render(): ReactNode {
     if (this.state.error) {
       return (
-        <div className="h-screen w-screen grid place-items-center bg-base text-ink">
+        <div className="h-[100dvh] w-screen grid place-items-center bg-base text-ink">
           <div className="max-w-md text-center px-6 animate-pop-in">
             <div className="relative w-16 h-16 rounded-2xl surface-sheet grid place-items-center mx-auto mb-5 overflow-hidden">
               <div className="absolute inset-0 bg-status-warn/[0.08]" aria-hidden />

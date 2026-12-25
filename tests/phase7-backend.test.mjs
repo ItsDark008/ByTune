@@ -90,11 +90,14 @@ function fixture() {
     const { code } = transformSync(source, { loader: "ts", format: "cjs" });
     vm.runInNewContext(code, {
       module, exports: module.exports, console, Buffer, URL, setTimeout, clearTimeout,
+      crypto: globalThis.crypto, TextEncoder, TextDecoder,
       // A stand-in Supabase project (config.ts reads it from the build): the SDK is stubbed above.
       process: { env: { BYTUNE_SUPABASE_URL: "https://bytune-test.invalid", BYTUNE_SUPABASE_KEY: "sb_publishable_test", BYTUNE_SIDECAR_TEST: "1" }, on() {}, version: process.version, pid: process.pid, stderr: process.stderr, stdout: process.stdout, stdin: process.stdin },
       require(name) {
         if (name === "../host" || name === "./host") return host;
-        if (name === "fs") return fakeFs;
+        if (name === "fs" || name === "node:fs") return fakeFs;
+        if (name === "#runtime-default") return load(path.join(root, "backend", "runtime", "node-runtime.ts"));
+        if (name === "#runtime-oauth") return load(path.join(root, "backend", "runtime", "node-oauth.ts"));
         if (name === "@supabase/supabase-js") return { createClient: () => sdk };
         if (isMain && name.startsWith("./services/") && !["./services/persist", "./services/supabase", "./services/sync", "./services/data-transition"].includes(name)) {
           if (name === "./services/downloads") return { addDownloadListener() {}, resetDownloads: async () => {}, defaultDownloadDir: async () => path.join(dir, "downloads"), exportDownloadDir: () => path.join(dir, "exports"), abandonDownloads() {} };

@@ -1,0 +1,148 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "targets": [
+      "deb",
+      "rpm",
+      "appimage",
+      "pacman"
+    ],
+    "shortDescription": "ByTune — desktop music player",
+    "license": "GPL-3.0-only",
+    "licenseFile": "../LICENSE",
+    "resources": null,
+    "fileAssociations": [
+      {
+        "ext": [
+          "mp3"
+        ],
+        "name": "MP3 audio",
+        "role": "Viewer",
+        "mimeType": "audio/mpeg"
+      },
+      {
+        "ext": [
+          "m4a"
+        ],
+        "name": "MPEG-4 audio",
+        "role": "Viewer",
+        "mimeType": "audio/mp4"
+      },
+      {
+        "ext": [
+          "aac"
+        ],
+        "name": "AAC audio",
+        "role": "Viewer",
+        "mimeType": "audio/aac"
+      },
+      {
+        "ext": [
+          "flac"
+        ],
+        "name": "FLAC audio",
+        "role": "Viewer",
+        "mimeType": "audio/flac"
+      },
+      {
+        "ext": [
+          "ogg",
+          "oga"
+        ],
+        "name": "Ogg audio",
+        "role": "Viewer",
+        "mimeType": "audio/ogg"
+      },
+      {
+        "ext": [
+          "ogg"
+        ],
+        "name": "Ogg Vorbis audio",
+        "role": "Viewer",
+        "mimeType": "audio/x-vorbis+ogg"
+      },
+      {
+        "ext": [
+          "opus"
+        ],
+        "name": "Opus audio",
+        "role": "Viewer",
+        "mimeType": "audio/x-opus+ogg"
+      },
+      {
+        "ext": [
+          "wav"
+        ],
+        "name": "WAV audio",
+        "role": "Viewer",
+        "mimeType": "audio/x-wav"
+      },
+      {
+        "ext": [
+          "wav"
+        ],
+        "name": "WAVE audio",
+        "role": "Viewer",
+        "mimeType": "audio/vnd.wave"
+      },
+      {
+        "ext": [
+          "webm"
+        ],
+        "name": "WebM audio",
+        "role": "Viewer",
+        "mimeType": "audio/webm"
+      }
+    ],
+    "linux": {
+      "appimage": {
+        "bundleMediaFramework": true
+      },
+      "deb": {
+        "section": "sound",
+        "depends": [
+          "gstreamer1.0-plugins-base",
+          "gstreamer1.0-plugins-good",
+          "gstreamer1.0-plugins-bad",
+          "gstreamer1.0-libav",
+          "xdg-utils"
+        ],
+        "recommends": [
+          "gstreamer1.0-pulseaudio"
+        ]
+      },
+      "rpm": {
+        "depends": [
+          "xdg-utils"
+        ],
+        "recommends": [
+          "gstreamer1-plugins-base",
+          "gstreamer1-plugins-good",
+          "gstreamer1-plugins-bad-free",
+          "gstreamer1-plugin-libav"
+        ]
+      },
+      "pacman": {
+        "pkgname": "bytune-bin",
+        "depends": [
+          "cairo",
+          "dbus",
+          "gdk-pixbuf2",
+          "glib2",
+          "gst-libav",
+          "gst-plugins-bad",
+          "gst-plugins-base",
+          "gst-plugins-good",
+          "hicolor-icon-theme",
+          "pango",
+          "xdg-utils"
+        ],
+        "optdepends": [
+          "kwallet: keep sign-ins in the KDE wallet",
+          "gnome-keyring: keep sign-ins in the GNOME keyring",
+          "xdg-desktop-portal: native file dialogs"
+        ]
+      }
+    }
+  }
+}

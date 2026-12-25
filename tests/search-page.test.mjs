@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parsePodcastEpisodes, parseSearchPage } from "../.test-build/ytm.mjs";
+import { parsePodcastEpisodes, parseSearchPage, parseSearchSuggestions } from "../.test-build/ytm.mjs";
 
 const ARTIST_PAGE = { browseEndpointContextSupportedConfigs: { browseEndpointContextMusicConfig: { pageType: "MUSIC_PAGE_TYPE_ARTIST" } } };
 const col = (runs) => ({ musicResponsiveListItemFlexColumnRenderer: { text: { runs } } });
@@ -34,7 +34,7 @@ test("songs under an artist card are credited to that artist", () => {
       },
     ],
   };
-  const songs = parseSearchPage(response, false).rows.filter((r) => r.kind === "track").map((r) => r.song);
+  const songs = parseSearchPage(response, "all").rows.filter((r) => r.kind === "track").map((r) => r.song);
   assert.deepEqual(
     songs.map((s) => [s.title, s.artist, s.artistId, s.duration]),
     [
@@ -42,6 +42,64 @@ test("songs under an artist card are credited to that artist", () => {
       ["Weekend (feat. Miguel)", "Mac Miller", "UCmac", 210],
     ],
   );
+});
+
+test("a localized kind word is never the artist", () => {
+  // Rows as YouTube Music sends them for hl=it: the All tab leads with "Brano", the Songs filter doesn't.
+  const link = (name, id, pageType) => ({
+    text: name,
+    navigationEndpoint: { browseEndpoint: { browseId: id, browseEndpointContextSupportedConfigs: { browseEndpointContextMusicConfig: { pageType } } } },
+  });
+  const daftPunk = link("Daft Punk", "UCdaft", "MUSIC_PAGE_TYPE_ARTIST");
+  const dot = { text: " • " };
+  const brano = { text: "Brano" };
+  const songsOf = (contents, filter) =>
+    parseSearchPage({ contents }, filter).rows
+      .filter((r) => r.kind !== "browse")
+      .map(({ kind, song }) => [kind, song.title, song.artist, song.artistId]);
+
+  assert.deepEqual(songsOf([
+    { musicCardShelfRenderer: {
+      title: { runs: [{ text: "Daft Punk" }] },
+      subtitle: { runs: [{ text: "Artista" }, dot, { text: "72,4 Mln ascoltatori mensili" }] },
+      onTap: daftPunk.navigationEndpoint,
+      contents: [row("underCard01", [col([{ text: "Technologic" }]), col([brano, dot, { text: "4:45" }]), col([{ text: "109 Mln riproduzioni" }])])],
+    } },
+    { musicShelfRenderer: { contents: [
+      row("linked00001", [col([{ text: "Within" }]), col([brano, dot, daftPunk]), col([{ text: "42 Mln riproduzioni" }])]),
+      row("linked00002", [col([{ text: "Instant Crush" }]), col([brano, dot, daftPunk, { text: " e " }, link("Julian Casablancas", "UCjulian", "MUSIC_PAGE_TYPE_ARTIST")])]),
+      row("unlinked001", [col([{ text: "Get Lucky" }]), col([brano, dot, { text: "Various Artists" }])]),
+    ] } },
+  ], "all"), [
+    ["track", "Technologic", "Daft Punk", "UCdaft"],
+    ["track", "Within", "Daft Punk", "UCdaft"],
+    ["track", "Instant Crush", "Daft Punk e Julian Casablancas", "UCdaft"],
+    ["track", "Get Lucky", "Various Artists", undefined],
+  ]);
+
+  // A song as the top result, its artist without a page; the rows under such a card open with the artist.
+  assert.deepEqual(songsOf([{ musicCardShelfRenderer: {
+    title: { runs: [{ text: "Get Lucky" }] },
+    subtitle: { runs: [brano, dot, { text: "Briar Finch" }, dot, { text: "2:33" }] },
+    onTap: { watchEndpoint: { videoId: "cardsong001" } },
+    contents: [row("underSong01", [col([{ text: "Get Lucky (Live)" }]), col([daftPunk, dot, { text: "324 Mln di visualizzazioni" }, dot, { text: "2:45" }])])],
+  } }], "all"), [
+    ["top", "Get Lucky", "Briar Finch", undefined],
+    ["track", "Get Lucky (Live)", "Daft Punk", "UCdaft"],
+  ]);
+
+  assert.deepEqual(songsOf([{ musicShelfRenderer: { contents: [
+    row("filter00001", [col([{ text: "Da Funk" }]), col([daftPunk, dot, link("Homework", "MPREb_home", "MUSIC_PAGE_TYPE_ALBUM"), dot, { text: "5:29" }])]),
+    row("filter00002", [col([{ text: "Get Lucky" }]), col([{ text: "Briar Finch" }, dot, { text: "Pulse Circuit" }, dot, { text: "2:33" }])]),
+  ] } }], "songs"), [
+    ["track", "Da Funk", "Daft Punk", "UCdaft"],
+    ["track", "Get Lucky", "Briar Finch", undefined],
+  ]);
+
+  const [suggested] = parseSearchSuggestions({ contents: [
+    row("suggest0001", [col([{ text: "Veridis Quo" }]), col([brano, dot, daftPunk, dot, { text: "116 Mln riproduzioni" }])]),
+  ] }, "daft punk");
+  assert.equal(suggested.track.artist, "Daft Punk");
 });
 
 test("podcast shows come back as podcasts, and their episodes play flagged as episodes", () => {
@@ -53,7 +111,7 @@ test("podcast shows come back as podcasts, and their episodes play flagged as ep
         flexColumns: [col([{ text: "Huberman Lab" }]), col([{ text: "Andrew Huberman" }])],
       } }] },
     }],
-  }, false);
+  }, "podcasts");
   assert.deepEqual(results.rows.map((r) => [r.kind, r.item?.type, r.item?.title]), [["browse", "podcast", "Huberman Lab"]]);
 
   const page = {

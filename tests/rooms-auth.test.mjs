@@ -29,7 +29,7 @@ async function fixture() {
         onAuthStateChange(fn) { listener = fn; },
         async signInWithIdToken({ provider, token }) {
           signIns.push({ provider, token });
-          if (reject) return { data: { session: null }, error: { message: "Unacceptable audience in id_token" } };
+          if (reject) return { data: { session: null }, error: reject };
           const sub = JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString()).sub;
           const session = { access_token: `a-${sub}`, refresh_token: `r-${sub}`, expires_at: 4_000_000_000, user: { id: `rooms-${sub}` } };
           listener?.("SIGNED_IN", session);
@@ -54,9 +54,12 @@ async function fixture() {
       const { code } = transformSync(fs.readFileSync(file, "utf8"), { loader: "ts", format: "cjs" });
       vm.runInNewContext(code, {
         module, exports: module.exports, console, Buffer, URL, URLSearchParams, setTimeout, clearTimeout, fetch, AbortSignal,
+        crypto: globalThis.crypto, TextEncoder, TextDecoder,
         process: { env: { BYTUNE_SUPABASE_URL: "https://bytune-test.invalid", BYTUNE_SUPABASE_KEY: "sb_publishable_test" } },
         require(n) {
           if (n === "../host") { const __e = electron; return { hostApp: __e.app, hostSafeStorage: __e.safeStorage, hostShell: __e.shell, hostDialog: __e.dialog, hostNativeImage: __e.nativeImage, hostSession: __e.session }; }
+          if (n === "#runtime-default") return load(path.join(root, "backend", "runtime", "node-runtime.ts"));
+          if (n === "#runtime-oauth") return load(path.join(root, "backend", "runtime", "node-oauth.ts"));
           if (n === "@supabase/supabase-js") return { createClient: sdk };
           if (n.startsWith(".")) return load(path.resolve(path.dirname(file), `${n}.ts`));
           return require(n);
@@ -108,8 +111,14 @@ test("another Google account on this computer signs in afresh; sign-out forgets 
 test("when ByTune's server refuses the Google sign-in, Rooms says so plainly", async () => {
   const h = await fixture();
   try {
-    h.reject(true);
-    await assert.rejects(h.rooms.roomsAccount("google:1001"), /Rooms couldn't sign in with your Google account/);
+    for (const [error, told] of [
+      [{ message: "Unacceptable audience in id_token" }, /Rooms aren't set up for this app's Google sign-in/],
+      [{ message: "fetch failed", name: "AuthRetryableFetchError" }, /Check your connection/],
+      [{ message: "Database error saving new user" }, /Rooms couldn't sign in with your Google account/],
+    ]) {
+      h.reject(error);
+      await assert.rejects(h.rooms.roomsAccount("google:1001"), told);
+    }
     assert.equal(h.persist.readData("rooms-auth"), null);
   } finally { await h.close(); }
 });

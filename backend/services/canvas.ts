@@ -28,6 +28,8 @@ const COMMUNITY_TTL_MS = 30 * 60 * 1000;
 const TIDAL_SEARCH = "https://api.tidal.com/v1/search";
 const TIDAL_EMBED_TOKEN = "vNVdglQOjFJJGG2U";
 const APPLE_CATALOG = "https://amp-api.music.apple.com/v1/catalog";
+import { base64UrlToUtf8 } from "../runtime/iso";
+
 const APPLE_WEB_PLAYER = "https://music.apple.com/us/browse";
 const APPLE_TOKEN_RETRY_MS = 30 * 60 * 1000;
 
@@ -258,7 +260,7 @@ function rejectAppleToken(jwt: string): void {
 
 /** A JWT's expiry, and whether it names itself the web player's (header kid, payload issuer). */
 function readJwt(jwt: string): { expiresAt: number; webPlayer: boolean } | null {
-  const [header, payload] = jwt.split(".").map((part) => Buffer.from(part, "base64url").toString("utf8"));
+  const [header, payload] = jwt.split(".").map((part) => base64UrlToUtf8(part));
   const exp = Number(/"exp"\s*:\s*(\d+)/.exec(payload ?? "")?.[1]);
   return exp ? { expiresAt: exp * 1000, webPlayer: header.includes("WebPlayKid") || payload.includes("AMPWebPlay") } : null;
 }

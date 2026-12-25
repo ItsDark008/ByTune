@@ -120,8 +120,8 @@ function RoomLobby() {
 
   if (!signedIn) {
     return (
-      <div className="room-container h-full min-h-0 flex items-center justify-center p-6 overflow-y-auto">
-        <div className="rounded-3xl bg-ink-hi/[0.035] border border-[var(--border-subtle)] p-8 max-w-md w-full text-center space-y-4">
+      <div className="room-container room-lobby-scroll h-full min-h-0 flex flex-col items-stretch justify-start p-6 overflow-y-auto">
+        <div className="room-lobby-inner my-auto mx-auto rounded-3xl bg-ink-hi/[0.035] border border-[var(--border-subtle)] p-8 max-w-md w-full text-center space-y-4">
           <div className="w-12 h-12 rounded-2xl bg-ink-hi/[0.07] border border-[var(--border-subtle)] grid place-items-center mx-auto">
             <Users className="w-6 h-6 text-ink-hi/80" />
           </div>
@@ -174,8 +174,8 @@ function RoomLobby() {
   };
 
   return (
-    <div className="room-container h-full min-h-0 flex flex-col justify-center overflow-y-auto px-6 py-6">
-      <div className="max-w-[920px] w-full mx-auto space-y-6">
+    <div className="room-container room-lobby-scroll h-full min-h-0 flex flex-col items-stretch justify-start overflow-y-auto px-6 py-6">
+      <div className="room-lobby-inner my-auto max-w-[920px] w-full mx-auto space-y-6">
         <div>
           <div className="micro-label text-ink-faint">Rooms</div>
           <h1 className="font-display text-[28px] font-extrabold tracking-tight text-ink-hi mt-0.5">Listen together</h1>

@@ -76,13 +76,39 @@ jobs:
           includeUpdaterJson: false
           args: --target x86_64-pc-windows-msvc
 
+  # Built and tested on CachyOS, Ubuntu and Fedora: a Linux build that doesn't start or play isn't released.
+  linux:
+    name: Linux
+    uses: ./.github/workflows/linux.yml
+    permissions:
+      contents: read
+    with:
+      release: true
+    secrets: inherit
+
   publish:
     name: Publish GitHub Release
-    needs: build
+    needs: [build, linux]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
-      - name: Build updater latest.json (Windows)
+      - name: Download the Linux packages
+        uses: actions/download-artifact@v4
+        with:
+          pattern: linux-*
+          merge-multiple: true
+          path: linux
+
+      - name: Add the Linux packages to the draft release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release upload "${GITHUB_REF_NAME}" \
+            linux/*.AppImage linux/*.AppImage.sig linux/*.deb linux/*.rpm linux/*.pkg.tar.zst \
+            --repo "${GITHUB_REPOSITORY}" \
+            --clobber
+
+      - name: Build updater latest.json (Windows + Linux)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -118,7 +144,9 @@ jobs:
 
           const platforms = {};
           const win = findPlatform(/_x64-setup\.exe$/i) || findPlatform(/_x64_.*\.msi$/i);
+          const linux = findPlatform(/_amd64\.AppImage$/i);
           if (win) platforms["windows-x86_64"] = win;
+          if (linux) platforms["linux-x86_64"] = linux;
 
           if (!Object.keys(platforms).length) {
             throw new Error("No signed updater artifacts (.sig) found in draft release");

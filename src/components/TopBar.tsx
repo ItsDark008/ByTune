@@ -20,12 +20,16 @@ import {
   Copy,
   Home,
   Minus,
+  PanelLeft,
+  PanelLeftClose,
   RefreshCw,
   RotateCw,
   Search,
   Square,
   X,
 } from "lucide-react";
+import { capabilities, isAppleMobile } from "../lib/platform";
+import { useViewport } from "../lib/viewport";
 import { withSearchRows } from "../shared/ytm";
 import { reloadHomeFeed } from "../lib/recs/feed";
 import { searchPageOnce } from "../lib/searchOnce";
@@ -150,6 +154,11 @@ function Avatar({ onClick, active }: { onClick: () => void; active?: boolean }) 
     #242424 hover on min/max, Windows red on close. macOS renders native
     traffic lights instead (hiddenInset) and this component is not mounted. */
 export function CaptionButtons() {
+  if (!capabilities.supportsWindowControls) return null;
+  return <CaptionButtonsInner />;
+}
+
+function CaptionButtonsInner() {
   const [maximized, setMaximized] = useState(false);
   useEffect(() => {
     window.bytune?.isMaximized().then(setMaximized).catch(() => undefined);
@@ -189,7 +198,14 @@ export function CaptionButtons() {
   );
 }
 
-export function TopBar() {
+export function TopBar({
+  onToggleSidebar,
+  sidebarOpen,
+}: {
+  onToggleSidebar?: () => void;
+  sidebarOpen?: boolean;
+} = {}) {
+  const { isCompact, isMedium, isCompactLandscape } = useViewport();
   const glassDrawn = useGlassDrawn();
   const query = useUI((s) => s.searchQuery);
   const setQuery = useUI((s) => s.setSearchQuery);
@@ -395,6 +411,177 @@ export function TopBar() {
     window.setTimeout(() => setFeedRefreshing(false), 800);
   };
 
+  /** The bottom bar's pages: like any iOS tab, they have no way back of their own (the edge swipe still goes). */
+  const tabRoot = ["home", "explore", "search", "library", "room"].includes(view.name);
+
+  if (isCompact) {
+    const isSearchView = view.name === "search";
+    return (
+      <div
+        className={`relative shrink-0 ${
+          (fieldFocused && suggestOpen && suggests.length > 0) || historyOpen ? "z-dropdown" : "z-chrome"
+        }`}
+        style={{
+          paddingTop: "var(--safe-top)",
+          paddingLeft: "var(--safe-left)",
+          paddingRight: "var(--safe-right)",
+        }}
+      >
+        <div className={`${isCompactLandscape ? "h-[48px]" : "h-[54px]"} px-4 flex items-center gap-2 min-w-0`}>
+          {isSearchView ? (
+            <>
+              <div ref={searchClusterRef} className="relative flex-1 min-w-0">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-[18px] h-[18px] text-ink-hi/55 pointer-events-none" />
+                <input
+                  id="global-search"
+                  ref={inputRef}
+                  type="text"
+                  inputMode="search"
+                  enterKeyHint="search"
+                  autoCapitalize="off"
+                  autoCorrect="off"
+                  value={query}
+                  maxLength={200}
+                  placeholder="Search ByTune…"
+                  onChange={(e) => setQuery(e.target.value)}
+                  onFocus={() => {
+                    setFieldFocused(true);
+                    if (suggests.length > 0) setSuggestOpen(true);
+                  }}
+                  onBlur={(e) => {
+                    const next = e.relatedTarget as Node | null;
+                    if (next && searchClusterRef.current?.contains(next)) return;
+                    setFieldFocused(false);
+                    setSuggestOpen(false);
+                    setActiveIdx(-1);
+                  }}
+                  onKeyDown={onSearchKeyDown}
+                  className={"w-full h-11 pl-10 pr-11 rounded-full bg-ink-hi/[0.09] border border-transparent text-ink-hi placeholder:text-ink-hi/50 outline-none focus:border-ink-hi/20"}
+                />
+                {query.trim() !== "" && (
+                  <button
+                    type="button"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => {
+                      setQuery("");
+                      closeDropdown();
+                      setSuggests([]);
+                      setFieldFocused(false);
+                      inputRef.current?.blur();
+                    }}
+                    aria-label="Clear search"
+                    className="absolute right-0 top-0 w-11 h-11 grid place-items-center rounded-full text-ink-hi/70"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
+                {fieldFocused && suggestOpen && suggests.length > 0 && (
+                  <div
+                    ref={suggestListRef}
+                    className="menu fixed inset-x-3 z-dropdown max-h-[60vh]"
+                    style={{
+                      top: isCompactLandscape ? "calc(48px + var(--safe-top))" : "calc(56px + var(--safe-top))",
+                      "--menu-origin": "top center",
+                    } as React.CSSProperties}
+                    role="listbox"
+                    aria-label="Search suggestions"
+                  >
+                    <SoftShadow shadows={MENU_SHADOW} radius={16} />
+                    <div className="menu-list" {...suggestLight.track}>
+                      {suggestLight.light}
+                      <button
+                        data-active={activeIdx === 0}
+                        data-menu-row=""
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => submitSearch(query)}
+                        className="fit-host relative w-full flex items-center gap-3 px-2.5 h-11 rounded-[10px] text-left"
+                      >
+                        <Search className="w-4 h-4 text-ink-hi/55 shrink-0" />
+                        <FitText text={`Search “${query.trim()}”`} className="text-[14px] font-medium text-ink-hi" />
+                      </button>
+                      {suggests.map((s, i) =>
+                        s.kind ? (
+                          <button
+                            key={s.id}
+                            data-active={activeIdx === i + 1}
+                            data-menu-row=""
+                            data-light={s.thumb || undefined}
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => openSuggestion(s)}
+                            onContextMenu={(e) => openSuggestionMenu(e, s)}
+                            className="fit-host relative w-full flex items-center gap-3 px-2.5 h-14 rounded-[10px] text-left"
+                          >
+                            <ArtistThumbnail
+                              artistName={s.kind === "artist" ? s.text : undefined}
+                              src={s.thumb}
+                              rounded={s.kind === "artist" ? "rounded-full" : "rounded-md"}
+                              className="w-10 h-10 shrink-0"
+                              iconClassName="w-4 h-4"
+                              alt=""
+                            />
+                            <span className="min-w-0 flex-1">
+                              <FitText text={s.text} className="text-[14px] font-semibold text-ink-hi" />
+                              <FitText text={s.subtitle ?? ""} className="text-[12px] text-ink-hi/55 mt-0.5" />
+                            </span>
+                          </button>
+                        ) : (
+                          <button
+                            key={`t:${s.text}`}
+                            data-active={activeIdx === i + 1}
+                            data-menu-row=""
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => submitSearch(s.text)}
+                            className="fit-host relative w-full flex items-center gap-3 px-2.5 h-11 rounded-[10px] text-left"
+                          >
+                            <Search className="w-4 h-4 text-ink-hi/55 shrink-0" />
+                            <FitText text={s.text} className="text-[14px] text-ink-hi" />
+                          </button>
+                        )
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+              <Avatar onClick={toggleSettings} active={settingsShown} />
+            </>
+          ) : (
+            <>
+              <div className="flex items-center gap-1 min-w-0 flex-1">
+                {canBack && !tabRoot && (
+                  <button
+                    type="button"
+                    onClick={() => goBack()}
+                    aria-label="Go back"
+                    className="w-11 h-11 -ml-2 shrink-0 grid place-items-center rounded-full text-ink-hi/85 active:bg-ink-hi/10"
+                  >
+                    <ChevronLeft className="w-6 h-6" strokeWidth={2.2} />
+                  </button>
+                )}
+                {/* Every other page opens with its own large title. */}
+                {tabRoot && (
+                  <button type="button" onClick={goHome} className="flex h-11 items-center min-w-0" aria-label="ByTune, Home">
+                    <BrandHeader />
+                  </button>
+                )}
+              </div>
+              <div className="flex items-center gap-0.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={refreshCurrentView}
+                  aria-label="Refresh"
+                  className="w-11 h-11 grid place-items-center rounded-full text-ink-hi/75 active:bg-ink-hi/10"
+                >
+                  <RefreshCw className={`w-[18px] h-[18px] ${feedRefreshing ? "animate-spin" : ""}`} />
+                </button>
+                <Avatar onClick={toggleSettings} active={settingsShown} />
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   return (
     /* The bar runs to the window edge: Windows draws renderer caption
        buttons top-right; macOS reserves the top-left strip for the native
@@ -403,23 +590,49 @@ export function TopBar() {
        the 12px breathing strip under it (App's shell no longer adds one),
        so its content centres in the full 68px — equal space above and below. */
     <div
-      className={`app-drag relative h-[68px] shrink-0 flex items-center gap-3 chrome-glass pl-3 ${
+      className={`app-drag relative shrink-0 flex items-center gap-3 chrome-glass pl-3 ${
+        isAppleMobile ? "" : "h-[68px]"
+      } ${
         (fieldFocused && suggestOpen && suggests.length > 0) || historyOpen ? "z-dropdown" : "z-chrome"
       }${glassDrawn ? " glass-drawn" : ""}`}
+      style={
+        isAppleMobile
+          ? {
+              height: "calc(64px + var(--safe-top))",
+              paddingTop: "var(--safe-top)",
+              paddingLeft: "calc(12px + var(--safe-left))",
+              paddingRight: "var(--safe-right)",
+            }
+          : undefined
+      }
     >
       <GlassBackdrop recipe="chrome" />
       {/* Left cluster — brand flush to the edge, then a hairline divider so the
           logo reads as separate from the history + refresh controls (Spotify's
           top-bar model: 32px circular buttons, 16px glyphs). */}
       <div className="flex items-center gap-1 shrink-0">
+        {isMedium && onToggleSidebar && (
+          <button
+            type="button"
+            onClick={onToggleSidebar}
+            title={sidebarOpen ? "Collapse sidebar" : "Expand sidebar"}
+            aria-label={sidebarOpen ? "Collapse sidebar" : "Expand sidebar"}
+            aria-expanded={sidebarOpen}
+            className={`app-no-drag w-9 h-9 grid place-items-center rounded-full transition-colors ${
+              sidebarOpen ? "bg-ink-hi/15 text-ink-hi" : "text-ink-hi/80 hover:text-ink-hi hover:bg-ink-hi/[0.08]"
+            }`}
+          >
+            {sidebarOpen ? <PanelLeftClose className="w-[18px] h-[18px]" /> : <PanelLeft className="w-[18px] h-[18px]" />}
+          </button>
+        )}
         <button
           onClick={goHome}
           className="app-no-drag flex items-center gap-2 pl-1 pr-2 h-10 rounded-full hover:bg-ink-hi/[0.06] transition-colors"
           title="ByTune"
         >
-          <BrandHeader />
+          {isMedium ? <img src={brandLogo} alt="ByTune" className="h-7 w-auto block" /> : <BrandHeader />}
         </button>
-        <div className="mx-1.5 h-6 w-px bg-ink-hi/15" />
+        <div className="mx-1 h-6 w-px bg-ink-hi/15" />
         <button
           onClick={() => goBack()}
           title="Go back"
@@ -456,10 +669,15 @@ export function TopBar() {
         </button>
       </div>
 
-      {/* Centre cluster — home button beside the search field, Spotify-style:
-          pinned to the true window centre (not balanced between the side
-          clusters), centred on the bar's vertical midline. */}
-      <div className="absolute left-1/2 top-0 h-full -translate-x-1/2 flex items-center gap-3">
+      {/* Centre cluster — home button beside the search field, Spotify-style.
+          Pinned to true window centre on expanded; flex-1 in medium to avoid overlapping side clusters. */}
+      <div
+        className={
+          isMedium
+            ? "flex-1 min-w-0 max-w-[440px] mx-auto flex items-center gap-2.5"
+            : "absolute left-1/2 top-[var(--safe-top,0px)] bottom-0 -translate-x-1/2 flex items-center gap-3"
+        }
+      >
         <button
           onClick={goHome}
           title="Home"
@@ -473,7 +691,10 @@ export function TopBar() {
         >
           <Home className="w-5 h-5" />
         </button>
-        <div ref={searchClusterRef} className="app-no-drag relative w-[min(474px,32vw)]">
+        <div
+          ref={searchClusterRef}
+          className={`app-no-drag relative ${isMedium ? "flex-1 min-w-0" : "w-[min(474px,32vw)]"}`}
+        >
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-6 h-6 text-ink-hi/55 pointer-events-none" />
           <input
             id="global-search"

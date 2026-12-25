@@ -32,7 +32,16 @@ export function listenForOpenedFiles(): () => void {
       }
     }
   };
-  const off = bridge.onFilesOpened(() => void take());
-  void take();
-  return off;
+  let off: () => void = () => undefined;
+  const start = (): void => {
+    off = bridge.onFilesOpened(() => void take());
+    void take();
+  };
+  // Only once the saved queue is back: it would replace a song added before it.
+  if (usePlayer.persist.hasHydrated()) start();
+  else off = usePlayer.persist.onFinishHydration(() => {
+    off();
+    start();
+  });
+  return () => off();
 }
