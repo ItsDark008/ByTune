@@ -3,7 +3,11 @@ pub mod auth_window;
 pub mod deeplink;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub mod discord_rpc;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub mod external;
 pub mod files;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub mod linux_log;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub mod media;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
@@ -336,8 +340,11 @@ pub fn run() {
             discord_rpc::discord_rpc_reconnect,
             discord_rpc::discord_rpc_reply_join_request,
             discord_rpc::discord_rpc_take_pending_join,
+            // Linux diagnostic log (no-op elsewhere)
+            linux_log::linux_log_error,
         ])
         .setup(|app| {
+            linux_log::init(&app.package_info().version.to_string());
             let handle = app.handle().clone();
             let updater_plugin_ready = match app.config().plugins.0.get("updater") {
                 Some(v) if !v.is_null() => match handle.plugin(tauri_plugin_updater::Builder::new().build()) {
@@ -382,6 +389,19 @@ pub fn run() {
                 }
             });
 
+            // The deb, rpm and pacman packages install a desktop entry for bytune:// links; a bare
+            // AppImage has none, so it registers itself.
+            #[cfg(target_os = "linux")]
+            if std::env::var_os("APPIMAGE").is_some_and(|v| !v.is_empty()) {
+                let reg_handle = handle.clone();
+                std::thread::spawn(move || {
+                    if let Err(err) = reg_handle.deep_link().register_all() {
+                        linux_log::log_line("deeplink", &format!("bytune:// registration failed: {err}"));
+                    }
+                    external::use_own_link_handler(&reg_handle);
+                });
+            }
+
             let boot_args: Vec<String> = std::env::args().skip(1).collect();
             for arg in &boot_args {
                 if arg.to_ascii_lowercase().starts_with("bytune://") {
@@ -396,13 +416,18 @@ pub fn run() {
                 let st = bg_handle.state::<AppState>();
                 if let Err(err) = st.sidecar.ensure_started().await {
                     eprintln!("[bytune] sidecar startup deferred/failed: {err}");
+                    linux_log::log_line("sidecar", &format!("startup failed: {err}"));
                 }
                 if let Err(err) = st.ensure_proxy().await {
                     eprintln!("[bytune] stream proxy startup failed: {err}");
+                    linux_log::log_line("proxy", &format!("startup failed: {err}"));
                 }
             });
 
-            window::create_main_window(&handle)?;
+            if let Err(err) = window::create_main_window(&handle) {
+                linux_log::log_line("window", &format!("create_main_window failed: {err}"));
+                return Err(err.into());
+            }
             Ok(())
         })
         .build(tauri::generate_context!())

@@ -34,13 +34,63 @@ function calcPeakDb(ctx: BaseAudioContext, bands: readonly number[], gains: numb
   return Number.isFinite(peak) ? peak : 0;
 }
 
+/**
+ * Two faults of WebKitGTK's player (Linux), both reproducible with a bare <audio> element:
+ * - A position set before the file's metadata is in leaves mp3 and opus stuck there: "playing", clock
+ *   still, no sound. So it's held back until the metadata arrives.
+ * - Played again after its end, an element fires "waiting" and never "canplay", though it plays. So once
+ *   the clock moves on by itself, it gets its "canplay".
+ */
+function steadyWebKitGtk(el: HTMLAudioElement): { at(): number | null; drop(): void; seek(t: number): void } {
+  let held: number | null = null;
+  let waitingAt: number | null = null;
+  el.addEventListener("loadedmetadata", () => {
+    if (held === null) return;
+    const t = held;
+    held = null;
+    el.currentTime = t;
+  });
+  const settled = (): void => {
+    waitingAt = null;
+  };
+  el.addEventListener("emptied", settled);
+  el.addEventListener("canplay", settled);
+  el.addEventListener("playing", settled);
+  const waiting = (): void => {
+    waitingAt = el.currentTime;
+  };
+  el.addEventListener("waiting", waiting);
+  el.addEventListener("seeking", () => {
+    if (waitingAt !== null) waiting();
+  });
+  el.addEventListener("timeupdate", () => {
+    if (waitingAt !== null && el.currentTime > waitingAt + 0.2) el.dispatchEvent(new Event("canplay"));
+  });
+  return {
+    at: () => held,
+    drop() {
+      held = null;
+    },
+    seek(t) {
+      if (el.readyState < 1) held = t;
+      else {
+        held = null;
+        el.currentTime = t;
+      }
+    },
+  };
+}
+
 function wrapElement(id: 0 | 1, el: HTMLAudioElement): AudioDeckHandle {
+  const gtk = typeof window !== "undefined" && window.bytune?.platform === "linux" ? steadyWebKitGtk(el) : null;
   return {
     id,
     get src(): string {
       return el.src;
     },
     set src(url: string) {
+      // A position held for the last file isn't this one's.
+      gtk?.drop();
       el.src = url;
     },
     get volume(): number {
@@ -50,10 +100,11 @@ function wrapElement(id: 0 | 1, el: HTMLAudioElement): AudioDeckHandle {
       el.volume = v;
     },
     get currentTime(): number {
-      return el.currentTime;
+      return gtk?.at() ?? el.currentTime;
     },
     set currentTime(t: number) {
-      el.currentTime = t;
+      if (gtk) gtk.seek(t);
+      else el.currentTime = t;
     },
     get duration(): number {
       return el.duration;
@@ -103,6 +154,7 @@ function wrapElement(id: 0 | 1, el: HTMLAudioElement): AudioDeckHandle {
       el.pause();
     },
     clearSource(): void {
+      gtk?.drop();
       try {
         el.pause();
         el.removeAttribute("src");

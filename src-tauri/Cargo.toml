@@ -1,6 +1,6 @@
 [package]
 name = "bytune"
-version = "1.6.0"
+version = "1.7.0"
 description = "ByTune — Tauri v2 cross-platform music player"
 authors = ["ByTune"]
 homepage = "https://github.com/ItsDark008/ByTune"
@@ -69,3 +69,8 @@ windows = { version = "0.58", features = [
   "Win32_UI_Shell",
   "Win32_UI_WindowsAndMessaging",
 ] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+open = "5"
+keyring = { version = "3", features = ["async-secret-service", "crypto-rust", "tokio"] }
+arboard = { version = "3", default-features = false, features = ["image-data", "wayland-data-control"] }

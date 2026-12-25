@@ -1,6 +1,6 @@
 //! Main window lifecycle, multi-monitor state restoration, close-to-tray,
 //! WindowActivity tracking, Windows Acrylic intro, Windows system tray &
-//! taskbar thumbbar, and trackpad scroll direction.
+//! taskbar thumbbar, Linux (X11/Wayland) mapping rules, and trackpad scroll direction.
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -83,6 +83,10 @@ pub fn place_on_screen(r: Rect, areas: &[Rect]) -> Option<Rect> {
     Some(Rect { x, y, width, height })
 }
 
+/// How long a closing window waits for the page to hand over what it hasn't saved.
+#[cfg(target_os = "linux")]
+const CLOSING_WRITES: Duration = Duration::from_millis(400);
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CloseAction {
     Close,
@@ -151,6 +155,8 @@ fn activity_state(visible: bool, focused: bool, minimized: bool) -> &'static str
 }
 
 const FOCUS_SYNC_COOLDOWN_MS: u64 = 5_000;
+#[cfg(target_os = "linux")]
+const FOCUS_LOG_COOLDOWN_MS: u64 = 2_000;
 
 fn now_epoch_ms() -> u64 {
     SystemTime::now()
@@ -198,6 +204,8 @@ pub struct WindowManager {
     last_fullscreen: AtomicBool,
     save_seq: AtomicU64,
     last_focus_sync_ms: AtomicU64,
+    #[cfg(target_os = "linux")]
+    last_focus_log_ms: AtomicU64,
 }
 
 impl Default for WindowManager {
@@ -210,6 +218,8 @@ impl Default for WindowManager {
             last_fullscreen: AtomicBool::new(false),
             save_seq: AtomicU64::new(0),
             last_focus_sync_ms: AtomicU64::new(0),
+            #[cfg(target_os = "linux")]
+            last_focus_log_ms: AtomicU64::new(0),
         }
     }
 }
@@ -333,26 +343,46 @@ pub fn unregister_window_activity(app: &AppHandle, label: &str) {
 /* Main window creation & OS chrome                                   */
 /* ------------------------------------------------------------------ */
 
+#[cfg(target_os = "windows")]
 pub const WINDOWS_WEBVIEW_ARGS: &str = "--disable-features=HardwareMediaKeyHandling";
 
 pub fn create_main_window(app: &AppHandle) -> tauri::Result<()> {
     let info = crate::build_runtime_info(app);
     let init_script = crate::runtime_init_script(&info);
-    let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
+    let mut builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
         .title("ByTune")
         .inner_size(1280.0, 820.0)
         .min_inner_size(1000.0, 640.0)
         .visible(false)
         .decorations(false)
         .background_color(tauri::window::Color(10, 10, 10, 255))
-        .initialization_script(&init_script)
+        .initialization_script(&init_script);
+
+    #[cfg(target_os = "windows")]
+    {
         // Keep Chromium's built-in SMTC disabled so ByTuneMedia.exe owns the
         // Windows media flyout with full-resolution cover art.
-        .additional_browser_args(WINDOWS_WEBVIEW_ARGS)
-        .build()?;
+        builder = builder.additional_browser_args(WINDOWS_WEBVIEW_ARGS);
+    }
+    #[cfg(target_os = "linux")]
+    {
+        // WebKitGTK drops `window.open()` unless the host answers it: send links to the browser.
+        let handle_open = app.clone();
+        builder = builder.on_new_window(move |url, _| {
+            if matches!(url.scheme(), "https" | "http") {
+                let _ = crate::external::open_url(&handle_open, url.as_str());
+            }
+            tauri::webview::NewWindowResponse::Deny
+        });
+    }
+
+    let window = builder.build()?;
     register_window_activity(app, &window, 1);
 
-    let _ = window_vibrancy::apply_acrylic(&window, Some((10, 10, 10, 200)));
+    #[cfg(target_os = "windows")]
+    {
+        let _ = window_vibrancy::apply_acrylic(&window, Some((10, 10, 10, 200)));
+    }
 
     // Restore saved window bounds asynchronously once sidecar is up, then show.
     let handle_restore = app.clone();
@@ -369,8 +399,21 @@ pub fn create_main_window(app: &AppHandle) -> tauri::Result<()> {
         let st = handle_evt.state::<AppState>();
         match event {
             WindowEvent::Focused(focused) => {
+                // Trust GTK/Win32's focus event flag directly rather than re-polling
+                // `is_focused()`, which lags behind GTK3 Wayland focus-in/focus-out events.
                 st.window
                     .emit_activity_with_overrides(&handle_evt, "main", &win, 1, None, Some(*focused));
+                #[cfg(target_os = "linux")]
+                if try_pass_cooldown(&st.window.last_focus_log_ms, now_epoch_ms(), FOCUS_LOG_COOLDOWN_MS) {
+                    crate::linux_log::log_line(
+                        "window",
+                        &format!(
+                            "focus changed: focused={} visible={}",
+                            focused,
+                            win.is_visible().unwrap_or(true)
+                        ),
+                    );
+                }
                 if *focused
                     && try_pass_cooldown(
                         &st.window.last_focus_sync_ms,
@@ -419,6 +462,21 @@ pub fn create_main_window(app: &AppHandle) -> tauri::Result<()> {
                 });
                 match action {
                     CloseAction::Close => {
+                        // WebKitGTK drops the page without a "pagehide", and with it the changes the
+                        // stores hadn't written yet: ask for them, and close a moment later.
+                        #[cfg(target_os = "linux")]
+                        if !quitting {
+                            api.prevent_close();
+                            st.window.quitting.store(true, Ordering::SeqCst);
+                            let _ = handle_evt.emit_to("main", "app:closing", ());
+                            let _ = win.hide();
+                            let win = win.clone();
+                            tauri::async_runtime::spawn(async move {
+                                tokio::time::sleep(CLOSING_WRITES).await;
+                                let _ = win.close();
+                            });
+                            return;
+                        }
                         // Allow real close; also close PiP.
                         let h = handle_evt.clone();
                         tauri::async_runtime::spawn(async move {
@@ -442,6 +500,27 @@ pub fn create_main_window(app: &AppHandle) -> tauri::Result<()> {
 
 async fn restore_saved_window_bounds(app: &AppHandle) {
     let st = app.state::<AppState>();
+    #[cfg(target_os = "linux")]
+    let saved_val = match tokio::time::timeout(
+        Duration::from_millis(1500),
+        st.sidecar.call(
+            "persist:readInternal",
+            vec![Value::String("window-state".to_string())],
+        ),
+    )
+    .await
+    {
+        Ok(Ok(val)) => Some(val),
+        Ok(Err(err)) => {
+            crate::linux_log::log_line("window", &format!("window-state read failed: {err}"));
+            None
+        }
+        Err(_) => {
+            crate::linux_log::log_line("window", "window-state read timed out; showing window with defaults");
+            None
+        }
+    };
+    #[cfg(not(target_os = "linux"))]
     let saved_val = st
         .sidecar
         .call("persist:readInternal", vec![Value::String("window-state".to_string())])
@@ -453,6 +532,14 @@ async fn restore_saved_window_bounds(app: &AppHandle) {
         return;
     };
 
+    #[cfg(target_os = "linux")]
+    let on_wayland = crate::pip::is_wayland_session();
+
+    // First launch opens maximized, except on Wayland: tiling compositors (Hyprland, Sway, niri)
+    // own the geometry, and a maximize on first map triggers a storm of configure events.
+    #[cfg(target_os = "linux")]
+    let mut want_maximize = !on_wayland;
+    #[cfg(not(target_os = "linux"))]
     let mut want_maximize = true;
     if let Some(ws) = saved {
         let areas = app
@@ -471,10 +558,20 @@ async fn restore_saved_window_bounds(app: &AppHandle) {
             })
             .collect::<Vec<_>>();
         if let Some(rect) = place_on_screen(ws.rect, &areas) {
-            let _ = win.set_position(tauri::Position::Logical(LogicalPosition::new(
-                rect.x as f64,
-                rect.y as f64,
-            )));
+            #[cfg(target_os = "linux")]
+            if !on_wayland {
+                let _ = win.set_position(tauri::Position::Logical(LogicalPosition::new(
+                    rect.x as f64,
+                    rect.y as f64,
+                )));
+            }
+            #[cfg(not(target_os = "linux"))]
+            {
+                let _ = win.set_position(tauri::Position::Logical(LogicalPosition::new(
+                    rect.x as f64,
+                    rect.y as f64,
+                )));
+            }
             let _ = win.set_size(tauri::Size::Logical(LogicalSize::new(
                 rect.width as f64,
                 rect.height as f64,
@@ -483,12 +580,44 @@ async fn restore_saved_window_bounds(app: &AppHandle) {
         want_maximize = ws.maximized;
     }
 
-    if want_maximize {
-        let _ = win.maximize();
+    #[cfg(target_os = "linux")]
+    {
+        // On GTK3/Wayland, `win.show()` dispatches `WindowRequest::Visible(true)`
+        // asynchronously over tao's event channel, so `win.is_visible()` is still `false`
+        // right here and an immediate `win.set_focus()` is silently dropped by tao.
+        // Emit an explicit visible override now, then reconcile focus/activity once mapped.
+        let _ = win.show();
+        if want_maximize {
+            let _ = win.maximize();
+        }
+        st.window
+            .emit_activity_with_overrides(app, "main", &win, 1, Some(true), None);
+        crate::linux_log::log_line("window", "main window shown");
+        let app_post = app.clone();
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(150)).await;
+            if let Some(w) = app_post.get_webview_window("main") {
+                let _ = w.set_focus();
+                app_post.state::<AppState>().window.emit_activity_with_overrides(
+                    &app_post,
+                    "main",
+                    &w,
+                    1,
+                    Some(true),
+                    None,
+                );
+            }
+        });
     }
-    let _ = win.show();
-    let _ = win.set_focus();
-    st.window.emit_activity(app, "main", &win, 1);
+    #[cfg(not(target_os = "linux"))]
+    {
+        if want_maximize {
+            let _ = win.maximize();
+        }
+        let _ = win.show();
+        let _ = win.set_focus();
+        st.window.emit_activity(app, "main", &win, 1);
+    }
     apply_windows_thumbar(app, st.menu.get().playing);
 }
 
@@ -581,8 +710,31 @@ pub fn show_main_window(app: &AppHandle) {
     if let Some(win) = app.get_webview_window("main") {
         let _ = win.unminimize();
         let _ = win.show();
-        let _ = win.set_focus();
-        st.window.emit_activity(app, "main", &win, 1);
+        #[cfg(target_os = "linux")]
+        {
+            st.window
+                .emit_activity_with_overrides(app, "main", &win, 1, Some(true), None);
+            let app_post = app.clone();
+            tauri::async_runtime::spawn(async move {
+                tokio::time::sleep(Duration::from_millis(120)).await;
+                if let Some(w) = app_post.get_webview_window("main") {
+                    let _ = w.set_focus();
+                    app_post.state::<AppState>().window.emit_activity_with_overrides(
+                        &app_post,
+                        "main",
+                        &w,
+                        1,
+                        Some(true),
+                        None,
+                    );
+                }
+            });
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            let _ = win.set_focus();
+            st.window.emit_activity(app, "main", &win, 1);
+        }
         apply_windows_thumbar(app, st.menu.get().playing);
     } else {
         let _ = create_main_window(app);
@@ -600,6 +752,7 @@ pub fn request_real_quit(app: &AppHandle) {
 /* Windows System Tray                                                */
 /* ------------------------------------------------------------------ */
 
+#[cfg(target_os = "windows")]
 pub fn create_windows_tray(app: &AppHandle) {
     use tauri::menu::{MenuBuilder, MenuItemBuilder};
     use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
@@ -646,6 +799,10 @@ pub fn create_windows_tray(app: &AppHandle) {
     }
 }
 
+#[cfg(not(target_os = "windows"))]
+pub fn create_windows_tray(_app: &AppHandle) {}
+
+#[cfg(target_os = "windows")]
 pub fn update_windows_tray_menu(app: &AppHandle, state: &MenuPlaybackState) {
     use tauri::menu::{MenuBuilder, MenuItemBuilder};
     let Some(tray) = app.tray_by_id("main-tray") else {
@@ -666,20 +823,32 @@ pub fn update_windows_tray_menu(app: &AppHandle, state: &MenuPlaybackState) {
     }
 }
 
+#[cfg(not(target_os = "windows"))]
+pub fn update_windows_tray_menu(_app: &AppHandle, _state: &MenuPlaybackState) {}
+
 /* ------------------------------------------------------------------ */
 /* Windows Taskbar Thumbbar (ITaskbarList3)                           */
 /* ------------------------------------------------------------------ */
 
+#[cfg(target_os = "windows")]
 const THUMBAR_PREV_PNG: &[u8] = include_bytes!("../assets/thumbar/previous-32.png");
+#[cfg(target_os = "windows")]
 const THUMBAR_PLAY_PNG: &[u8] = include_bytes!("../assets/thumbar/play-32.png");
+#[cfg(target_os = "windows")]
 const THUMBAR_PAUSE_PNG: &[u8] = include_bytes!("../assets/thumbar/pause-32.png");
+#[cfg(target_os = "windows")]
 const THUMBAR_NEXT_PNG: &[u8] = include_bytes!("../assets/thumbar/next-32.png");
 
+#[cfg(target_os = "windows")]
 static THUMBAR_ADDED: AtomicBool = AtomicBool::new(false);
+#[cfg(target_os = "windows")]
 static THUMBAR_HOOKED: AtomicBool = AtomicBool::new(false);
+#[cfg(target_os = "windows")]
 static ORIG_MAIN_WNDPROC: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
+#[cfg(target_os = "windows")]
 static THUMBAR_APP: std::sync::OnceLock<AppHandle> = std::sync::OnceLock::new();
 
+#[cfg(target_os = "windows")]
 unsafe extern "system" fn thumbar_wnd_proc(
     hwnd: windows::Win32::Foundation::HWND,
     msg: u32,
@@ -852,10 +1021,15 @@ pub fn window_activity_get(
 #[tauri::command]
 pub fn window_intro_done(app: AppHandle, window: Window) -> Result<(), String> {
     crate::require_main_window(&window)?;
-    if let Some(win) = app.get_webview_window("main") {
-        let _ = window_vibrancy::clear_acrylic(&win);
-        let _ = win.set_background_color(Some(tauri::window::Color(10, 10, 10, 255)));
+    #[cfg(target_os = "windows")]
+    {
+        if let Some(win) = app.get_webview_window("main") {
+            let _ = window_vibrancy::clear_acrylic(&win);
+            let _ = win.set_background_color(Some(tauri::window::Color(10, 10, 10, 255)));
+        }
     }
+    #[cfg(not(target_os = "windows"))]
+    let _ = app;
     Ok(())
 }
 
@@ -871,19 +1045,26 @@ pub fn window_set_overlay_chrome(window: Window, visible: bool) -> Result<&'stat
 #[tauri::command]
 pub async fn input_natural_scrolling(window: Window) -> Result<Option<bool>, String> {
     crate::require_main_window(&window)?;
-    let out = tokio::process::Command::new("reg")
-        .args([
-            "query",
-            r"HKCU\Software\Microsoft\Windows\CurrentVersion\PrecisionTouchPad",
-            "/v",
-            "ScrollDirection",
-        ])
-        .output()
-        .await
-        .ok();
-    Ok(out
-        .filter(|o| o.status.success())
-        .and_then(|o| windows_natural(&String::from_utf8_lossy(&o.stdout))))
+    #[cfg(target_os = "windows")]
+    {
+        let out = tokio::process::Command::new("reg")
+            .args([
+                "query",
+                r"HKCU\Software\Microsoft\Windows\CurrentVersion\PrecisionTouchPad",
+                "/v",
+                "ScrollDirection",
+            ])
+            .output()
+            .await
+            .ok();
+        Ok(out
+            .filter(|o| o.status.success())
+            .and_then(|o| windows_natural(&String::from_utf8_lossy(&o.stdout))))
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        Ok(None)
+    }
 }
 
 /* ------------------------------------------------------------------ */

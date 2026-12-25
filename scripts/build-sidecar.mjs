@@ -99,7 +99,8 @@ function targetTriple() {
   if (process.env.CARGO_BUILD_TARGET) return process.env.CARGO_BUILD_TARGET;
   const archMap = { x64: "x86_64", arm64: "aarch64", ia32: "i686" };
   const arch = archMap[process.arch] ?? process.arch;
-  return `${arch}-pc-windows-msvc`;
+  if (process.platform === "win32") return `${arch}-pc-windows-msvc`;
+  return `${arch}-unknown-linux-gnu`;
 }
 
 const outDir = path.join(root, "dist-sidecar");
@@ -156,12 +157,23 @@ execFileSync(process.execPath, ["--experimental-sea-config", seaConfigPath], {
 
 const binariesDir = path.join(root, "src-tauri", "binaries");
 fs.mkdirSync(binariesDir, { recursive: true });
+const ext = process.platform === "win32" ? ".exe" : "";
 const triple = targetTriple();
-const targetExe = path.join(binariesDir, `bytune-sidecar-${triple}.exe`);
+const targetExe = path.join(binariesDir, `bytune-sidecar-${triple}${ext}`);
 
 fs.copyFileSync(process.execPath, targetExe);
 
-// Inject SEA blob using postject (invoke node on postject's CLI entry directly to avoid .cmd quoting pitfalls).
+if (process.platform !== "win32") {
+  fs.chmodSync(targetExe, 0o755);
+}
+
+// Inject SEA blob using postject
+const postjectBin = path.join(
+  root,
+  "node_modules",
+  ".bin",
+  process.platform === "win32" ? "postject.cmd" : "postject"
+);
 const postjectArgs = [
   targetExe,
   "NODE_SEA_BLOB",
@@ -169,8 +181,18 @@ const postjectArgs = [
   "--sentinel-fuse",
   "NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2",
 ];
-const postjectCli = path.join(root, "node_modules", "postject", "dist", "cli.js");
-execFileSync(process.execPath, [postjectCli, ...postjectArgs], { cwd: root, stdio: "inherit" });
+
+if (process.platform === "win32") {
+  // On Windows invoke node on postject's CLI entry directly (avoids .cmd quoting pitfalls).
+  const postjectCli = path.join(root, "node_modules", "postject", "dist", "cli.js");
+  execFileSync(process.execPath, [postjectCli, ...postjectArgs], { cwd: root, stdio: "inherit" });
+} else {
+  execFileSync(postjectBin, postjectArgs, { cwd: root, stdio: "inherit" });
+}
+
+if (process.platform !== "win32") {
+  fs.chmodSync(targetExe, 0o755);
+}
 
 const exeSizeMb = (fs.statSync(targetExe).size / (1024 * 1024)).toFixed(2);
 console.log(`[build-sidecar] SEA ready: ${path.relative(root, targetExe)} (${exeSizeMb} MB)`);
