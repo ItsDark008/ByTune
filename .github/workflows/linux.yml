@@ -114,7 +114,7 @@ jobs:
         run: |
           pacman-key --init && pacman-key --populate
           pacman -Syu --noconfirm --needed --disable-sandbox \
-            base-devel git kwin spectacle pipewire pipewire-pulse wireplumber \
+            base-devel git kwin pipewire pipewire-pulse wireplumber \
             xorg-server-xvfb xorg-xwayland openbox wmctrl imagemagick ffmpeg mesa ttf-dejavu
           # File capabilities can't be granted inside a container, and stop the program from starting.
           setcap -r /usr/bin/kwin_wayland 2>/dev/null || true
@@ -138,18 +138,6 @@ jobs:
           pacman -U --noconfirm --disable-sandbox pkg/*.pkg.tar.zst
           pacman -Qi bytune-bin
           ldd /usr/bin/bytune | grep "not found" && exit 1 || true
-
-      - name: "TEMP: why KWin ends"
-        continue-on-error: true
-        run: |
-          pacman -S --noconfirm --disable-sandbox gdb >/dev/null
-          mkdir -p smoke && chown tester smoke
-          export DEBUGINFOD_URLS=
-          for np in 1 ""; do
-            echo "##### no picture: '$np'"
-            runuser -u tester -- env SMOKE_NO_PICTURE=$np SMOKE_KWIN_DEBUGGER="gdb -batch -ex run -ex bt -ex quit --args" scripts/linux-smoke.sh kwin smoke/kwin-debug bytune 2>&1 | grep -E "^(ok|FAIL)|line"
-            grep -vE "^\[(New|Thread)" smoke/kwin-debug/kwin.log | tail -n 60
-          done
 
       - name: Start it
         run: |

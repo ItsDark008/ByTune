@@ -82,8 +82,7 @@ case $MODE in
     ;;
   kwin)
     export XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=KDE
-    export KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 KWIN_WAYLAND_NO_PERMISSION_CHECKS=1
-    ${SMOKE_KWIN_DEBUGGER:-} kwin_wayland --virtual --width 1440 --height 900 --no-lockscreen --socket wayland-smoke >"$OUT/kwin.log" 2>&1 &
+    kwin_wayland --virtual --width 1440 --height 900 --no-lockscreen --socket wayland-smoke >"$OUT/kwin.log" 2>&1 &
     STARTED+=($!)
     export WAYLAND_DISPLAY=wayland-smoke
     ;;
@@ -114,11 +113,11 @@ sleep 6 # past the intro, for the picture
 case $MODE in
   x11) import -window root "$OUT/screen.png" ;;
   wayland) (cd "$OUT" && weston-screenshooter >/dev/null 2>&1) ;;
-  kwin) [ -z "${SMOKE_NO_PICTURE:-}" ] && command -v spectacle >/dev/null && timeout 15 spectacle -b -n -f -o "$OUT/screen.png" >/dev/null 2>&1 ;;
+  # No picture under KWin: without a graphics card its own screenshot plugin crashes it.
 esac
 
 SCREEN=${STARTED[-2]}
-[ "$MODE" = x11 ] || kill -0 "$SCREEN" 2>/dev/null || fail "the compositor ended by the time of the picture"
+[ "$MODE" = x11 ] || kill -0 "$SCREEN" 2>/dev/null || fail "the compositor ended while the song played"
 
 # ---- second launch: handed to the first, then exits ----
 if timeout 20 "$@" "bytune://room/SMOKE" >"$OUT/second.log" 2>&1; then
