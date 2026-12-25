@@ -68,18 +68,30 @@ const seconds = (ms: unknown): number => {
   return n && n > 0 && n < 86_400_000 ? Math.round(n / 1000) : 0;
 };
 
-/** A track the web player describes (playlist rows, liked songs). */
+/** A track the web player describes (playlist rows, liked songs, including Spotify LocalTrack entries). */
 function songOf(data: unknown, uri: unknown): ImportSong | null {
+  const type = str(at(data, "__typename"));
+  const rawUri = str(uri) ?? str(at(data, "uri")) ?? "";
+  if (type === "Episode" || /^spotify:episode:/i.test(rawUri)) return null;
   const title = str(at(data, "name"));
+  if (!title) return null;
+  if (type === "LocalTrack") {
+    return {
+      title,
+      artist: str(at(data, "artistName")) ?? "",
+      ...(str(at(data, "albumName")) ? { album: str(at(data, "albumName")) } : {}),
+      duration: seconds(at(data, "localTrackDuration", "totalMilliseconds") ?? at(data, "duration", "totalMilliseconds")),
+    };
+  }
   const spotifyId = trackId(uri) ?? trackId(at(data, "uri"));
-  if (!title || !spotifyId) return null;
+  if (!spotifyId && type !== "Track") return null;
   const artist = arr(at(data, "artists", "items"))
     .map((a) => str(at(a, "profile", "name")))
     .filter(Boolean)
     .join(", ");
   const album = obj(at(data, "albumOfTrack"));
   return {
-    spotifyId,
+    ...(spotifyId ? { spotifyId } : {}),
     title,
     artist,
     ...(str(album?.name) ? { album: str(album?.name) } : {}),
@@ -113,11 +125,12 @@ export function parseEmbedPage(html: string): ImportedPlaylist & { token: string
   }
   const songs = arr(entity.trackList).flatMap((t): ImportSong[] => {
     const title = str(at(t, "title"));
-    const spotifyId = trackId(at(t, "uri"));
-    if (!title || !spotifyId) return [];
+    const rawUri = str(at(t, "uri")) ?? "";
+    if (!title || /^spotify:episode:/i.test(rawUri)) return [];
+    const spotifyId = trackId(rawUri);
     return [
       {
-        spotifyId,
+        ...(spotifyId ? { spotifyId } : {}),
         title,
         artist: str(at(t, "subtitle")) ?? "",
         duration: seconds(at(t, "duration")),
@@ -135,14 +148,16 @@ export function parseEmbedPage(html: string): ImportedPlaylist & { token: string
   };
 }
 
-/** One page of a playlist (the web player's fetchPlaylist query). */
-export function parsePlaylistPage(json: unknown): ImportedPlaylist {
+/** One page of a playlist (the web player's fetchPlaylist query). `read` is the raw item count for paging. */
+export function parsePlaylistPage(json: unknown): ImportedPlaylist & { read: number } {
   const p = obj(at(json, "data", "playlistV2"));
   const content = obj(p?.content);
   if (!p || !content) throw new SpotifyFormatError("Spotify's playlist answer didn't read");
-  const songs = arr(content.items).flatMap((item) => {
+  const items = arr(content.items);
+  const songs = items.flatMap((item) => {
     const data = at(item, "itemV2", "data");
-    const song = at(data, "__typename") === "Track" ? songOf(data, at(data, "uri")) : null;
+    const type = at(data, "__typename");
+    const song = type === "Track" || type === "LocalTrack" ? songOf(data, at(data, "uri")) : null;
     return song ? [song] : [];
   });
   return {
@@ -151,19 +166,21 @@ export function parsePlaylistPage(json: unknown): ImportedPlaylist {
     ...(largest(at(arr(at(p, "images", "items"))[0], "sources")) ? { thumb: largest(at(arr(at(p, "images", "items"))[0], "sources")) } : {}),
     songs,
     total: num(content.totalCount) ?? songs.length,
+    read: items.length,
   };
 }
 
-/** One page of Liked Songs (fetchLibraryTracks). */
-export function parseLikedPage(json: unknown): ImportedPlaylist {
+/** One page of Liked Songs (fetchLibraryTracks). `read` is the raw item count for paging. */
+export function parseLikedPage(json: unknown): ImportedPlaylist & { read: number } {
   const tracks = obj(at(json, "data", "me", "library", "tracks"));
   if (!tracks) throw new SpotifyFormatError("Spotify's liked songs answer didn't read");
-  const songs = arr(tracks.items).flatMap((item) => {
+  const items = arr(tracks.items);
+  const songs = items.flatMap((item) => {
     const wrapper = at(item, "track");
     const song = songOf(at(wrapper, "data"), at(wrapper, "_uri"));
     return song ? [song] : [];
   });
-  return { name: "Liked Songs", songs, total: num(tracks.totalCount) ?? songs.length };
+  return { name: "Liked Songs", songs, total: num(tracks.totalCount) ?? songs.length, read: items.length };
 }
 
 /** One page of the library's playlists (libraryV3 with the Playlists filter). */

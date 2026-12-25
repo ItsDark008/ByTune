@@ -7,7 +7,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowDown, ArrowDownUp, ArrowUp, Disc3, Download, FileDown, HardDrive, Heart, Image as ImageIcon, ImageOff, ImagePlus,
-  ListMusic, ListPlus, Loader2, MoreHorizontal, Play, SearchX, Shuffle, X,
+  ListMusic, ListPlus, Loader2, MoreHorizontal, Play, RotateCw, SearchX, Shuffle, X,
 } from "lucide-react";
 import { requireBridge } from "../lib/bridge";
 import { pickSquareImage } from "../lib/imagePick";
@@ -33,6 +33,7 @@ import { FitText } from "../components/FitText";
 import { useLibrary, type Playlist } from "../stores/library";
 import { isLocalSong, staysOnDevice, toggleLikeSong } from "../lib/devicePlaylists";
 import { usePlayer } from "../stores/player";
+import { useSettings } from "../stores/settings";
 import { useUI } from "../stores/ui";
 import type { Track } from "../types";
 
@@ -126,7 +127,7 @@ export function PlaylistView({ playlistId }: { playlistId: string }) {
         },
       },
       { label: "Download all", icon: Download, action: () => downloadAll(tracks, `"${playlist.name}"`) },
-      { label: "Export playlist", icon: FileDown, action: () => void exportPlaylist(playlist.name, tracks) },
+      { label: "Export playlist", icon: FileDown, action: () => void exportPlaylist(playlist.name, tracks, playlist.missing) },
       {
         label: "Change cover",
         icon: ImageIcon,
@@ -270,15 +271,80 @@ export function PlaylistView({ playlistId }: { playlistId: string }) {
  */
 function MissingSongs({ playlist }: { playlist: Playlist }) {
   const [searching, setSearching] = useState<number | null>(null);
+  const [retryingAll, setRetryingAll] = useState(false);
+  const prefer = useSettings((s) => s.matchLanguage);
   const missing = playlist.missing ?? [];
   const lib = useLibrary.getState();
   const ui = useUI.getState();
+
+  const retryAll = async (): Promise<void> => {
+    if (retryingAll || !missing.length) return;
+    setRetryingAll(true);
+    const snapshot = [...missing];
+    let resolved = 0;
+    let cursor = 0;
+    try {
+      const bridge = requireBridge();
+      const worker = async (): Promise<void> => {
+        while (cursor < snapshot.length) {
+          const song = snapshot[cursor++];
+          try {
+            const track = await bridge.matchSong(
+              {
+                title: song.title,
+                artist: song.artist,
+                duration: song.duration ?? 0,
+                ...(song.album ? { album: song.album } : {}),
+                ...(song.spotifyId ? { spotifyId: song.spotifyId } : {}),
+              },
+              prefer,
+              true,
+            );
+            if (track) {
+              useLibrary.getState().addToPlaylist(playlist.id, track);
+              const now = useLibrary.getState().playlists.find((p) => p.id === playlist.id)?.missing ?? [];
+              const at = now.findIndex((m) => m.title === song.title && m.artist === song.artist);
+              if (at >= 0) useLibrary.getState().dropMissing(playlist.id, at);
+              resolved++;
+            }
+          } catch {
+            // keep remaining songs on the missing list
+          }
+        }
+      };
+      await Promise.all(Array.from({ length: Math.min(4, snapshot.length) }, () => worker()));
+      ui.toast(
+        resolved > 0
+          ? `Found ${resolved} of ${snapshot.length} missing ${snapshot.length === 1 ? "song" : "songs"}`
+          : "No additional matches found on YouTube Music",
+        resolved > 0 ? "success" : "info",
+      );
+    } finally {
+      setRetryingAll(false);
+    }
+  };
 
   const find = async (i: number, x: number, y: number): Promise<void> => {
     const song = missing[i];
     setSearching(i);
     try {
-      const hits = ((await requireBridge().search(`${song.title} ${song.artist}`.trim())).songs ?? []).slice(0, 5);
+      const bridge = requireBridge();
+      const q = `${song.title} ${song.artist}`.trim();
+      const found: Track[] = [...((await bridge.search(q))?.songs ?? [])];
+      if (found.length < 5 && bridge.searchPage) {
+        const vidPage = await bridge.searchPage(q, "videos").catch(() => null);
+        const vids: Track[] = (vidPage?.rows ?? []).flatMap((r: { kind: string; song?: Track }) =>
+          (r.kind === "track" || r.kind === "top") && r.song ? [r.song] : [],
+        );
+        const seen = new Set(found.map((t) => t.id));
+        for (const v of vids) {
+          if (!seen.has(v.id)) {
+            seen.add(v.id);
+            found.push(v);
+          }
+        }
+      }
+      const hits = found.slice(0, 6);
       if (!hits.length) {
         ui.toast(`YouTube Music has nothing for “${song.title}”`);
         return;
@@ -306,9 +372,20 @@ function MissingSongs({ playlist }: { playlist: Playlist }) {
         <h2 className="text-[17px] font-bold tracking-[-0.2px] text-ink-hi">
           Didn't import <span className="font-medium text-ink-faint">· {missing.length}</span>
         </h2>
-        <button type="button" onClick={() => lib.dropMissing(playlist.id)} className="text-[13px] font-semibold text-ink-dim hover:text-ink-hi transition-colors">
-          Clear list
-        </button>
+        <div className="flex items-center gap-4">
+          <button
+            type="button"
+            onClick={() => void retryAll()}
+            disabled={retryingAll || searching !== null}
+            className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-ink-hi hover:text-white transition-colors disabled:opacity-60"
+          >
+            {retryingAll ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RotateCw className="w-3.5 h-3.5" />}
+            {retryingAll ? "Retrying…" : "Retry all"}
+          </button>
+          <button type="button" onClick={() => lib.dropMissing(playlist.id)} className="text-[13px] font-semibold text-ink-dim hover:text-ink-hi transition-colors">
+            Clear list
+          </button>
+        </div>
       </div>
       <p className="mt-1 text-[13.5px] text-ink-dim">YouTube Music didn't have a match for these. Find each one yourself, or skip it.</p>
       <div className="mt-3">

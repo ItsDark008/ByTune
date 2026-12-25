@@ -3,12 +3,14 @@
  * then the songs, each lit by its own cover as the pointer passes. A song dropped on the page is liked
  * (App's panel drop).
  */
-import { Heart, Play, Shuffle } from "lucide-react";
+import { Download, FileDown, Heart, ListPlus, MoreHorizontal, Play, Shuffle } from "lucide-react";
 import { CollectionHero, HERO_PLAY } from "../components/CollectionHero";
 import { HERO_ROUND } from "../components/PlaylistHero";
 import { TrackList } from "../components/TrackList";
 import { Btn, EmptyState } from "../components/primitives";
 import { collectionFacts } from "../lib/collection";
+import { downloadAll } from "../lib/downloads";
+import { exportPlaylist } from "../lib/playlistShare";
 import { useLibrary } from "../stores/library";
 import { usePlayer } from "../stores/player";
 import { useUI } from "../stores/ui";
@@ -48,6 +50,29 @@ export function LikedView() {
         </button>
         <button type="button" className={HERO_ROUND} aria-label="Shuffle" title="Shuffle" disabled={!liked.length} onClick={() => play(true)}>
           <Shuffle className="w-5 h-5" />
+        </button>
+        <button
+          type="button"
+          className={HERO_ROUND}
+          aria-label="More options"
+          title="More options"
+          disabled={!liked.length}
+          onClick={(e) =>
+            useUI.getState().openContextMenu(e.clientX, e.clientY, [
+              {
+                label: "Add all to queue",
+                icon: ListPlus,
+                action: () => {
+                  usePlayer.getState().addToQueue(liked);
+                  useUI.getState().toast("Liked Songs added to queue");
+                },
+              },
+              { label: "Download all", icon: Download, action: () => downloadAll(liked, "Liked Songs") },
+              { label: "Export Liked Songs", icon: FileDown, action: () => void exportPlaylist("Liked Songs", liked) },
+            ])
+          }
+        >
+          <MoreHorizontal className="w-5 h-5" />
         </button>
       </CollectionHero>
 

@@ -337,3 +337,42 @@ test("Apple Music without Connect: Add playlist leads, no Connect button or paid
     }
   }
 });
+
+test("MatchedPlaylistView supports inline Find manual picking, Retry unmatched with force=true, and Export playlist", async () => {
+  await importFromText("Artist A - Song A\nArtist B - Missing Song", "Manual Test");
+  const id = useUI.getState().view.param;
+  const calls = [];
+  const matchSong = async (s, _prefer, force) => {
+    calls.push([s.title, !!force]);
+    if (s.title === "Missing Song") {
+      return force ? { id: "yt-recovered", title: "Missing Song", artist: "Artist B", duration: 200, thumb: "" } : null;
+    }
+    return { id: "yt-a", title: "Song A", artist: "Artist A", duration: 180, thumb: "" };
+  };
+  const h = await mount(React.createElement(MatchedPlaylistView, { spotifyId: null, importId: id }), {
+    bridge: { matchSong },
+  });
+  try {
+    await settle();
+    await settle();
+    const hero = h.$(".collection-hero");
+    assert.match(hero.textContent, /1 of 2 songs found on YouTube Music\. 1 isn't there\./);
+    // Unmatched row exposes an inline Find button.
+    assert.ok(h.$$(".tl-row button").some((b) => b.textContent === "Find"));
+    // Header menu includes Export playlist.
+    await h.press(hero.querySelector("[aria-label='More options']"));
+    assert.ok(h.menuLabels().includes("Export playlist"));
+    useUI.setState({ contextMenu: null });
+    // Retry unmatched triggers matchSong(..., force=true) and recovers the missing song.
+    const retryBtn = h.$$(".collection-hero button").find((b) => /Retry unmatched/.test(b.textContent));
+    assert.ok(retryBtn, "shows Retry unmatched button");
+    await h.press(retryBtn);
+    await settle();
+    await settle();
+    assert.ok(calls.some(([t, f]) => t === "Missing Song" && f === true), "retry calls matchSong with force=true");
+    assert.match(hero.textContent, /2 of 2 songs found on YouTube Music\./);
+  } finally {
+    useUI.setState({ dialog: null, contextMenu: null });
+    await h.close();
+  }
+});

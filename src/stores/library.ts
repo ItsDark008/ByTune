@@ -46,6 +46,10 @@ export interface MissingSong {
   title: string;
   /** "" when the source gave none */
   artist: string;
+  album?: string;
+  /** seconds (0 or absent = unknown) */
+  duration?: number;
+  spotifyId?: string;
 }
 
 /** An artist the user dropped into their library — a follow, not a playlist. */
@@ -220,7 +224,15 @@ export const useLibrary = create<LibraryState>()(
         // orderedAt: songs added in one batch share an add stamp, so the import's
         // own order is what a merge keeps (backend/services/sync-merge.ts inPlaylistOrder).
         const now = Date.now();
-        const notFound = (missing ?? []).filter((m) => m.title.trim()).map((m) => ({ title: m.title.trim(), artist: m.artist.trim() }));
+        const notFound = (missing ?? [])
+          .filter((m) => m.title.trim())
+          .map((m): MissingSong => ({
+            title: m.title.trim(),
+            artist: m.artist.trim(),
+            ...(m.album?.trim() ? { album: m.album.trim() } : {}),
+            ...(typeof m.duration === "number" && Number.isFinite(m.duration) && m.duration > 0 && m.duration < 86_400 ? { duration: Math.round(m.duration) } : {}),
+            ...(typeof m.spotifyId === "string" && /^[A-Za-z0-9]{22}$/.test(m.spotifyId) ? { spotifyId: m.spotifyId } : {}),
+          }));
         const playlist: Playlist = {
           id: uid(), name: unique, tracks: list, createdAt: now, orderedAt: now,
           ...(folderId ? { folderId } : {}),

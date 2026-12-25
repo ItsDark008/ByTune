@@ -768,6 +768,7 @@ export async function dispatch(method: string, params: unknown[]): Promise<unkno
         throw new Error("Not a song");
       }
       const duration = typeof s.duration === "number" && Number.isFinite(s.duration) && s.duration > 0 && s.duration < 86_400 ? Math.round(s.duration) : 0;
+      const force = params[2] === true;
       return spotify.matchSong(
         {
           title: s.title,
@@ -776,7 +777,8 @@ export async function dispatch(method: string, params: unknown[]): Promise<unkno
           ...(text(s.album, 300) ? { album: s.album } : {}),
           ...(typeof s.spotifyId === "string" && /^[A-Za-z0-9]{22}$/.test(s.spotifyId) ? { spotifyId: s.spotifyId } : {}),
         },
-        typeof prefer === "string" ? prefer : ""
+        typeof prefer === "string" ? prefer : "",
+        force
       );
     }
 

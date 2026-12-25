@@ -60,11 +60,17 @@ function apiUrl(path: string, under: string): string {
 
 /* ---------------- a shared playlist link, no sign-in ---------------- */
 
+const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+
 /** One page of the rest of a playlist. */
-async function catalogPage(path: string, page: string, retried = false): Promise<{ songs: ImportSong[]; next: string | null }> {
+async function catalogPage(path: string, page: string, retried = false, attempt = 0): Promise<{ songs: ImportSong[]; next: string | null }> {
   const res = await get(apiUrl(path, "/v1/catalog/"), { Authorization: `Bearer ${await webToken(retried, page)}`, Origin: WEB, Accept: "application/json" });
   // A token Apple has retired: read the script's current one, once.
-  if (res.status === 401 && !retried) return catalogPage(path, page, true);
+  if (res.status === 401 && !retried) return catalogPage(path, page, true, attempt);
+  if ((res.status === 429 || res.status >= 500) && attempt < 2) {
+    await sleep(500 * (attempt + 1));
+    return catalogPage(path, page, retried, attempt + 1);
+  }
   if (!res.ok) throw new Error(`Apple Music's song list answered ${res.status}`);
   return web.parseTracksPage(await res.json());
 }
@@ -122,13 +128,17 @@ function saveAccount(patch: Partial<Account> | null, owner = currentOwner()): Pr
 let problem: { owner: string; text: string } | null = null;
 
 /** A signed-in request: the web player's token plus the listener's own. An empty playlist answers 404, read as no songs. */
-async function me(path: string, mut: string, fresh = false): Promise<unknown> {
+async function me(path: string, mut: string, fresh = false, attempt = 0): Promise<unknown> {
   const res = await get(apiUrl(path, "/v1/me/"), { Authorization: `Bearer ${await webToken(fresh)}`, "Media-User-Token": mut, Origin: WEB, Accept: "application/json" });
   // The first 401 may be the web player's token retiring; a second is the listener's sign-in.
-  if (res.status === 401 && !fresh) return me(path, mut, true);
+  if (res.status === 401 && !fresh) return me(path, mut, true, attempt);
   if (res.status === 401) throw new AppleSessionError(EXPIRED);
   if (res.status === 403) throw new AppleSessionError(NO_PLAN);
   if (res.status === 404) return { data: [] };
+  if ((res.status === 429 || res.status >= 500) && attempt < 2) {
+    await sleep(500 * (attempt + 1));
+    return me(path, mut, fresh, attempt + 1);
+  }
   if (!res.ok) throw new web.AppleMusicFormatError(`Apple Music answered ${res.status}`);
   return res.json();
 }

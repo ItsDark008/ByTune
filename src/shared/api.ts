@@ -236,7 +236,7 @@ export interface ByTuneApi {
 
   // Backup & Playlist import/export
   backupExport: () => Promise<any>;
-  playlistExport: (name: string, m3u8: string, json: string) => Promise<{ path?: string; cancelled?: boolean }>;
+  playlistExport: (name: string, m3u8: string, json: string, csv?: string) => Promise<{ path?: string; cancelled?: boolean }>;
   playlistImport: () => Promise<{ name: string; ext: string; text: string } | null>;
   spotifyPublicPlaylist: (link: string) => Promise<ImportedPlaylist>;
   applePublicPlaylist: (link: string) => Promise<ImportedPlaylist>;
@@ -250,7 +250,7 @@ export interface ByTuneApi {
   spotifyDisconnect: () => Promise<SpotifyStatus>;
   spotifyPlaylists: () => Promise<SpotifyPlaylistInfo[]>;
   spotifyPlaylist: (id: string) => Promise<ImportedPlaylist>;
-  matchSong: (song: ImportSong, prefer: string) => Promise<Track | null>;
+  matchSong: (song: ImportSong, prefer: string, force?: boolean) => Promise<Track | null>;
 
   // Rooms
   roomCurrent: () => Promise<RoomView>;

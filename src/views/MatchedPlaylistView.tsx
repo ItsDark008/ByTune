@@ -8,8 +8,8 @@
  * in as Spotify answers; an import (a Spotify or Apple Music link, a CSV, a pasted list) is here already.
  */
 import { useEffect, useState } from "react";
-import { Download, ExternalLink, ListMusic, ListPlus, MoreHorizontal, Play, Plus, RotateCw, Shuffle } from "lucide-react";
-import { ErrorState, ListSkeleton, TrackRow } from "../components/primitives";
+import { Download, ExternalLink, FileDown, ListMusic, ListPlus, Loader2, MoreHorizontal, Play, Plus, RotateCw, Shuffle } from "lucide-react";
+import { Artwork, ErrorState, ListSkeleton, TrackRow } from "../components/primitives";
 import { CollectionHero, HERO_PLAY } from "../components/CollectionHero";
 import { HERO_PILL, HERO_ROUND } from "../components/PlaylistHero";
 import { useRowLight } from "../components/RowLight";
@@ -18,13 +18,14 @@ import { APPLE_MUSIC_RED, AppleMusicIcon } from "../components/AppleMusicIcon";
 import { requireBridge } from "../lib/bridge";
 import { useDrag } from "../lib/dnd";
 import { downloadAll } from "../lib/downloads";
-import { plural } from "../lib/format";
+import { fmtTime, plural, shortTitle } from "../lib/format";
 import { pendingImport, type ImportSource, type PendingImport } from "../lib/importSongs";
+import { exportPlaylist } from "../lib/playlistShare";
 import { ipcMessage, spotifyUrl, useSpotify } from "../lib/spotify";
 import { appleMusicUrl, useAppleMusic } from "../lib/appleMusic";
 import { trackMenuItems } from "../lib/trackActions";
-import { useSongMatches, type MatchState } from "../lib/useSongMatches";
-import { useLibrary, type PlaylistFrom } from "../stores/library";
+import { rememberManualMatch, useSongMatches, type MatchState } from "../lib/useSongMatches";
+import { useLibrary, type MissingSong, type PlaylistFrom } from "../stores/library";
 import { toggleLikeSong } from "../lib/devicePlaylists";
 import { usePlayer } from "../stores/player";
 import { useSettings } from "../stores/settings";
@@ -41,13 +42,17 @@ function MatchRow({
   song,
   state,
   index,
+  findingManual,
   onPlay,
+  onFind,
   onHover,
 }: {
   song: ImportSong;
   state: MatchState | undefined;
   index: number;
+  findingManual: boolean;
   onPlay: () => void;
+  onFind: (x: number, y: number) => void;
   /** the pointer came onto this row: the list's light moves to it (none for a song that can't play) */
   onHover: (row: HTMLElement, thumb: string | null | undefined) => void;
 }) {
@@ -83,7 +88,23 @@ function MatchRow({
       onHover={(row) => onHover(row, track ? thumb : null)}
       statusSlot={
         !track && status ? (
-          <div className="shrink-0 text-[13px] text-ink-faint pr-1">{status}</div>
+          <div className="shrink-0 flex items-center gap-2 pr-1">
+            <span className="text-[13px] text-ink-faint">{status}</span>
+            {dim && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onFind(e.clientX, e.clientY);
+                }}
+                disabled={findingManual}
+                className="h-7 px-3 rounded-full inline-flex items-center gap-1 bg-ink-hi/[0.08] hover:bg-ink-hi/[0.15] text-[12px] font-semibold text-ink-hi transition-colors disabled:opacity-60"
+              >
+                {findingManual && <Loader2 className="w-3 h-3 animate-spin" />}
+                Find
+              </button>
+            )}
+          </div>
         ) : undefined
       }
       rowProps={{
@@ -98,6 +119,17 @@ function MatchRow({
   );
 }
 
+/** Converts an unmatched ImportSong to MissingSong, keeping optional metadata when present. */
+function toMissingSong(s: ImportSong): MissingSong {
+  return {
+    title: s.title,
+    artist: s.artist,
+    ...(s.album ? { album: s.album } : {}),
+    ...(s.duration > 0 ? { duration: s.duration } : {}),
+    ...(s.spotifyId ? { spotifyId: s.spotifyId } : {}),
+  };
+}
+
 /**
  * Saves the matched songs as a library playlist and opens it; songs not found (or not checked) stay listed
  * on it, to find by hand. One from Spotify or Apple Music keeps where it came from, for My Space.
@@ -109,7 +141,7 @@ function keepImport(playlist: ImportedPlaylist, states: MatchState[], name = pla
   });
   const notFound = playlist.songs
     .filter((_, i) => states[i]?.state === "missing" || states[i]?.state === "failed")
-    .map((s) => ({ title: s.title, artist: s.artist }));
+    .map(toMissingSong);
   const p = useLibrary.getState().importPlaylist(name, matched, undefined, notFound, from);
   const left = p.missing?.length ?? 0;
   useUI.getState().toast(`Saved “${p.name}” to your library${left ? `. ${plural(left, "song", "songs")} to find by hand` : ""}`, "success");
@@ -143,11 +175,15 @@ export function MatchedPlaylistView({
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
   const [attempt, setAttempt] = useState(0);
+  const [overrides, setOverrides] = useState<Record<number, Track>>({});
+  const [findingIndex, setFindingIndex] = useState<number | null>(null);
   const rowLight = useRowLight();
 
   useEffect(() => {
     let live = true;
     setError(null);
+    setOverrides({});
+    setAttempt(0);
     if (isImport) {
       setPlaylist(pendingImport(importId));
       return;
@@ -163,7 +199,10 @@ export function MatchedPlaylistView({
     };
   }, [isImport, spotifyId, appleId, importId, reload]);
 
-  const states = useSongMatches(playlist?.songs ?? null, prefer, attempt);
+  const rawStates = useSongMatches(playlist?.songs ?? null, prefer, attempt);
+  const states: MatchState[] = (playlist?.songs ?? []).map((_, i) =>
+    overrides[i] ? { state: "matched", track: overrides[i] } : (rawStates[i] ?? { state: "matching" }),
+  );
 
   // Where a saved copy came from, for My Space: the app, and the playlist's link where there is one.
   const link = playlist?.link ?? (spotifyId && spotifyId !== "liked" ? spotifyUrl(spotifyId) : undefined);
@@ -234,6 +273,69 @@ export function MatchedPlaylistView({
   const save = (): void => {
     if (playlist) keepImport(playlist, states, playlist.name, from);
   };
+  const unmatchedForExport = (): MissingSong[] =>
+    songs.filter((_, i) => states[i]?.state === "missing" || states[i]?.state === "failed").map(toMissingSong);
+
+  const findManual = async (i: number, x: number, y: number): Promise<void> => {
+    const song = songs[i];
+    if (!song) return;
+    const ui = useUI.getState();
+    setFindingIndex(i);
+    try {
+      const bridge = requireBridge();
+      const q = `${song.title} ${song.artist}`.trim();
+      const found: Track[] = [...((await bridge.search(q))?.songs ?? [])];
+      if (found.length < 5 && bridge.searchPage) {
+        const vidPage = await bridge.searchPage(q, "videos").catch(() => null);
+        const vids: Track[] = (vidPage?.rows ?? []).flatMap((r: { kind: string; song?: Track }) =>
+          (r.kind === "track" || r.kind === "top") && r.song ? [r.song] : [],
+        );
+        const seen = new Set(found.map((t) => t.id));
+        for (const v of vids) {
+          if (!seen.has(v.id)) {
+            seen.add(v.id);
+            found.push(v);
+          }
+        }
+      }
+      const hits = found.slice(0, 6);
+      if (!hits.length) {
+        ui.toast(`YouTube Music has nothing for “${song.title}”`);
+        return;
+      }
+      const pick = (track: Track): void => {
+        ui.closeContextMenu();
+        rememberManualMatch(song, prefer, track);
+        setOverrides((prev) => ({ ...prev, [i]: track }));
+        ui.toast(`Matched “${shortTitle(track.title)}”`, "success");
+      };
+      ui.openContextMenu(x, y, [
+        {
+          node: (
+            <div className="max-w-[300px]">
+              <div role="presentation" className="menu-caption truncate">
+                {`Songs like “${song.title}”`}
+              </div>
+              {hits.map((track) => (
+                <button key={track.id} type="button" role="menuitem" data-menu-row className="menu-row is-rich" onClick={() => pick(track)}>
+                  <Artwork src={track.thumb} className="w-9 h-9 rounded-md shrink-0" iconClassName="w-3.5 h-3.5" alt="" />
+                  <span className="menu-text">
+                    <span className="menu-label">{shortTitle(track.title)}</span>
+                    <span className="menu-note">{[track.artist, track.duration > 0 ? fmtTime(track.duration) : ""].filter(Boolean).join(" · ")}</span>
+                  </span>
+                </button>
+              ))}
+            </div>
+          ),
+        },
+      ]);
+    } catch {
+      ui.toast("Search didn't go through. Give it another try.", "error");
+    } finally {
+      setFindingIndex(null);
+    }
+  };
+
   const openMenu = (x: number, y: number): void =>
     useUI.getState().openContextMenu(x, y, [
       {
@@ -246,6 +348,12 @@ export function MatchedPlaylistView({
         },
       },
       { label: "Download all", icon: Download, disabled: !matched.length, action: () => downloadAll(matched, "this playlist") },
+      {
+        label: "Export playlist",
+        icon: FileDown,
+        disabled: !matched.length && !missing && !failed,
+        action: () => void exportPlaylist(name, matched, unmatchedForExport()),
+      },
       ...(spotifyId || appleId || link
         ? [
             {
@@ -290,9 +398,9 @@ export function MatchedPlaylistView({
             {(progress || cut) && (
               <span className="block mt-1.5 text-[13px] text-white/60" aria-live="polite">
                 {[progress, cut].filter(Boolean).join(" ")}
-                {done && failed > 0 && (
+                {done && (failed > 0 || missing > 0) && (
                   <button onClick={() => setAttempt((n) => n + 1)} className="ml-2 inline-flex items-center gap-1 text-white hover:underline">
-                    <RotateCw className="w-3.5 h-3.5" /> Try again
+                    <RotateCw className="w-3.5 h-3.5" /> {failed > 0 ? "Try again" : "Retry unmatched"}
                   </button>
                 )}
               </span>
@@ -330,7 +438,15 @@ export function MatchedPlaylistView({
             {rowLight.light}
             {songs.map((song, i) => (
               <div key={`${song.spotifyId ?? song.title}-${i}`}>
-                <MatchRow song={song} state={states[i]} index={i} onPlay={() => usePlayer.getState().playQueue(matched, position[i])} onHover={rowLight.hover} />
+                <MatchRow
+                  song={song}
+                  state={states[i]}
+                  index={i}
+                  findingManual={findingIndex === i}
+                  onPlay={() => usePlayer.getState().playQueue(matched, position[i])}
+                  onFind={(x, y) => void findManual(i, x, y)}
+                  onHover={rowLight.hover}
+                />
                 {i < songs.length - 1 && <div className="h-px bg-ink-hi/[0.05] ml-[112px] mr-3" />}
               </div>
             ))}
