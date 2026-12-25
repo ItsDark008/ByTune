@@ -552,6 +552,7 @@ export function createIosRuntime(opts: IosRuntimeInitOptions): PlatformRuntime {
           bodyBase64: serialized.bodyBase64,
           ...(timeoutMs !== undefined ? { timeoutMs } : {}),
           ...(redirect ? { redirect } : {}),
+          ...((init as { firstChunk?: boolean } | undefined)?.firstChunk ? { firstChunk: true } : {}),
         },
       });
       // Prevent late settlement rejections from becoming unhandled if aborted early.

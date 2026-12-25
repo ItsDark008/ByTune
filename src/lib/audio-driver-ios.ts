@@ -32,8 +32,13 @@ import type {
 const PLUGIN_PREFIX = "plugin:bytune-audio|";
 const PCM_FALLBACK_EXTS = /\.(ogg|oga|opus|webm)(\?|&|$)/i;
 
+/** Commands reach the plugin side by side: sent one at a time, a play can't overtake the load before it. */
+let lastCommand: Promise<unknown> = Promise.resolve();
+
 function invokeAudio<T = unknown>(cmd: string, args?: Record<string, unknown>): Promise<T> {
-  return rawInvoke<T>(`${PLUGIN_PREFIX}${cmd}`, args);
+  const result = lastCommand.then(() => rawInvoke<T>(`${PLUGIN_PREFIX}${cmd}`, args));
+  lastCommand = result.catch(() => undefined);
+  return result;
 }
 
 /**

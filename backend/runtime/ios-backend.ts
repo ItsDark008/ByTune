@@ -138,8 +138,8 @@ export function shouldProxyViaRust(input: RequestInfo | URL): boolean {
       host === "localhost" ||
       host === "[::1]" ||
       host === "::1" ||
-      host === "tauri.localhost" ||
-      host === "localart.localhost"
+      // Tauri's own addresses on Android: the page, the covers, and the calls to Rust (ipc.localhost).
+      host.endsWith(".localhost")
     ) {
       return false;
     }

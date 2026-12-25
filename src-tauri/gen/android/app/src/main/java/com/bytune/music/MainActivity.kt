@@ -27,7 +27,24 @@ class MainActivity : TauriActivity() {
       val density = resources.displayMetrics.density
       insets = listOf(px.top, px.right, px.bottom, px.left).joinToString(",", "[", "]") { (it / density).toString() }
       webView.evaluateJavascript("window.dispatchEvent(new Event('bytune-insets'))", null)
+      clearKeyboard(webView, all.getInsets(WindowInsetsCompat.Type.ime()).bottom)
       ViewCompat.onApplyWindowInsets(view, all)
+    }
+  }
+
+  /**
+   * The keyboard lies over the page: slides the page up when it covers the field being typed in.
+   * shortcut: only as the keyboard opens, do it on focus too once a form has fields to step through.
+   */
+  private fun clearKeyboard(webView: WebView, keyboard: Int) {
+    if (keyboard == 0) {
+      webView.translationY = 0f
+      return
+    }
+    val density = resources.displayMetrics.density
+    webView.evaluateJavascript("document.activeElement?.getBoundingClientRect().bottom ?? 0") { bottom ->
+      val covered = ((bottom.toFloatOrNull() ?: 0f) + 12) * density - (webView.height - keyboard)
+      webView.translationY = -covered.coerceIn(0f, keyboard.toFloat())
     }
   }
 

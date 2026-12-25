@@ -26,12 +26,12 @@
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { flushSync } from "react-dom";
-import { Airplay, ChevronDown, Heart, ListPlus, Loader2, MoreHorizontal, Music2, Play, Users } from "lucide-react";
+import { Airplay, Cast, ChevronDown, Heart, ListPlus, Loader2, MoreHorizontal, Music2, Play, Users } from "lucide-react";
 import { PlayerBar } from "./PlayerBar";
 import { SeekBar } from "./Controls";
 import { SpNext, SpPause, SpPlay, SpPrev, SpRepeat, SpRepeatOne, SpShuffle } from "./SpotifyIcons";
 import { openNativeRoutePicker } from "../lib/audio";
-import { capabilities, isMobile } from "../lib/platform";
+import { capabilities, isAndroid, isMobile } from "../lib/platform";
 import { useViewport } from "../lib/viewport";
 import { attachEdgeSwipeBack, triggerLightHaptic } from "../lib/edgeSwipeBack";
 import { trackMenuItems } from "../lib/trackActions";
@@ -738,10 +738,10 @@ export function NowPlaying() {
               <button
                 type="button"
                 onClick={() => void openNativeRoutePicker()}
-                aria-label="AirPlay and audio output"
+                aria-label={isAndroid ? "Audio output" : "AirPlay and audio output"}
                 className="w-11 h-11 grid place-items-center rounded-full text-white/65 active:scale-90 transition-transform"
               >
-                <Airplay className="w-5 h-5" />
+                {isAndroid ? <Cast className="w-5 h-5" /> : <Airplay className="w-5 h-5" />}
               </button>
             )}
             {roomView.state && (

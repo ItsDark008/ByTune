@@ -23,9 +23,9 @@
  *    / miniplayer / fullscreen — 16px icons white @70% → white on hover
  */
 import { useEffect, useRef, useState } from "react";
-import { Airplay, Heart, ListMusic, ListPlus, Loader2, Moon, Play, Users } from "lucide-react";
+import { Airplay, Cast, Heart, ListMusic, ListPlus, Loader2, Moon, Play, Users } from "lucide-react";
 import { openNativeRoutePicker } from "../lib/audio";
-import { capabilities, isMobile } from "../lib/platform";
+import { capabilities, isAndroid, isMobile } from "../lib/platform";
 import { useViewport } from "../lib/viewport";
 import { getMyRoomCapabilities, useRoom } from "../stores/room";
 import { rejoinRoomPlayback } from "../lib/rooms";
@@ -593,9 +593,9 @@ export function PlayerBar({
           {isMobile && (
             <BarButton
               onClick={() => void openNativeRoutePicker()}
-              title="AirPlay & Audio Output"
+              title={isAndroid ? "Audio output" : "AirPlay & Audio Output"}
             >
-              <Airplay size={16} strokeWidth={2} />
+              {isAndroid ? <Cast size={16} strokeWidth={2} /> : <Airplay size={16} strokeWidth={2} />}
             </BarButton>
           )}
           {capabilities.supportsPipWindow && (

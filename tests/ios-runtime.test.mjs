@@ -277,6 +277,7 @@ test("createIosBackendHost handles guest login, Google config error, and selecti
   assert.equal(shouldProxyViaRust("http://localhost:5173/index.html"), false);
   assert.equal(shouldProxyViaRust("tauri://localhost/assets/index.js"), false);
   assert.equal(shouldProxyViaRust("localart://cover.png"), false);
+  assert.equal(shouldProxyViaRust("http://ipc.localhost/mobile_net_fetch"), false);
   assert.equal(shouldProxyViaRust("/assets/chunk.js"), false);
   assert.equal(shouldProxyViaRust("blob:tauri://localhost/abc"), false);
   assert.equal(shouldProxyViaRust("data:image/png;base64,AAA"), false);

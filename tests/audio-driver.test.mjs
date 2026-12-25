@@ -29,7 +29,7 @@ const { outputFiles } = await build({
         openNativeRoutePicker,
         EQ_BANDS,
       } from "./src/lib/audio";
-      export { normalizeIosStreamUrl } from "./src/lib/audio-driver-ios";
+      export { createIosAudioDeckDriver, normalizeIosStreamUrl } from "./src/lib/audio-driver-ios";
       export { usePlayer } from "./src/stores/player";
       export { useSettings } from "./src/stores/settings";
     `,
@@ -738,4 +738,32 @@ test("IosPlaybackClock interpolates smoothly between native ticks, clamps, pause
   // Reset clears playing state and position
   clock.reset(180, 8000);
   assert.equal(clock.positionAt(9000), 0);
+});
+
+test("the native driver sends a play only once the load before it has been answered", async () => {
+  const { createIosAudioDeckDriver } = await import(
+    `data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString("base64")}`
+  );
+  const calls = [];
+  const before = globalThis.window.__TAURI_INTERNALS__;
+  globalThis.window.__TAURI_INTERNALS__ = {
+    transformCallback: () => 1,
+    invoke: async (cmd) => {
+      if (!cmd.startsWith("plugin:bytune-audio|")) return 1;
+      const name = cmd.split("|")[1];
+      calls.push(`${name} sent`);
+      // A slow load, as when the requests cross on their way to the plugin.
+      if (name === "load_deck") for (let i = 0; i < 20; i += 1) await null;
+      calls.push(`${name} done`);
+    },
+  };
+  try {
+    const [deck] = createIosAudioDeckDriver().decks;
+    deck.src = "http://127.0.0.1:1/?id=a";
+    await deck.play();
+    assert.ok(calls.includes("load_deck done"));
+    assert.ok(calls.indexOf("load_deck done") < calls.indexOf("play_deck sent"), calls.join(", "));
+  } finally {
+    globalThis.window.__TAURI_INTERNALS__ = before;
+  }
 });

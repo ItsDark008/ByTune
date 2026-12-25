@@ -376,6 +376,8 @@ object DeckEngine {
 
   /** The app was swiped away: its page is gone, so nothing could drive the music. */
   fun stop() {
+    // Android may bring the service back by itself, in a new process where no page has set up the decks.
+    if (!::decks.isInitialized) return
     decks.indices.forEach { clear(it) }
     armed = null
     window = emptyList()

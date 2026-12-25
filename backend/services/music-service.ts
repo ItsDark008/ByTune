@@ -1178,7 +1178,13 @@ async function probeUrl(url: string): Promise<boolean> {
   try {
     // Only the first chunk is read; a hung connection must not pin this
     // track's resolution (and everything waiting on it) for minutes.
-    const res = await fetch(url, { headers: { "User-Agent": UA, Range: "bytes=0-" }, signal: AbortSignal.timeout(10_000) });
+    // The mobile apps' fetch hands a response over whole: firstChunk keeps it from downloading the song.
+    const init: RequestInit & { firstChunk: boolean } = {
+      headers: { "User-Agent": UA, Range: "bytes=0-" },
+      signal: AbortSignal.timeout(10_000),
+      firstChunk: true,
+    };
+    const res = await fetch(url, init);
     if (res.status !== 206 && res.status !== 200) {
       try {
         await res.arrayBuffer();
