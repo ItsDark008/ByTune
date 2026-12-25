@@ -6,15 +6,18 @@ use tauri::{
 
 use crate::models::*;
 
+#[cfg(target_os = "ios")]
 tauri::ios_plugin_binding!(init_plugin_bytune_auth);
 
 pub fn init<R: Runtime, C: DeserializeOwned>(
     _app: &AppHandle<R>,
     api: PluginApi<R, C>,
 ) -> Result<ByTuneAuth<R>, String> {
-    let handle = api
-        .register_ios_plugin(init_plugin_bytune_auth)
-        .map_err(|e| format!("failed to register bytune-auth iOS plugin: {e}"))?;
+    #[cfg(target_os = "ios")]
+    let registered = api.register_ios_plugin(init_plugin_bytune_auth);
+    #[cfg(target_os = "android")]
+    let registered = api.register_android_plugin("com.bytune.auth", "ByTuneAuthPlugin");
+    let handle = registered.map_err(|e| format!("failed to register bytune-auth plugin: {e}"))?;
     Ok(ByTuneAuth(handle))
 }
 

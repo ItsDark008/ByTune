@@ -1,11 +1,11 @@
 /**
- * Cross-platform surface for the renderer (Windows, iOS, iPadOS, macOS, Linux).
+ * Cross-platform surface for the renderer (Windows, iOS, iPadOS, Android, macOS, Linux).
  *
  * Keeps `platform` and `isWindows` exports backward compatible with existing
  * components while adding pure, testable platform & capability detection and
  * safe-area preview overrides.
  */
-export type AppPlatform = "win32" | "ios" | "ipados" | "darwin" | "linux";
+export type AppPlatform = "win32" | "ios" | "ipados" | "android" | "darwin" | "linux";
 
 export interface PlatformCapabilities {
   supportsWindowControls: boolean;
@@ -24,7 +24,8 @@ export interface PlatformInfo {
   isLinux: boolean;
   isIOS: boolean;
   isIPad: boolean;
-  isAppleMobile: boolean;
+  isAndroid: boolean;
+  isMobile: boolean;
   isDesktop: boolean;
   isTouch: boolean;
   capabilities: PlatformCapabilities;
@@ -52,6 +53,8 @@ function normalizePlatform(raw: string | null | undefined): AppPlatform | null {
     case "ipados":
     case "ipad":
       return "ipados";
+    case "android":
+      return "android";
     case "darwin":
     case "mac":
     case "macos":
@@ -71,7 +74,8 @@ function detectPlatformFromUA(userAgent: string, maxTouchPoints: number): AppPla
   if (/\bMacintosh\b/i.test(userAgent) && maxTouchPoints > 1) return "ipados";
   if (/\bMac OS X\b|\bMacintosh\b/i.test(userAgent)) return "darwin";
   if (/\bWindows\b/i.test(userAgent)) return "win32";
-  if (/\bLinux\b/i.test(userAgent) && !/\bAndroid\b/i.test(userAgent)) return "linux";
+  if (/\bAndroid\b/i.test(userAgent)) return "android";
+  if (/\bLinux\b/i.test(userAgent)) return "linux";
   return null;
 }
 
@@ -90,9 +94,10 @@ export function resolvePlatformInfo(opts: ResolvePlatformOptions = {}): Platform
   const isLinux = resolved === "linux";
   const isIOS = resolved === "ios";
   const isIPad = resolved === "ipados";
-  const isAppleMobile = isIOS || isIPad;
-  const isDesktop = !isAppleMobile;
-  const isTouch = isAppleMobile || Boolean(opts.coarsePointer) || maxTouchPoints > 1;
+  const isAndroid = resolved === "android";
+  const isMobile = isIOS || isIPad || isAndroid;
+  const isDesktop = !isMobile;
+  const isTouch = isMobile || Boolean(opts.coarsePointer) || maxTouchPoints > 1;
 
   const capabilities: PlatformCapabilities = {
     supportsWindowControls: isWindows || isLinux,
@@ -101,7 +106,7 @@ export function resolvePlatformInfo(opts: ResolvePlatformOptions = {}): Platform
     supportsDiscordRpc: isDesktop,
     supportsLocalFileDrop: isDesktop,
     supportsSystemOutputPicker: isDesktop,
-    usesNativeRoutePicker: isAppleMobile,
+    usesNativeRoutePicker: isMobile,
   };
 
   return {
@@ -111,7 +116,8 @@ export function resolvePlatformInfo(opts: ResolvePlatformOptions = {}): Platform
     isLinux,
     isIOS,
     isIPad,
-    isAppleMobile,
+    isAndroid,
+    isMobile,
     isDesktop,
     isTouch,
     capabilities,
@@ -143,7 +149,8 @@ export const isMac: boolean = info.isMac;
 export const isLinux: boolean = info.isLinux;
 export const isIOS: boolean = info.isIOS;
 export const isIPad: boolean = info.isIPad;
-export const isAppleMobile: boolean = info.isAppleMobile;
+export const isAndroid: boolean = info.isAndroid;
+export const isMobile: boolean = info.isMobile;
 export const isDesktop: boolean = info.isDesktop;
 export const isTouch: boolean = info.isTouch;
 export const capabilities: PlatformCapabilities = info.capabilities;
@@ -168,6 +175,22 @@ function applySafeAreaPreviewOverrides(): void {
   }
 }
 
+/** Android tells the page what its bars cover (MainActivity.kt). */
+function followAndroidInsets(): void {
+  const native = (window as { ByTuneInsets?: { get(): string } }).ByTuneInsets;
+  if (!native) return;
+  const apply = (): void => {
+    const [top, right, bottom, left] = JSON.parse(native.get()) as number[];
+    const style = document.documentElement.style;
+    style.setProperty("--safe-top", `${top}px`);
+    style.setProperty("--safe-right", `${right}px`);
+    style.setProperty("--safe-bottom", `${bottom}px`);
+    style.setProperty("--safe-left", `${left}px`);
+  };
+  window.addEventListener("bytune-insets", apply);
+  apply();
+}
+
 if (typeof document !== "undefined") {
   const root = document.documentElement;
   const classMap: Record<AppPlatform, string> = {
@@ -176,9 +199,11 @@ if (typeof document !== "undefined") {
     linux: "platform-linux",
     ios: "platform-ios",
     ipados: "platform-ipados",
+    android: "platform-android",
   };
   root.classList.add(classMap[platform]);
-  if (isAppleMobile) root.classList.add("platform-mobile");
+  if (isMobile) root.classList.add("platform-mobile");
   if (isTouch) root.classList.add("platform-touch");
   applySafeAreaPreviewOverrides();
+  if (isAndroid) followAndroidInsets();
 }

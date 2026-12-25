@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { ShelfScroller } from "./primitives";
 import { HomeShelfView } from "./Cards";
-import { isAppleMobile } from "../lib/platform";
+import { isMobile } from "../lib/platform";
 import { FitText } from "./FitText";
 import { browseMenuItems } from "../lib/trackActions";
 import { useUI } from "../stores/ui";
@@ -15,7 +15,7 @@ import type { PlaylistCard } from "../types";
  * index.css (.crate-*). A finger can't hover, so on iPhone and iPad the names
  * are simply there, on a shelf of cards.
  */
-export const Crate = isAppleMobile ? PlaylistShelf : HoverCrate;
+export const Crate = isMobile ? PlaylistShelf : HoverCrate;
 
 interface CrateProps {
   title: string;

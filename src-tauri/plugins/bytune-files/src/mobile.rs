@@ -6,15 +6,18 @@ use tauri::{
 
 use crate::models::*;
 
+#[cfg(target_os = "ios")]
 tauri::ios_plugin_binding!(init_plugin_bytune_files);
 
 pub fn init<R: Runtime, C: DeserializeOwned>(
     _app: &AppHandle<R>,
     api: PluginApi<R, C>,
 ) -> Result<ByTuneFiles<R>, String> {
-    let handle = api
-        .register_ios_plugin(init_plugin_bytune_files)
-        .map_err(|e| format!("failed to register bytune-files iOS plugin: {e}"))?;
+    #[cfg(target_os = "ios")]
+    let registered = api.register_ios_plugin(init_plugin_bytune_files);
+    #[cfg(target_os = "android")]
+    let registered = api.register_android_plugin("com.bytune.files", "ByTuneFilesPlugin");
+    let handle = registered.map_err(|e| format!("failed to register bytune-files plugin: {e}"))?;
     Ok(ByTuneFiles(handle))
 }
 
@@ -100,5 +103,39 @@ impl<R: Runtime> ByTuneFiles<R> {
             .run_mobile_plugin_async("triggerHaptic", args)
             .await
             .map_err(|e| format!("bytune-files.triggerHaptic failed: {e}"))
+    }
+    pub async fn move_to_background(&self) -> Result<(), String> {
+        self.0
+            .run_mobile_plugin_async("moveToBackground", serde_json::json!({}))
+            .await
+            .map_err(|e| format!("bytune-files.moveToBackground failed: {e}"))
+    }
+    /// Copies files another app shared by `content://` into `dir`, and returns the copies' paths.
+    #[cfg(target_os = "android")]
+    pub async fn import_opened(&self, uris: Vec<String>, dir: String) -> Result<Vec<String>, String> {
+        #[derive(serde::Deserialize)]
+        struct Res {
+            paths: Vec<String>,
+        }
+        let r: Res = self
+            .0
+            .run_mobile_plugin_async("importOpened", serde_json::json!({ "uris": uris, "dir": dir }))
+            .await
+            .map_err(|e| format!("bytune-files.importOpened failed: {e}"))?;
+        Ok(r.paths)
+    }
+    /// The name the user knows a `content://` file by.
+    #[cfg(target_os = "android")]
+    pub async fn display_name(&self, uri: String) -> Result<Option<String>, String> {
+        #[derive(serde::Deserialize)]
+        struct Res {
+            name: Option<String>,
+        }
+        let r: Res = self
+            .0
+            .run_mobile_plugin_async("displayName", serde_json::json!({ "uri": uri }))
+            .await
+            .map_err(|e| format!("bytune-files.displayName failed: {e}"))?;
+        Ok(r.name)
     }
 }

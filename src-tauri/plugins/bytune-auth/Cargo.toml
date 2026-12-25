@@ -2,7 +2,7 @@
 name = "tauri-plugin-bytune-auth"
 version = "0.1.0"
 edition = "2021"
-description = "Native iOS/iPadOS OAuth (ASWebAuthenticationSession), PO-token WKWebView, and cookie auth plugin for ByTune"
+description = "Native iOS/iPadOS and Android OAuth (ASWebAuthenticationSession), PO-token WKWebView, and cookie auth plugin for ByTune"
 links = "tauri-plugin-bytune-auth"
 
 [dependencies]

@@ -26,12 +26,12 @@
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { flushSync } from "react-dom";
-import { Airplay, ChevronDown, Heart, ListPlus, Loader2, MoreHorizontal, Music2, Play, Users } from "lucide-react";
+import { Airplay, Cast, ChevronDown, Heart, ListPlus, Loader2, MoreHorizontal, Music2, Play, Users } from "lucide-react";
 import { PlayerBar } from "./PlayerBar";
 import { SeekBar } from "./Controls";
 import { SpNext, SpPause, SpPlay, SpPrev, SpRepeat, SpRepeatOne, SpShuffle } from "./SpotifyIcons";
 import { openNativeRoutePicker } from "../lib/audio";
-import { capabilities, isAppleMobile } from "../lib/platform";
+import { capabilities, isAndroid, isMobile } from "../lib/platform";
 import { useViewport } from "../lib/viewport";
 import { attachEdgeSwipeBack, triggerLightHaptic } from "../lib/edgeSwipeBack";
 import { trackMenuItems } from "../lib/trackActions";
@@ -354,9 +354,9 @@ function FsLyrics({
 export function NowPlaying() {
   const { isCompact, isMedium, width, orientation, isCompactLandscape } = useViewport();
   // iPhone and iPad always get the sheet; the fullscreen room below is the desktop's.
-  const useSheet = isAppleMobile || isCompact || (isMedium && width < 900);
+  const useSheet = isMobile || isCompact || (isMedium && width < 900);
   /** iPad on its side: player and words (or queue) next to each other. */
-  const split = isAppleMobile && !isCompact && orientation === "landscape" && width >= 840;
+  const split = isMobile && !isCompact && orientation === "landscape" && width >= 840;
   const open = useUI((s) => s.nowPlayingOpen);
   const close = useUI((s) => s.toggleNowPlaying);
   const [sheetTab, setSheetTab] = useState<"player" | "lyrics" | "queue">("player");
@@ -738,10 +738,10 @@ export function NowPlaying() {
               <button
                 type="button"
                 onClick={() => void openNativeRoutePicker()}
-                aria-label="AirPlay and audio output"
+                aria-label={isAndroid ? "Audio output" : "AirPlay and audio output"}
                 className="w-11 h-11 grid place-items-center rounded-full text-white/65 active:scale-90 transition-transform"
               >
-                <Airplay className="w-5 h-5" />
+                {isAndroid ? <Cast className="w-5 h-5" /> : <Airplay className="w-5 h-5" />}
               </button>
             )}
             {roomView.state && (

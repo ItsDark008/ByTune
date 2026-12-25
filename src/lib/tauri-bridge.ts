@@ -157,7 +157,7 @@ function createMobileBackendClient(platform: string) {
           createIosBackendHost({
             invoke: <T = unknown>(cmd: string, args?: Record<string, unknown>) => invoke<T>(cmd, args),
             emitEvent: emitLocal,
-            target: platform === "ipados" ? "ipados" : "ios",
+            target: platform === "ipados" || platform === "android" ? platform : "ios",
           })
         )
         .catch((err) => {
@@ -281,7 +281,7 @@ export function createTauriApi(runtime?: InjectedRuntime): ByTuneApi {
         }
         if (resolved.mime && /webm|opus/i.test(resolved.mime) && !/mp4|aac/i.test(resolved.mime)) {
           console.warn(
-            `[bytune-ios] Non-MP4 stream selected for ${id} (${resolved.mime}); AVPlayer may reject this codec on iOS.`
+            `[bytune-ios] Non-MP4 stream selected for ${id} (${resolved.mime}); the iOS player may reject this codec.`
           );
         }
         if (resolved.client) {
@@ -519,7 +519,9 @@ export function createTauriApi(runtime?: InjectedRuntime): ByTuneApi {
       isMobilePlatform ? () => undefined : subscribe("media:action", cb),
 
     // Audio files opened with ByTune
-    takeOpenedFiles: (): Promise<{ tracks: LocalTrack[]; unplayable: string[] }[]> => invoke("files_take"),
+    takeOpenedFiles: (): Promise<{ tracks: LocalTrack[]; unplayable: string[] }[]> => isMobilePlatform
+        ? invoke<string[]>("mobile_opened_take").then(async (paths) => (paths.length ? [await sidecar("files:open", paths)] : []))
+        : invoke("files_take"),
     onFilesOpened: (cb: () => void) => subscribe("files:opened", () => cb()),
     openedFiles: (): Promise<LocalTrack[]> => sidecar("library:opened"),
     forgetOpenedFile: (id: string): Promise<LocalTrack[]> => sidecar("library:forgetOpened", id),
@@ -816,16 +818,16 @@ function installDragRegionAdapter(platform: string): void {
 }
 
 /**
- * On Windows WebView2, custom URI schemes registered via Tauri's
+ * On Windows WebView2 and Android, custom URI schemes registered via Tauri's
  * `register_uri_scheme_protocol("localart", ...)` are routed under
  * `http://localart.localhost/<path>` rather than raw `localart://<path>`.
  *
  * This transparent DOM hook rewrites `localart://` only at the `<img>`
- * element boundary on Windows so React state, Zustand stores, `artworkUrlOk()`,
+ * element boundary there so React state, Zustand stores, `artworkUrlOk()`,
  * and `localArtBytes("localart://...")` remain 100% untouched.
  */
-function installLocalArtWindowsHook(platform: string): void {
-  if (platform !== "win32" || typeof HTMLImageElement === "undefined") return;
+function installLocalArtHook(platform: string): void {
+  if ((platform !== "win32" && platform !== "android") || typeof HTMLImageElement === "undefined") return;
 
   const rewrite = (value: string): string =>
     /^localart:\/\//i.test(value) ? `http://localart.localhost/${value.slice("localart://".length).replace(/^\/+/, "")}` : value;
@@ -863,8 +865,15 @@ export function installTauriBridge(): void {
   const api = createTauriApi(window.__BYTUNE_RUNTIME__);
   window.bytune = api;
   const isMobile = api.platform === ("ios" as string) || api.platform === ("ipados" as string) || api.platform === ("android" as string);
+  installLocalArtHook(api.platform);
+  if (api.platform === ("android" as string)) {
+    // Android's web view would load the page over ByTune itself.
+    window.open = (url) => {
+      if (url) fireAndForget(invoke("plugin:opener|open_url", { url: String(url) }));
+      return null;
+    };
+  }
   if (!isMobile) {
-    installLocalArtWindowsHook(api.platform);
     installLinuxResizeAdapter(api.platform);
     installDragRegionAdapter(api.platform);
     installLinuxErrorLogger(api);

@@ -22,7 +22,7 @@ import { CoverDrum } from "../components/CoverDrum";
 import { GoogleG } from "../components/GoogleMark";
 import { useSession } from "../lib/session";
 import { accountsOpen } from "../lib/config";
-import { isAppleMobile } from "../lib/platform";
+import { isMobile } from "../lib/platform";
 import { useViewport } from "../lib/viewport";
 import { ipcMessage } from "../lib/spotify";
 import {
@@ -441,7 +441,7 @@ function ChooseContent({ navigate }: { navigate: (s: Screen) => void }) {
   };
 
   const icon = "w-[18px] h-[18px]";
-  const deviceWord = isAppleMobile ? "this device" : "this computer";
+  const deviceWord = isMobile ? "this device" : "this computer";
   return (
     <div className="ob-choose-grid">
       <div className="ob-choose-copy">
@@ -528,7 +528,7 @@ function GuestNameContent({ onBack }: { onBack: () => void }) {
       }}
     >
       <BackLink onClick={onBack} disabled={busy !== "none"} />
-      <Title lede={`Everything stays on ${isAppleMobile ? "this device" : "this computer"}. It isn't backed up.`}>
+      <Title lede={`Everything stays on ${isMobile ? "this device" : "this computer"}. It isn't backed up.`}>
         What should we call you?
       </Title>
       <DisplayNameField value={name} onChange={setName} hint="Shown around ByTune" autoFocus disabled={busy !== "none"} />
@@ -568,7 +568,7 @@ function ResumeContent({ onSignInInstead }: { onSignInInstead: () => void }) {
   const [error, setError] = useState<string | null>(null);
   return (
     <div>
-      <Title lede={`We found it on ${isAppleMobile ? "this device" : "this computer"}, from an earlier install.`}>
+      <Title lede={`We found it on ${isMobile ? "this device" : "this computer"}, from an earlier install.`}>
         Your guest library is still here
       </Title>
       <div className="ob-actions">
@@ -737,7 +737,7 @@ export function Onboarding({ initial }: { initial: Screen }) {
       {/* Frameless-window chrome: a bare drag strip with the caption buttons. macOS draws its
           traffic lights top-left over this strip, so there's nothing to render there. Hidden on
           compact/mobile viewports so safe-area space stays clean. */}
-      {!isCompact && !isAppleMobile && (
+      {!isCompact && !isMobile && (
         <div className="app-drag h-12 shrink-0 flex items-start justify-end relative z-10">
           <CaptionButtons />
         </div>

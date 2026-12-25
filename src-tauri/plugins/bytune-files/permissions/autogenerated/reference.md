@@ -15,6 +15,7 @@ Default permissions for the ByTune native files/keychain/haptics plugin
 - `allow-save-image-to-photos`
 - `allow-copy-image`
 - `allow-trigger-haptic`
+- `allow-move-to-background`
 
 ## Permission Table
 
@@ -125,6 +126,32 @@ Enables the keychain_set command without any pre-configured scope.
 <td>
 
 Denies the keychain_set command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`bytune-files:allow-move-to-background`
+
+</td>
+<td>
+
+Enables the move_to_background command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`bytune-files:deny-move-to-background`
+
+</td>
+<td>
+
+Denies the move_to_background command without any pre-configured scope.
 
 </td>
 </tr>

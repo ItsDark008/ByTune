@@ -10,10 +10,12 @@ const COMMANDS: &[&str] = &[
     "save_image_to_photos",
     "copy_image",
     "trigger_haptic",
+    "move_to_background",
 ];
 
 fn main() {
     tauri_plugin::Builder::new(COMMANDS)
+        .android_path("android")
         .ios_path("ios")
         .build();
 }

@@ -969,18 +969,18 @@ function handleNativeMediaAction(a: NativeMediaAction): void {
 
 /* ============================ engine boot ============================ */
 
-function isAppleMobileRuntime(): boolean {
+function isMobileRuntime(): boolean {
   if (typeof window === "undefined") return false;
   const plat = window.bytune?.platform || window.__BYTUNE_RUNTIME__?.platform || "";
-  if (plat === "ios" || plat === "ipados") return true;
+  if (plat === "ios" || plat === "ipados" || plat === "android") return true;
   if (typeof navigator === "undefined") return false;
   const ua = navigator.userAgent || "";
-  return /iPhone|iPod|iPad/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  return /iPhone|iPod|iPad|Android/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 }
 
 function selectDefaultDriver(): AudioDeckDriver {
   const inTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
-  if (isAppleMobileRuntime() && inTauri) {
+  if (isMobileRuntime() && inTauri) {
     return createIosAudioDeckDriver();
   }
   return createWebAudioDeckDriver({ eqBands: EQ_BANDS });

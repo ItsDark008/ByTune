@@ -4,14 +4,14 @@ use tauri::{
 };
 
 pub mod models;
-#[cfg(not(target_os = "ios"))]
+#[cfg(desktop)]
 mod desktop;
-#[cfg(target_os = "ios")]
+#[cfg(mobile)]
 mod mobile;
 
-#[cfg(not(target_os = "ios"))]
+#[cfg(desktop)]
 pub use desktop::ByTuneAudio;
-#[cfg(target_os = "ios")]
+#[cfg(mobile)]
 pub use mobile::ByTuneAudio;
 
 use models::*;
@@ -120,9 +120,9 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
             open_route_picker,
         ])
         .setup(|app, api| {
-            #[cfg(target_os = "ios")]
+            #[cfg(mobile)]
             let audio = mobile::init(app, api)?;
-            #[cfg(not(target_os = "ios"))]
+            #[cfg(desktop)]
             let audio = desktop::init(app, api)?;
             app.manage(audio);
             Ok(())

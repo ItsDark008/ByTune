@@ -3,6 +3,7 @@
 
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 use std::borrow::Cow;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
@@ -11,10 +12,11 @@ use std::time::Duration;
 use base64::Engine as _;
 use serde::Serialize;
 use serde_json::Value;
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(target_os = "ios"))]
 use tauri::Emitter;
 use tauri::{AppHandle, Manager, State, Window};
 use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_fs::FsExt;
 use tauri_plugin_opener::OpenerExt;
 
 use crate::AppState;
@@ -218,6 +220,88 @@ pub fn queue_open_files(app: &AppHandle, paths: Vec<String>) {
     });
 }
 
+/// Where files another Android app opened with ByTune are copied (`importOpened` in ByTuneFilesPlugin.kt).
+fn opened_dir(app: &AppHandle) -> PathBuf {
+    crate::mobile_bridge::app_user_data_dir(app).join("opened")
+}
+
+/// Keeps the addresses of audio files opened with ByTune until the page asks for them.
+#[cfg(target_os = "android")]
+pub fn queue_opened_urls(app: &AppHandle, urls: Vec<url::Url>) {
+    let files: Vec<String> = urls
+        .into_iter()
+        .filter(|u| matches!(u.scheme(), "content" | "file"))
+        .map(String::from)
+        .collect();
+    if files.is_empty() {
+        return;
+    }
+    if let Ok(mut pending) = app.state::<AppState>().files.pending_paths.lock() {
+        pending.extend(files.into_iter().take(100));
+    }
+    let _ = app.emit_to("main", "files:opened", ());
+}
+
+/// The files opened with ByTune since the last call, as paths of the app's own copies.
+#[tauri::command]
+pub async fn mobile_opened_take(
+    #[cfg_attr(not(target_os = "android"), allow(unused_variables))] app: AppHandle,
+    window: Window,
+    state: State<'_, AppState>,
+) -> Result<Vec<String>, String> {
+    crate::require_main_window(&window)?;
+    let pending = std::mem::take(&mut *state.files.pending_paths.lock().map_err(|e| e.to_string())?);
+    #[cfg(target_os = "android")]
+    if !pending.is_empty() {
+        let dir = opened_dir(&app).to_string_lossy().into_owned();
+        return app
+            .state::<tauri_plugin_bytune_files::ByTuneFiles<tauri::Wry>>()
+            .import_opened(pending, dir)
+            .await;
+    }
+    Ok(pending)
+}
+
+/// Deletes copies of opened files that left the list; anything outside their folder is left alone.
+#[tauri::command]
+pub fn mobile_opened_forget(app: AppHandle, window: Window, paths: Vec<String>) -> Result<(), String> {
+    crate::require_main_window(&window)?;
+    remove_opened_copies(&opened_dir(&app), &paths);
+    Ok(())
+}
+
+/// Each copy has a folder of its own: `<dir>/<hash>/<name>`.
+fn remove_opened_copies(dir: &Path, paths: &[String]) {
+    for path in paths {
+        let Some(folder) = Path::new(path).parent() else { continue };
+        let is_hash = folder
+            .file_name()
+            .and_then(|n| n.to_str())
+            .is_some_and(|n| n.len() == 16 && n.bytes().all(|b| b.is_ascii_hexdigit()));
+        if is_hash && folder.parent() == Some(dir) {
+            let _ = std::fs::remove_dir_all(folder);
+        }
+    }
+}
+
+/// The name of a file chosen in a dialog. Android gives a `content://` address, which doesn't say it.
+async fn chosen_name(
+    #[cfg_attr(not(target_os = "android"), allow(unused_variables))] app: &AppHandle,
+    file: &tauri_plugin_fs::FilePath,
+) -> PathBuf {
+    #[cfg(target_os = "android")]
+    if let tauri_plugin_fs::FilePath::Url(url) = file {
+        let name = app
+            .state::<tauri_plugin_bytune_files::ByTuneFiles<tauri::Wry>>()
+            .display_name(url.to_string())
+            .await;
+        if let Ok(Some(name)) = name {
+            return PathBuf::from(name);
+        }
+    }
+    file.as_path().map(Path::to_path_buf).unwrap_or_else(|| PathBuf::from(file.to_string()))
+}
+
 fn sanitize_filename(name: &str, fallback: &str) -> String {
     let cleaned: String = name
         .chars()
@@ -370,8 +454,10 @@ pub async fn playlist_export(
         return Err("Playlist too large to export".to_string());
     }
     let safe = sanitize_filename(&name, "playlist");
+    let dialogs = app.clone();
     let chosen = tokio::task::spawn_blocking(move || {
-        app.dialog()
+        dialogs
+            .dialog()
             .file()
             .set_title("Export playlist")
             .set_file_name(format!("{safe}.m3u8"))
@@ -388,16 +474,20 @@ pub async fn playlist_export(
             cancelled: Some(true),
         });
     };
-    let dest = file_path.into_path().map_err(|e| e.to_string())?;
-    let dest_str = dest.to_string_lossy().into_owned();
+    let dest_str = chosen_name(&app, &file_path).await.to_string_lossy().into_owned();
     let content = if dest_str.to_ascii_lowercase().ends_with(".json") {
         json
     } else {
         m3u8
     };
-    tokio::fs::write(&dest, content.as_bytes())
-        .await
-        .map_err(|e| e.to_string())?;
+    tokio::task::spawn_blocking(move || {
+        let mut opts = tauri_plugin_fs::OpenOptions::new();
+        opts.write(true).create(true).truncate(true);
+        app.fs().open(file_path, opts)?.write_all(content.as_bytes())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(|e| e.to_string())?;
     Ok(ExportResult {
         path: Some(dest_str),
         cancelled: None,
@@ -410,8 +500,10 @@ pub async fn playlist_import(
     window: Window,
 ) -> Result<Option<ImportedPlaylistFile>, String> {
     crate::require_main_window(&window)?;
+    let dialogs = app.clone();
     let chosen = tokio::task::spawn_blocking(move || {
-        app.dialog()
+        dialogs
+            .dialog()
             .file()
             .set_title("Import playlist")
             .add_filter("Playlists and song lists", &["m3u8", "m3u", "json", "csv", "txt"])
@@ -423,12 +515,23 @@ pub async fn playlist_import(
     let Some(file_path) = chosen else {
         return Ok(None);
     };
-    let path = file_path.into_path().map_err(|e| e.to_string())?;
-    let meta = tokio::fs::metadata(&path).await.map_err(|e| e.to_string())?;
-    if meta.len() as usize > PLAYLIST_FILE_MAX {
+    let path = chosen_name(&app, &file_path).await;
+    let text = tokio::task::spawn_blocking(move || {
+        let mut opts = tauri_plugin_fs::OpenOptions::new();
+        opts.read(true);
+        let mut text = String::new();
+        app.fs()
+            .open(file_path, opts)?
+            .take(PLAYLIST_FILE_MAX as u64 + 1)
+            .read_to_string(&mut text)?;
+        Ok::<_, std::io::Error>(text)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(|e| e.to_string())?;
+    if text.len() > PLAYLIST_FILE_MAX {
         return Err("That file is too large for a playlist".to_string());
     }
-    let text = tokio::fs::read_to_string(&path).await.map_err(|e| e.to_string())?;
     let ext = path
         .extension()
         .and_then(|e| e.to_str())
@@ -551,7 +654,32 @@ pub async fn replay_copy_image(window: Window, png_base64: String) -> Result<boo
 mod tests {
     use std::path::{Path, PathBuf};
 
-    use super::{audio_files_in, is_approved_path_under, parse_localart_filename, validate_png_bytes};
+    use super::{
+        audio_files_in, is_approved_path_under, parse_localart_filename, remove_opened_copies, validate_png_bytes,
+    };
+
+    #[test]
+    fn forgetting_opened_files_deletes_only_their_copies() {
+        let root = std::env::temp_dir().join(format!("bytune-opened-{}", std::process::id()));
+        let opened = root.join("opened");
+        let copy = opened.join("0123456789abcdef").join("song.mp3");
+        let outside = root.join("0123456789abcdef").join("song.mp3");
+        let loose = opened.join("song.mp3");
+        for file in [&copy, &outside, &loose] {
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(file, b"x").unwrap();
+        }
+        let sneaky = opened.join("0123456789abcdef").join("..").join("..").join("0123456789abcdef").join("song.mp3");
+        let paths: Vec<String> = [&copy, &outside, &loose, &sneaky]
+            .iter()
+            .map(|p| p.to_string_lossy().into_owned())
+            .collect();
+        remove_opened_copies(&opened, &paths);
+        assert!(!copy.exists());
+        assert!(outside.exists());
+        assert!(loose.exists());
+        let _ = std::fs::remove_dir_all(&root);
+    }
 
     #[test]
     fn approved_dirs_enforce_path_boundary() {

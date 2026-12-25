@@ -23,9 +23,9 @@
  *    / miniplayer / fullscreen — 16px icons white @70% → white on hover
  */
 import { useEffect, useRef, useState } from "react";
-import { Airplay, Heart, ListMusic, ListPlus, Loader2, Moon, Play, Users } from "lucide-react";
+import { Airplay, Cast, Heart, ListMusic, ListPlus, Loader2, Moon, Play, Users } from "lucide-react";
 import { openNativeRoutePicker } from "../lib/audio";
-import { capabilities, isAppleMobile } from "../lib/platform";
+import { capabilities, isAndroid, isMobile } from "../lib/platform";
 import { useViewport } from "../lib/viewport";
 import { getMyRoomCapabilities, useRoom } from "../stores/room";
 import { rejoinRoomPlayback } from "../lib/rooms";
@@ -61,7 +61,7 @@ import { FitText } from "./FitText";
 import { SLEEP_MAX_MINUTES, formatSleepLeft, parseSleepMinutes, useSleepTimer } from "../lib/sleepTimer";
 
 /** Buttons are 32px for a mouse, 44px for a finger. */
-const BUTTON_SIZE = isAppleMobile ? "touch-key h-11 w-11" : "h-8 w-8";
+const BUTTON_SIZE = isMobile ? "touch-key h-11 w-11" : "h-8 w-8";
 
 /* Transport button — 32×32, 16px glyph, colour-only hover (Spotify). */
 function TransportButton({
@@ -369,7 +369,7 @@ export function PlayerBar({
     <Wrapper
       className="shrink-0 z-player bg-base px-2"
       style={
-        !embedded && isAppleMobile
+        !embedded && isMobile
           ? {
               paddingBottom: "var(--safe-bottom)",
               paddingLeft: "calc(8px + var(--safe-left))",
@@ -380,7 +380,7 @@ export function PlayerBar({
     >
       <div
         className={`h-[88px] grid items-center ${
-          isAppleMobile
+          isMobile
             ? "grid-cols-[minmax(0,3fr)_minmax(0,4fr)_minmax(auto,3fr)] gap-3"
             : isMedium
               ? "grid-cols-[minmax(0,2.5fr)_minmax(0,4fr)_minmax(0,2.5fr)] gap-2"
@@ -441,7 +441,7 @@ export function PlayerBar({
               title="Add to playlist"
               aria-label="Add to playlist"
               aria-haspopup="menu"
-              className={`${isAppleMobile ? "touch-key ml-1 h-11 w-11" : "ml-4 h-8 w-4"} flex shrink-0 items-center justify-center text-ink-dim transition-all hover:scale-105 hover:text-ink-hi active:scale-95`}
+              className={`${isMobile ? "touch-key ml-1 h-11 w-11" : "ml-4 h-8 w-4"} flex shrink-0 items-center justify-center text-ink-dim transition-all hover:scale-105 hover:text-ink-hi active:scale-95`}
             >
               {/* Spotify's model: the glyph reflects Liked state, the click
                   always opens the add-to-playlist picker. */}
@@ -451,7 +451,7 @@ export function PlayerBar({
         </div>
 
         {/* Centre — [shuffle prev] play [next repeat], disc dead centre. */}
-        <div className={`flex flex-col justify-center ${isAppleMobile ? "h-full" : "h-14 gap-2"}`}>
+        <div className={`flex flex-col justify-center ${isMobile ? "h-full" : "h-14 gap-2"}`}>
           <div className="flex w-full items-center gap-4">
             <div className="flex flex-1 items-center justify-end gap-2">
               <TransportButton
@@ -589,13 +589,13 @@ export function PlayerBar({
           >
             <Users size={16} strokeWidth={2} />
           </BarButton>
-          {!hideVolumeBar && !isAppleMobile && !isMedium && <VolumeControl VolIcon={VolIcon} />}
-          {isAppleMobile && (
+          {!hideVolumeBar && !isMobile && !isMedium && <VolumeControl VolIcon={VolIcon} />}
+          {isMobile && (
             <BarButton
               onClick={() => void openNativeRoutePicker()}
-              title="AirPlay & Audio Output"
+              title={isAndroid ? "Audio output" : "AirPlay & Audio Output"}
             >
-              <Airplay size={16} strokeWidth={2} />
+              {isAndroid ? <Cast size={16} strokeWidth={2} /> : <Airplay size={16} strokeWidth={2} />}
             </BarButton>
           )}
           {capabilities.supportsPipWindow && (
@@ -609,7 +609,7 @@ export function PlayerBar({
             </BarButton>
           )}
           {/* On an iPad the cover opens Now Playing; there's no window to make full screen. */}
-          {!isAppleMobile && (
+          {!isMobile && (
             <BarButton
               onClick={toggleNowPlaying}
               title={nowPlayingOpen ? "Exit Full screen" : "Enter Full screen"}

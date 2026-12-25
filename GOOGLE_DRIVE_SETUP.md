@@ -40,6 +40,12 @@ Do the steps below once. They take about 15 minutes.
    Google treats a desktop app's secret as public (every copy of the app carries it); it still
    stays out of the repo.
 
+8. **For the Android app, Create client** again: application type **Android**, package name
+   `com.bytune.music`, and the SHA-1 of the release key (`keytool -list -v -keystore bytune.jks`).
+   Then open the client's **Advanced settings** and turn on **Custom URI scheme**: Google leaves it
+   off, and without it the browser can't hand the sign-in back to the app. There is no secret.
+   A build signed with another key (a debug build) can't sign in with this client.
+
 To check a client ID and secret pair without signing in, send Google's token endpoint a made-up
 code: `invalid_grant` means the pair is right, `invalid_client` means it isn't.
 
@@ -50,10 +56,12 @@ code: `invalid_grant` means the pair is right, `invalid_client` means it isn't.
   ```
   BYTUNE_GOOGLE_CLIENT_ID=...apps.googleusercontent.com
   BYTUNE_GOOGLE_CLIENT_SECRET=...
+  BYTUNE_GOOGLE_ANDROID_CLIENT_ID=...apps.googleusercontent.com
   ```
 
 - **GitHub → Settings → Secrets and variables → Actions → New repository secret:** add
   `BYTUNE_GOOGLE_CLIENT_ID` and `BYTUNE_GOOGLE_CLIENT_SECRET`. The Mac build reads them.
+  The Android build reads `BYTUNE_GOOGLE_ANDROID_CLIENT_ID`.
 - A release build (`BYTUNE_RELEASE=1`) stops if they're missing (`scripts/build-main.mjs`), so no
   release ships without Google sign-in.
 
@@ -67,8 +75,9 @@ code: `invalid_grant` means the pair is right, `invalid_client` means it isn't.
    [`supabase/migrations/0007-google-account-has-library.sql`](supabase/migrations/0007-google-account-has-library.sql).
    It adds a yes/no check, asked before any sign-in: does this Google account still have a library
    here from the old "Continue with Google"? So someone new never touches the server.
-3. **Authentication → Sign In / Providers → Google → Client IDs:** add the **Desktop** client ID
-   and the **iOS** one (`BYTUNE_GOOGLE_IOS_CLIENT_ID`) after the Web one, separated by commas (web
+3. **Authentication → Sign In / Providers → Google → Client IDs:** add the **Desktop** client ID,
+   the **iOS** one (`BYTUNE_GOOGLE_IOS_CLIENT_ID`) and the **Android** one
+   (`BYTUNE_GOOGLE_ANDROID_CLIENT_ID`) after the Web one, separated by commas (web
    first). Rooms signs Drive accounts in with their Google sign-in (`signInWithIdToken`); an app
    whose client ID is missing here can't open Rooms ("Unacceptable audience in id_token" in its log).
 

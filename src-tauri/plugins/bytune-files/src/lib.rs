@@ -4,14 +4,14 @@ use tauri::{
 };
 
 pub mod models;
-#[cfg(not(target_os = "ios"))]
+#[cfg(desktop)]
 mod desktop;
-#[cfg(target_os = "ios")]
+#[cfg(mobile)]
 mod mobile;
 
-#[cfg(not(target_os = "ios"))]
+#[cfg(desktop)]
 pub use desktop::ByTuneFiles;
-#[cfg(target_os = "ios")]
+#[cfg(mobile)]
 pub use mobile::ByTuneFiles;
 
 use models::*;
@@ -96,6 +96,12 @@ async fn trigger_haptic<R: Runtime>(_app: AppHandle<R>, files: State<'_, ByTuneF
     files.trigger_haptic(HapticArgs { style }).await
 }
 
+/// The back gesture on the first page: the app leaves the screen and the music keeps playing (Android).
+#[tauri::command]
+async fn move_to_background<R: Runtime>(_app: AppHandle<R>, files: State<'_, ByTuneFiles<R>>) -> Result<(), String> {
+    files.move_to_background().await
+}
+
 pub fn init<R: Runtime>() -> TauriPlugin<R> {
     Builder::new("bytune-files")
         .invoke_handler(tauri::generate_handler![
@@ -110,11 +116,12 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
             save_image_to_photos,
             copy_image,
             trigger_haptic,
+            move_to_background,
         ])
         .setup(|app, api| {
-            #[cfg(target_os = "ios")]
+            #[cfg(mobile)]
             let files = mobile::init(app, api)?;
-            #[cfg(not(target_os = "ios"))]
+            #[cfg(desktop)]
             let files = desktop::init(app, api)?;
             app.manage(files);
             Ok(())

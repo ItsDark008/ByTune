@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Volume1, Volume2 } from "lucide-react";
 import { fmtTime } from "../lib/format";
-import { isAppleMobile } from "../lib/platform";
+import { isMobile } from "../lib/platform";
 import { SEEK_HOLD_MS, seekFraction, seekHeld, seekTarget, type SeekHold } from "../lib/seekBar";
 import { usePlayer } from "../stores/player";
 
@@ -27,7 +27,7 @@ interface SeekBarProps {
 }
 
 /** iOS only drags a range input by its thumb, so iPhone and iPad get a bar of their own. */
-export const SeekBar = isAppleMobile ? TouchSeekBar : RangeSeekBar;
+export const SeekBar = isMobile ? TouchSeekBar : RangeSeekBar;
 
 /**
  * The iPhone / iPad seek bar: a hairline inside a 44px touch area. A tap anywhere on it seeks, a

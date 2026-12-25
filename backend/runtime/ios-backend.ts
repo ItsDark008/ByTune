@@ -21,14 +21,14 @@ export interface MobileInitPayload {
   isPackaged: boolean;
   masterKeyHex?: string;
   initialFiles?: Record<string, string>;
-  target?: "ios" | "ipados";
+  target?: "ios" | "ipados" | "android";
   env?: Record<string, string>;
 }
 
 export interface IosBackendHostOptions {
   invoke: MobileInvokeFn;
   emitEvent: (event: string, payload?: unknown) => void;
-  target?: "ios" | "ipados";
+  target?: "ios" | "ipados" | "android";
 }
 
 interface BootedServices {
@@ -138,8 +138,8 @@ export function shouldProxyViaRust(input: RequestInfo | URL): boolean {
       host === "localhost" ||
       host === "[::1]" ||
       host === "::1" ||
-      host === "tauri.localhost" ||
-      host === "localart.localhost"
+      // Tauri's own addresses on Android: the page, the covers, and the calls to Rust (ipc.localhost).
+      host.endsWith(".localhost")
     ) {
       return false;
     }
@@ -169,6 +169,15 @@ export function installSelectiveRustFetch(rustFetch: (input: RequestInfo | URL, 
     if (orig && !shouldProxyViaRust(input)) return orig(input, reqInit);
     return rustFetch(input, reqInit);
   };
+}
+
+/** As many as the desktop keeps (`local-library.ts`). */
+const MAX_OPENED = 200;
+
+interface OpenedFile {
+  id: string;
+  path: string;
+  codec?: string;
 }
 
 export function createIosBackendHost(opts: IosBackendHostOptions) {
@@ -434,6 +443,12 @@ export function createIosBackendHost(opts: IosBackendHostOptions) {
             tracks: lib.tracks.map((t) => ({ id: t.id, path: t.path })),
           }).catch(() => undefined);
         }
+        const opened = persist.readData("opened-files") as Array<{ id: string; path: string }> | null;
+        if (Array.isArray(opened) && opened.length) {
+          void invokeRust("mobile_local_register", {
+            tracks: opened.map((t) => ({ id: t.id, path: t.path })),
+          }).catch(() => undefined);
+        }
         const libStore = persist.readData("library") as {
           state?: { downloads?: Record<string, { status?: string; path?: string }> };
         } | null;
@@ -507,6 +522,10 @@ export function createIosBackendHost(opts: IosBackendHostOptions) {
       await s.music.resolveStream(t.id, false, maxKbps, true).catch(() => undefined);
     }
   }
+
+  const forgetCopies = async (paths: string[]): Promise<void> => {
+    if (paths.length) await invokeRust("mobile_opened_forget", { paths }).catch(() => undefined);
+  };
 
   async function readLocalLib(s: BootedServices) {
     return (
@@ -752,12 +771,30 @@ export function createIosBackendHost(opts: IosBackendHostOptions) {
       }
       case "library:opened":
         return (s.persist.readData("opened-files") as unknown) ?? [];
+      case "files:open": {
+        // Files another app opened with ByTune, already copied into its own folder.
+        const paths = (params[0] as string[]) ?? [];
+        const scanned = await invokeRust<OpenedFile[]>("mobile_local_scan_tags", { paths, filterNonMusic: false });
+        const playable = scanned.filter((t) => t.codec !== "alac");
+        const tracks = paths.flatMap((p) => playable.filter((t) => t.path === p));
+        const rejected = paths.filter((p) => !tracks.some((t) => t.path === p));
+        const unplayable = rejected.map((p) =>
+          scanned.some((t) => t.path === p) ? "ALAC" : (/\.([^./\\]+)$/.exec(p)?.[1] ?? "these").toUpperCase()
+        );
+        const ids = new Set(tracks.map((t) => t.id));
+        const before = ((s.persist.readData("opened-files") as OpenedFile[]) ?? []).filter((t) => !ids.has(t.id));
+        const list = [...tracks, ...before];
+        await s.persist.writeData("opened-files", list.slice(0, MAX_OPENED));
+        await invokeRust("mobile_local_register", { tracks: tracks.map((t) => ({ id: t.id, path: t.path })) });
+        await forgetCopies([...rejected, ...list.slice(MAX_OPENED).map((t) => t.path)]);
+        return { tracks, unplayable };
+      }
       case "library:forgetOpened": {
         const id = strArg(params[0]);
-        const current = ((s.persist.readData("opened-files") as Array<{ id: string }>) ?? []).filter(
-          (t) => t.id !== id
-        );
+        const opened = (s.persist.readData("opened-files") as OpenedFile[]) ?? [];
+        const current = opened.filter((t) => t.id !== id);
         await s.persist.writeData("opened-files", current);
+        await forgetCopies(opened.filter((t) => t.id === id).map((t) => t.path));
         return current;
       }
       case "library:artbytes": {
@@ -771,9 +808,9 @@ export function createIosBackendHost(opts: IosBackendHostOptions) {
 
       // Backup (graceful fallback on iOS)
       case "backup:export":
-        throw new Error("Use Playlist Export or Google Drive Sync on iOS.");
+        throw new Error("Use Playlist Export or Google Drive Sync on this device.");
       case "backup:import":
-        throw new Error("Use Playlist Import or Google Drive Sync on iOS.");
+        throw new Error("Use Playlist Import or Google Drive Sync on this device.");
 
       // Canvas
       case "canvas:get": {
@@ -1120,7 +1157,7 @@ export function createIosBackendHost(opts: IosBackendHostOptions) {
         return [];
 
       default:
-        throw new Error(`Unsupported iOS backend RPC method: ${method}`);
+        throw new Error(`Unsupported mobile backend RPC method: ${method}`);
     }
   }
 

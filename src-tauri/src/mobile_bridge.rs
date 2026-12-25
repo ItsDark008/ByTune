@@ -89,6 +89,9 @@ pub struct NetFetchRequest {
     pub timeout_ms: Option<u64>,
     #[serde(default)]
     pub redirect: Option<String>,
+    /// Stop after the first bytes of the body: enough to tell that a stream plays.
+    #[serde(default)]
+    pub first_chunk: bool,
 }
 
 fn default_get_method() -> String {
@@ -182,6 +185,9 @@ pub async fn execute_net_fetch(
             return Err("Response exceeded maximum allowed size".to_string());
         }
         body.extend_from_slice(&chunk);
+        if req.first_chunk && !body.is_empty() {
+            break;
+        }
     }
 
     Ok(NetFetchResponse {
@@ -986,10 +992,18 @@ impl DownloadRegistry {
     }
 }
 
+const DOWNLOAD_PIECE_BYTES: u64 = 1024 * 1024;
+
+/// The whole file's size, from `Content-Range: bytes 0-99/1234`.
+fn content_range_size(headers: &reqwest::header::HeaderMap) -> Option<u64> {
+    headers.get(reqwest::header::CONTENT_RANGE)?.to_str().ok()?.rsplit('/').next()?.parse().ok()
+}
+
 pub async fn start_download_to_file(
     client: &reqwest::Client,
     registry: &DownloadRegistry,
     req: MobileDownloadRequest,
+    part_dir: Option<&Path>,
 ) -> Result<MobileDownloadResult, String> {
     let dest = PathBuf::from(&req.dest_path);
     if let Some(parent) = dest.parent() {
@@ -997,15 +1011,26 @@ pub async fn start_download_to_file(
             .await
             .map_err(|e| format!("create download dir failed: {e}"))?;
     }
-    let part = PathBuf::from(format!("{}.part", req.dest_path));
+    let part = match (part_dir, dest.file_name()) {
+        (Some(dir), Some(name)) => dir.join(format!("{}.part", name.to_string_lossy())),
+        _ => PathBuf::from(format!("{}.part", req.dest_path)),
+    };
     let mut cancel_rx = registry.register(&req.id);
 
     let result = async {
-        let resp = client
-            .get(&req.url)
-            .header(reqwest::header::USER_AGENT, CHROME_UA)
-            .timeout(Duration::from_secs(60))
-            .send()
+        // YouTube slows a request for a whole song down to little more than playback speed: ask in pieces.
+        let fetch_from = |start: u64| {
+            client
+                .get(&req.url)
+                .header(reqwest::header::USER_AGENT, CHROME_UA)
+                .header(
+                    reqwest::header::RANGE,
+                    format!("bytes={start}-{}", start + DOWNLOAD_PIECE_BYTES - 1),
+                )
+                .timeout(Duration::from_secs(60))
+                .send()
+        };
+        let mut resp = fetch_from(0)
             .await
             .map_err(|e| format!("download request failed: {e}"))?;
         if !resp.status().is_success() {
@@ -1016,31 +1041,52 @@ pub async fn start_download_to_file(
             .await
             .map_err(|e| format!("create .part failed: {e}"))?;
         let mut total = 0u64;
-        let mut stream = resp.bytes_stream();
-        loop {
-            tokio::select! {
-                _ = cancel_rx.changed() => {
-                    if *cancel_rx.borrow() {
-                        drop(file);
-                        let _ = tokio::fs::remove_file(&part).await;
-                        return Err("Download cancelled".to_string());
+        let fetched: Result<(), String> = async {
+            loop {
+                // None: the server ignored the range and is sending all of it.
+                let size = (resp.status() == reqwest::StatusCode::PARTIAL_CONTENT)
+                    .then(|| content_range_size(resp.headers()))
+                    .flatten();
+                let before = total;
+                let mut stream = resp.bytes_stream();
+                loop {
+                    tokio::select! {
+                        _ = cancel_rx.changed() => {
+                            if *cancel_rx.borrow() {
+                                return Err("Download cancelled".to_string());
+                            }
+                        }
+                        next = stream.next() => match next {
+                            Some(chunk) => {
+                                let chunk = chunk.map_err(|e| format!("stream read failed: {e}"))?;
+                                file.write_all(&chunk).await.map_err(|e| format!("write failed: {e}"))?;
+                                total += chunk.len() as u64;
+                            }
+                            None => break,
+                        }
                     }
                 }
-                next = stream.next() => {
-                    match next {
-                        Some(Ok(chunk)) => {
-                            file.write_all(&chunk).await.map_err(|e| format!("write failed: {e}"))?;
-                            total += chunk.len() as u64;
+                match size {
+                    Some(size) if total < size => {
+                        if total == before {
+                            return Err("download stopped short".to_string());
                         }
-                        Some(Err(e)) => {
-                            drop(file);
-                            let _ = tokio::fs::remove_file(&part).await;
-                            return Err(format!("stream read failed: {e}"));
+                        resp = fetch_from(total)
+                            .await
+                            .map_err(|e| format!("download request failed: {e}"))?;
+                        if resp.status() != reqwest::StatusCode::PARTIAL_CONTENT {
+                            return Err(format!("download HTTP {}", resp.status()));
                         }
-                        None => break,
                     }
+                    _ => return Ok(()),
                 }
             }
+        }
+        .await;
+        if let Err(e) = fetched {
+            drop(file);
+            let _ = tokio::fs::remove_file(&part).await;
+            return Err(e);
         }
         file.flush()
             .await
@@ -1618,7 +1664,7 @@ impl MobileBridgeState {
     }
 }
 
-fn app_user_data_dir(app: &AppHandle) -> PathBuf {
+pub(crate) fn app_user_data_dir(app: &AppHandle) -> PathBuf {
     app.path()
         .data_dir()
         .unwrap_or_else(|_| std::env::temp_dir())
@@ -1809,10 +1855,22 @@ pub fn mobile_downloads_register(state: State<'_, AppState>, files: Vec<TrackPat
 
 #[tauri::command]
 pub async fn mobile_download_start(
+    #[cfg_attr(not(target_os = "android"), allow(unused_variables))] app: AppHandle,
     state: State<'_, AppState>,
     req: MobileDownloadRequest,
 ) -> Result<MobileDownloadResult, String> {
-    let res = start_download_to_file(&state.mobile.http_client, &state.mobile.downloads, req.clone()).await?;
+    // Android's shared Music folder takes finished audio files, not a `.part`.
+    #[cfg(target_os = "android")]
+    let part_dir = app.path().app_cache_dir().ok();
+    #[cfg(not(target_os = "android"))]
+    let part_dir: Option<PathBuf> = None;
+    let res = start_download_to_file(
+        &state.mobile.http_client,
+        &state.mobile.downloads,
+        req.clone(),
+        part_dir.as_deref(),
+    )
+    .await?;
     state
         .mobile
         .queue_cache
@@ -2011,6 +2069,7 @@ mod tests {
                 body_base64: None,
                 timeout_ms: Some(5000),
                 redirect: None,
+                first_chunk: false,
             },
         )
         .await
@@ -2030,10 +2089,66 @@ mod tests {
                 body_base64: None,
                 timeout_ms: None,
                 redirect: None,
+                first_chunk: false,
             },
         )
         .await;
         assert!(err.is_err());
+    }
+
+    #[tokio::test]
+    async fn download_joins_the_pieces_of_a_song() {
+        let song: Vec<u8> = (0..DOWNLOAD_PIECE_BYTES * 5 / 2).map(|i| (i % 251) as u8).collect();
+        let served = song.clone();
+        let port = spawn_http_mock(move |req| {
+            let range = req.headers()["range"].to_str().unwrap().trim_start_matches("bytes=").to_string();
+            let (from, to) = range.split_once('-').unwrap();
+            let from: usize = from.parse().unwrap();
+            let to = (to.parse::<usize>().unwrap() + 1).min(served.len());
+            Response::builder()
+                .status(StatusCode::PARTIAL_CONTENT)
+                .header("content-range", format!("bytes {from}-{}/{}", to - 1, served.len()))
+                .body(Full::new(Bytes::copy_from_slice(&served[from..to])))
+                .unwrap()
+        })
+        .await;
+        let dir = std::env::temp_dir().join(format!("bytune-pieces-{port}"));
+        let dest = dir.join("song.bin");
+        let res = start_download_to_file(
+            &reqwest::Client::new(),
+            &DownloadRegistry::default(),
+            serde_json::from_value(serde_json::json!({
+                "id": "x", "url": format!("http://127.0.0.1:{port}/"), "destPath": dest, "title": "t", "artist": "a"
+            }))
+            .unwrap(),
+            None,
+        )
+        .await
+        .unwrap();
+        assert_eq!(res.bytes, song.len() as u64);
+        assert!(fs::read(&dest).unwrap() == song);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn net_fetch_first_chunk_leaves_the_rest_of_the_song() {
+        const SONG: usize = 8 * 1024 * 1024;
+        let port = spawn_http_mock(|_| Response::new(Full::new(Bytes::from(vec![7u8; SONG])))).await;
+        let res = execute_net_fetch(
+            &reqwest::Client::new(),
+            NetFetchRequest {
+                url: format!("http://127.0.0.1:{port}/song"),
+                method: "GET".to_string(),
+                headers: HashMap::new(),
+                body_base64: None,
+                timeout_ms: Some(5000),
+                redirect: None,
+                first_chunk: true,
+            },
+        )
+        .await
+        .unwrap();
+        assert!(!res.body_base64.is_empty() && res.body_base64.len() < SONG / 2);
     }
 
     #[test]
@@ -2275,6 +2390,7 @@ mod tests {
                 artist: "Artist".to_string(),
                 album: None,
             },
+            None,
         )
         .await
         .unwrap();
@@ -2325,6 +2441,7 @@ mod tests {
                 body_base64: None,
                 timeout_ms: None,
                 redirect: None,
+                first_chunk: false,
             },
         )
         .await
@@ -2347,6 +2464,7 @@ mod tests {
                 body_base64: None,
                 timeout_ms: None,
                 redirect: Some("manual".to_string()),
+                first_chunk: false,
             },
         )
         .await

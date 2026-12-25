@@ -41,7 +41,7 @@ export interface IosRuntimeInitOptions {
   masterKeyHex?: string;
   /** Preloaded store snapshot from Rust `mobile_store_snapshot` (`{ "<name>.json": "<json>" }`). */
   initialFiles?: Record<string, string>;
-  target?: "ios" | "ipados";
+  target?: "ios" | "ipados" | "android";
   env?: Record<string, string>;
 }
 
@@ -552,6 +552,7 @@ export function createIosRuntime(opts: IosRuntimeInitOptions): PlatformRuntime {
           bodyBase64: serialized.bodyBase64,
           ...(timeoutMs !== undefined ? { timeoutMs } : {}),
           ...(redirect ? { redirect } : {}),
+          ...((init as { firstChunk?: boolean } | undefined)?.firstChunk ? { firstChunk: true } : {}),
         },
       });
       // Prevent late settlement rejections from becoming unhandled if aborted early.

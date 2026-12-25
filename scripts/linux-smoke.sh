@@ -110,6 +110,12 @@ rm -f "$OUT/speaker.raw"
 kill -0 "$APP" 2>/dev/null && pass "still running" || fail "the app ended on its own"
 
 sleep 6 # past the intro, for the picture
+# Without it every frame lags; the file would be there if the page had never said it was drawn.
+if grep -q "dmabuf_disabled=unset" "$LOG" && [ ! -e "${LOG%/*}/gpu-start" ]; then
+  pass "drawn on WebKit's fast path"
+else
+  fail "WebKit's fast path is off, or the page wasn't drawn"
+fi
 case $MODE in
   x11) import -window root "$OUT/screen.png" ;;
   wayland) (cd "$OUT" && weston-screenshooter >/dev/null 2>&1) ;;

@@ -9,6 +9,7 @@ import { endIntro } from "./intro";
 import { initializeVisualActivity } from "./lib/visualActivity";
 import "./lib/platform";
 import { installTouchGuards } from "./lib/touchGuards";
+import { installAndroidBack } from "./lib/androidBack";
 import { installIosDiagnostics } from "./lib/ios-diagnostics";
 import "./styles/tokens.css";
 import "./index.css";
@@ -17,6 +18,7 @@ import "./styles/scrollbars.css";
 import "./styles/animations.css";
 
 installIosDiagnostics();
+installAndroidBack();
 
 const params = new URLSearchParams(window.location.search);
 const isPreviewWorkbench = import.meta.env.DEV && params.get("preview") === "ios";

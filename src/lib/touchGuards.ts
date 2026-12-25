@@ -1,4 +1,4 @@
-import { isAppleMobile } from "./platform";
+import { isMobile } from "./platform";
 
 const FAKE_MOUSE = ["mouseover", "mouseout", "mousemove"];
 
@@ -7,7 +7,7 @@ const FAKE_MOUSE = ["mouseover", "mouseout", "mousemove"];
  * without interfering with single-finger scrolling, range sliders, or edge swipe-back.
  */
 export function installTouchGuards(): () => void {
-  if (!isAppleMobile || typeof document === "undefined") {
+  if (!isMobile || typeof document === "undefined") {
     return () => {};
   }
   const preventGesture = (e: Event): void => {

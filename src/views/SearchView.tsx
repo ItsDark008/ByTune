@@ -18,7 +18,7 @@ import { playAlbum } from "../lib/album";
 import { playPlaylist } from "../lib/playlist";
 import { useDrag } from "../lib/dnd";
 import { fmtTime, shortTitle } from "../lib/format";
-import { isAppleMobile } from "../lib/platform";
+import { isMobile } from "../lib/platform";
 import { FitText } from "../components/FitText";
 import { HoverLight, useRowLight } from "../components/RowLight";
 import { usePlayer, useTrackPlayback } from "../stores/player";
@@ -551,7 +551,7 @@ export function SearchView() {
         <EmptyState
           icon={SearchX}
           title="Search ByTune"
-          body={`Find songs, albums, artists and playlists from YouTube Music.${isAppleMobile ? "" : " Press Ctrl+F anywhere to jump into search."}`}
+          body={`Find songs, albums, artists and playlists from YouTube Music.${isMobile ? "" : " Press Ctrl+F anywhere to jump into search."}`}
         />
       </div>
     );

@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { BottomTabBar } from "./components/mobile/BottomTabBar";
 import { MiniPlayerBar } from "./components/mobile/MiniPlayerBar";
-import { isAppleMobile, isTouch } from "./lib/platform";
+import { isMobile, isTouch } from "./lib/platform";
 import { useTouchContextMenu } from "./lib/useTouchContextMenu";
 import { attachEdgeSwipeBack, resolveEdgeSwipeAction } from "./lib/edgeSwipeBack";
 import { useViewport } from "./lib/viewport";
@@ -350,7 +350,7 @@ export default function App() {
   const session = useSession();
   const panelDrop = usePanelDrop();
   const { isCompact, isMedium } = useViewport();
-  useTouchContextMenu(isTouch || isAppleMobile);
+  useTouchContextMenu(isTouch || isMobile);
 
   const [mediumSidebarOpen, setMediumSidebarOpen] = useState(false);
   const [mediumRightOpen, setMediumRightOpen] = useState(false);
@@ -365,7 +365,7 @@ export default function App() {
 
   // Native-feel iOS edge swipe-back gesture (left edge -> right). Zero setState per frame.
   useEffect(() => {
-    if (!isTouch && !isAppleMobile) return;
+    if (!isTouch && !isMobile) return;
     const surfaceEl = mainPaneRef.current;
     if (!surfaceEl) return;
     return attachEdgeSwipeBack({
@@ -433,15 +433,15 @@ export default function App() {
   useEffect(() => listenForOpenedFiles(), []);
   useEffect(() => watchSpotify(), []);
   useEffect(() => listenForRooms(), []);
-  useEffect(() => (isAppleMobile ? undefined : listenForDiscordRpc()), []);
+  useEffect(() => (isMobile ? undefined : listenForDiscordRpc()), []);
 
   // Native miniplayer bridge: push playback snapshots to the PiP window and
   // execute transport commands coming back from it.
-  useEffect(() => (isAppleMobile ? undefined : startPipSync()), []);
+  useEffect(() => (isMobile ? undefined : startPipSync()), []);
 
   // macOS application menu: commands in (play/pause, navigation…), playback
   // state out (menu checkmarks). No-op off macOS.
-  useEffect(() => (isAppleMobile ? undefined : watchMenuCommands()), []);
+  useEffect(() => (isMobile ? undefined : watchMenuCommands()), []);
 
   // The old versions' synced "update available" playlist: this version is the update.
   useEffect(() => watchUpdateNotice(), []);
@@ -668,7 +668,7 @@ export default function App() {
             <div
               className="flex-1 min-h-0 flex gap-2 mx-2 mb-1 relative"
               style={
-                isAppleMobile
+                isMobile
                   ? {
                       paddingLeft: "var(--safe-left)",
                       paddingRight: "var(--safe-right)",
@@ -690,7 +690,7 @@ export default function App() {
 
               {/* Medium slide-over RightRail drawer */}
               {mediumRightOpen && !(viewName === "room" && rightRailHiddenInRoom) && (
-                <div className="fixed inset-0 z-modal flex justify-end">
+                <div data-closes-on-back className="fixed inset-0 z-modal flex justify-end">
                   <button
                     type="button"
                     aria-label="Close right panel drawer"

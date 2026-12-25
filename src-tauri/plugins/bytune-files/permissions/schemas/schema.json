@@ -343,6 +343,18 @@
           "markdownDescription": "Denies the keychain_set command without any pre-configured scope."
         },
         {
+          "description": "Enables the move_to_background command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-move-to-background",
+          "markdownDescription": "Enables the move_to_background command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the move_to_background command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-move-to-background",
+          "markdownDescription": "Denies the move_to_background command without any pre-configured scope."
+        },
+        {
           "description": "Enables the pick_audio_files command without any pre-configured scope.",
           "type": "string",
           "const": "allow-pick-audio-files",
@@ -427,10 +439,10 @@
           "markdownDescription": "Denies the trigger_haptic command without any pre-configured scope."
         },
         {
-          "description": "Default permissions for the ByTune native files/keychain/haptics plugin\n#### This default permission set includes:\n\n- `allow-pick-folder`\n- `allow-pick-audio-files`\n- `allow-resolve-bookmarks`\n- `allow-keychain-get`\n- `allow-keychain-set`\n- `allow-keychain-delete`\n- `allow-share-text`\n- `allow-share-image`\n- `allow-save-image-to-photos`\n- `allow-copy-image`\n- `allow-trigger-haptic`",
+          "description": "Default permissions for the ByTune native files/keychain/haptics plugin\n#### This default permission set includes:\n\n- `allow-pick-folder`\n- `allow-pick-audio-files`\n- `allow-resolve-bookmarks`\n- `allow-keychain-get`\n- `allow-keychain-set`\n- `allow-keychain-delete`\n- `allow-share-text`\n- `allow-share-image`\n- `allow-save-image-to-photos`\n- `allow-copy-image`\n- `allow-trigger-haptic`\n- `allow-move-to-background`",
           "type": "string",
           "const": "default",
-          "markdownDescription": "Default permissions for the ByTune native files/keychain/haptics plugin\n#### This default permission set includes:\n\n- `allow-pick-folder`\n- `allow-pick-audio-files`\n- `allow-resolve-bookmarks`\n- `allow-keychain-get`\n- `allow-keychain-set`\n- `allow-keychain-delete`\n- `allow-share-text`\n- `allow-share-image`\n- `allow-save-image-to-photos`\n- `allow-copy-image`\n- `allow-trigger-haptic`"
+          "markdownDescription": "Default permissions for the ByTune native files/keychain/haptics plugin\n#### This default permission set includes:\n\n- `allow-pick-folder`\n- `allow-pick-audio-files`\n- `allow-resolve-bookmarks`\n- `allow-keychain-get`\n- `allow-keychain-set`\n- `allow-keychain-delete`\n- `allow-share-text`\n- `allow-share-image`\n- `allow-save-image-to-photos`\n- `allow-copy-image`\n- `allow-trigger-haptic`\n- `allow-move-to-background`"
         }
       ]
     }
