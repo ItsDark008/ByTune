@@ -2,7 +2,7 @@
 
 *Last updated: December 2026*
 
-ByTune Desktop (`ItsDark008/ByTune`) is an open-source, client-side desktop music player. Your privacy is respected by design: the application runs locally on your device and does not operate tracking, advertising, or analytics servers.
+ByTune Desktop (`TaxPhobiaDevs/ByTune`) is an open-source, client-side desktop music player. Your privacy is respected by design: the application runs locally on your device and does not operate tracking, advertising, or analytics servers.
 
 ## 1. Local Data
 Your library, playlists, listening history, settings, and preferences are stored locally on your computer. Sensitive session tokens are encrypted using your operating system's native credential storage (Windows DPAPI / macOS Keychain / Linux Secret Service). On Android they are encrypted with a key kept in the app's private storage, which other apps can't read and which is left out of Android's backups.
@@ -28,4 +28,4 @@ Authentication uses the OAuth 2.0 installed-app flow with PKCE directly between 
 
 ## 5. Contact
 For privacy questions or issues, please open an issue on the project repository:
-https://github.com/ItsDark008/ByTune/issues
+https://github.com/TaxPhobiaDevs/ByTune/issues

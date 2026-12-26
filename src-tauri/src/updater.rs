@@ -1,7 +1,7 @@
 //! Application update checker & installer (GitHub `/releases/latest` + `tauri-plugin-updater`).
 //!
 //! Mirrors `electron/updater.ts`:
-//! - Checks GitHub `/releases/latest` via manual redirect (no API rate limit) 20s after launch,
+//! - Checks GitHub `/releases/latest` via its redirect (no API rate limit) 20s after launch,
 //!   every 6 hours, and on manual "Check for updates".
 //! - Emits `updates:changed` with the exact `UpdateState` JSON contract.
 //! - Notifies once per version via `tauri-plugin-notification`.
@@ -19,8 +19,8 @@ use tokio::sync::Mutex;
 
 use crate::AppState;
 
-pub const RELEASES_URL: &str = "https://github.com/ItsDark008/ByTune/releases";
-pub const DOWNLOAD_PAGE: &str = "https://github.com/ItsDark008/ByTune/releases/latest";
+pub const RELEASES_URL: &str = "https://github.com/TaxPhobiaDevs/ByTune/releases";
+pub const DOWNLOAD_PAGE: &str = "https://github.com/TaxPhobiaDevs/ByTune/releases/latest";
 const FIRST_CHECK_SECS: u64 = 20;
 const CHECK_EVERY_SECS: u64 = 6 * 60 * 60;
 
@@ -80,6 +80,33 @@ pub fn tag_from_location(location: Option<&str>) -> Option<String> {
         return None;
     }
     Some(url::form_urlencoded::parse(raw.as_bytes()).next().map(|(k, _)| k.into_owned()).unwrap_or_else(|| raw.to_string()))
+}
+
+/// Follows GitHub up to the redirect that names the release tag, and stops there. A renamed or
+/// transferred repository answers with a redirect to its new address first.
+fn stop_at_release_tag() -> reqwest::redirect::Policy {
+    reqwest::redirect::Policy::custom(|attempt| {
+        if tag_from_location(Some(attempt.url().as_str())).is_some() || attempt.previous().len() > 5 {
+            attempt.stop()
+        } else {
+            attempt.follow()
+        }
+    })
+}
+
+async fn latest_tag(url: &str, current: &str) -> Result<String, String> {
+    let res = reqwest::Client::builder()
+        .redirect(stop_at_release_tag())
+        .timeout(Duration::from_secs(15))
+        .build()
+        .map_err(|e| e.to_string())?
+        .get(url)
+        .header("User-Agent", format!("ByTune/{current}"))
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    let loc = res.headers().get("location").and_then(|v| v.to_str().ok());
+    tag_from_location(loc).ok_or_else(|| format!("GitHub answered {}", res.status().as_u16()))
 }
 
 /// Where to download manually: `https://bytune.space`, except on Linux where GitHub releases
@@ -211,24 +238,9 @@ impl UpdaterManager {
             .await;
         }
 
-        let client = reqwest::Client::builder()
-            .redirect(reqwest::redirect::Policy::none())
-            .timeout(Duration::from_secs(15))
-            .build();
-
-        let result: Result<Option<String>, String> = async {
-            let client = client.map_err(|e| e.to_string())?;
-            let res = client
-                .get(format!("{RELEASES_URL}/latest"))
-                .header("User-Agent", format!("ByTune/{}", current_snapshot.current))
-                .send()
-                .await
-                .map_err(|e| e.to_string())?;
-            let loc = res.headers().get("location").and_then(|v| v.to_str().ok());
-            let tag = tag_from_location(loc).ok_or_else(|| format!("GitHub answered {}", res.status().as_u16()))?;
-            Ok(newer_version(&tag, &current_snapshot.current))
-        }
-        .await;
+        let result = latest_tag(&format!("{RELEASES_URL}/latest"), &current_snapshot.current)
+            .await
+            .map(|tag| newer_version(&tag, &current_snapshot.current));
 
         match result {
             Ok(None) => {
@@ -463,7 +475,7 @@ pub async fn updates_restart(
 
 #[cfg(test)]
 mod tests {
-    use super::{can_self_install, download_page, newer_version, tag_from_location, DOWNLOAD_PAGE, RELEASES_URL};
+    use super::{can_self_install, download_page, latest_tag, newer_version, tag_from_location, DOWNLOAD_PAGE, RELEASES_URL};
 
     #[test]
     fn self_install_requires_appimage_on_linux() {
@@ -487,15 +499,59 @@ mod tests {
     #[test]
     fn extracts_tag_from_github_redirect_location() {
         assert_eq!(
-            tag_from_location(Some("https://github.com/ItsDark008/ByTune/releases/tag/v1.4.0")),
+            tag_from_location(Some("https://github.com/TaxPhobiaDevs/ByTune/releases/tag/v1.4.0")),
             Some("v1.4.0".to_string())
         );
         assert_eq!(
-            tag_from_location(Some("https://github.com/ItsDark008/ByTune/releases/tag/v1.4.0?ref=x")),
+            tag_from_location(Some("https://github.com/TaxPhobiaDevs/ByTune/releases/tag/v1.4.0?ref=x")),
             Some("v1.4.0".to_string())
         );
-        assert_eq!(tag_from_location(Some("https://github.com/ItsDark008/ByTune/releases")), None);
+        assert_eq!(tag_from_location(Some("https://github.com/TaxPhobiaDevs/ByTune/releases")), None);
         assert_eq!(tag_from_location(None), None);
+    }
+
+    /// Stands in for GitHub: `/old` moved to `/new`, `/new` names the tag, `/loop` never ends.
+    async fn fake_github() -> String {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move {
+            while let Ok((mut socket, _)) = listener.accept().await {
+                let mut buf = [0u8; 2048];
+                let n = socket.read(&mut buf).await.unwrap_or(0);
+                let request = String::from_utf8_lossy(&buf[..n]).into_owned();
+                let head = match request.split_whitespace().nth(1).unwrap_or("") {
+                    "/old/releases/latest" => "301 Moved Permanently\r\nLocation: /new/releases/latest",
+                    "/new/releases/latest" => "302 Found\r\nLocation: /new/releases/tag/v1.7.2",
+                    "/loop" => "302 Found\r\nLocation: /loop",
+                    _ => "404 Not Found",
+                };
+                let reply = format!("HTTP/1.1 {head}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                let _ = socket.write_all(reply.as_bytes()).await;
+            }
+        });
+        base
+    }
+
+    #[tokio::test]
+    async fn finds_the_latest_tag_even_after_the_repository_moved() {
+        let base = fake_github().await;
+        let tag = |path: &str| {
+            let url = format!("{base}{path}");
+            async move { latest_tag(&url, "1.7.1").await }
+        };
+        assert_eq!(tag("/new/releases/latest").await, Ok("v1.7.2".to_string()));
+        assert_eq!(tag("/old/releases/latest").await, Ok("v1.7.2".to_string()));
+        assert_eq!(tag("/loop").await, Err("GitHub answered 302".to_string()));
+        assert_eq!(tag("/gone").await, Err("GitHub answered 404".to_string()));
+    }
+
+    /// Asks the real GitHub for the address the repository had before it moved.
+    #[tokio::test]
+    #[ignore = "needs the network"]
+    async fn finds_the_latest_tag_from_the_old_github_address() {
+        let tag = latest_tag("https://github.com/ItsDark008/ByTune/releases/latest", "1.7.1").await;
+        assert!(tag.as_deref().is_ok_and(|t| t.starts_with('v')), "{tag:?}");
     }
 
     #[test]

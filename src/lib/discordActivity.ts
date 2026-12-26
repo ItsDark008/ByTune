@@ -18,7 +18,7 @@ import type { ViewName } from "../stores/ui";
 import { countActiveMembers } from "./roomSocial";
 import { ROOM_CODE } from "./roomSync";
 
-export const BYTUNE_REPO_URL = "https://github.com/ItsDark008/ByTune";
+export const BYTUNE_REPO_URL = "https://github.com/TaxPhobiaDevs/ByTune";
 export const DISCORD_SET_ACTIVITY_FLOOR_MS = 5_000;
 export const DISCORD_SEEK_DRIFT_MS = 3_000;
 export const DISCORD_JOIN_REQ_COOLDOWN_MS = 15_000;

@@ -1643,7 +1643,7 @@ function UpdatesGroup() {
   if (!u) return null;
   const { status, current, version, percent } = u;
   // Where a newer version is downloaded by hand when in-app install is unavailable.
-  const page = u.page ?? "https://github.com/ItsDark008/ByTune/releases/latest";
+  const page = u.page ?? "https://github.com/TaxPhobiaDevs/ByTune/releases/latest";
   const check = <Button onClick={() => void window.bytune?.checkForUpdates()}>Check for updates</Button>;
   const view: { title: string; note: string; control?: ReactNode } =
     status === "checking"
@@ -1814,9 +1814,9 @@ function AboutPane() {
         <Row
           icon={Globe}
           title="ByTune on GitHub"
-          note="ItsDark008/ByTune: releases, source code and issues"
+          note="TaxPhobiaDevs/ByTune: releases, source code and issues"
           control={<ExternalLink className="st-go" />}
-          onClick={() => window.open("https://github.com/ItsDark008/ByTune", "_blank", "noopener")}
+          onClick={() => window.open("https://github.com/TaxPhobiaDevs/ByTune", "_blank", "noopener")}
         />
       </Group>
       {isMobile && <IosDiagnosticsGroup />}

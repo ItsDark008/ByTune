@@ -1251,7 +1251,7 @@ mod tests {
             secrets: Some(DiscordSecretsInput { join: Some("bytune-room:v1:AB12CD".to_string()) }),
             buttons: Some(vec![DiscordButtonInput {
                 label: "Get ByTune".to_string(),
-                url: "https://github.com/ItsDark008/ByTune".to_string(),
+                url: "https://github.com/TaxPhobiaDevs/ByTune".to_string(),
             }]),
         };
 
@@ -1280,7 +1280,7 @@ mod tests {
             secrets: None,
             buttons: Some(vec![
                 DiscordButtonInput { label: "Bad".to_string(), url: "bytune://room/AB12CD".to_string() },
-                DiscordButtonInput { label: "Get ByTune".to_string(), url: "https://github.com/ItsDark008/ByTune".to_string() },
+                DiscordButtonInput { label: "Get ByTune".to_string(), url: "https://github.com/TaxPhobiaDevs/ByTune".to_string() },
             ]),
         };
         let solo_out = sanitize_activity(&solo);
