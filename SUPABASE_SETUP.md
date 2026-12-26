@@ -28,7 +28,7 @@ their library, settings and search history backed up to Supabase automatically.
    `_` and `@`, run [`supabase/migrations/0001-username-charset.sql`](supabase/migrations/0001-username-charset.sql)
    once to widen the `profiles.username_format` CHECK constraint. Without it, the
    app accepts `rishi_07`-style names but the database rejects them at sign-up.
-4. Then run the later migrations in order (`0002` to `0007`); each says what it does at its top.
+4. Then run the later migrations in order (`0002` to `0010`); each says what it does at its top.
    `0006` lets an account delete its own synced rows once its library has moved to Google Drive.
    `0007` answers, before any sign-in, whether a Google account still has a library here.
 
