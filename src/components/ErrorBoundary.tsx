@@ -17,8 +17,8 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   componentDidCatch(error: Error, info: ErrorInfo): void {
-    console.error("[bytune] renderer crashed:", error, info.componentStack);
-    window.bytune?.logClientError?.("ErrorBoundary", `${error.name}: ${error.message}`);
+    console.error("[ritmo] renderer crashed:", error, info.componentStack);
+    window.ritmo?.logClientError?.("ErrorBoundary", `${error.name}: ${error.message}`);
   }
 
   render(): ReactNode {
@@ -32,7 +32,7 @@ export class ErrorBoundary extends Component<Props, State> {
             </div>
             <h1 className="font-display text-lg font-bold tracking-tight text-ink-hi mb-2">Something went wrong</h1>
             <p className="text-sm text-ink-dim mb-1.5">
-              ByTune hit an unexpected error. Your library is safe — reloading usually fixes it.
+              Ritmo hit an unexpected error. Your library is safe — reloading usually fixes it.
             </p>
             <details className="text-left mt-4">
               <summary className="text-xs text-ink-faint cursor-pointer hover:text-ink-dim transition-colors select-none">
@@ -46,7 +46,7 @@ export class ErrorBoundary extends Component<Props, State> {
               onClick={() => window.location.reload()}
               className="mt-6 h-10 px-5 rounded-full bg-primary text-on-primary text-sm font-semibold hover:brightness-110 transition-all active:scale-[0.98]"
             >
-              Reload ByTune
+              Reload Ritmo
             </button>
           </div>
         </div>

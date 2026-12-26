@@ -285,7 +285,7 @@ export interface SyncMetaEntry {
 export interface SyncMetaSnapshot {
   stores: Record<string, SyncMetaEntry>;
   lastUserId?: string;
-  /** Per store, the newest ByTune-server copy already brought into a Drive account (sync.ts importLegacy). */
+  /** Per store, the newest Ritmo-server copy already brought into a Drive account (sync.ts importLegacy). */
   legacy?: Record<string, number>;
 }
 

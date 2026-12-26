@@ -45,7 +45,7 @@ export interface ModalProps {
 }
 
 /**
- * Unified ByTune Modal primitive.
+ * Unified Ritmo Modal primitive.
  * - Always portals into document.body at z-modal (--z-modal: 120).
  * - Balanced Native Glass: opaque .surface-sheet + SoftShadow + flat scrim (no backdrop-blur).
  * - Registers with useUI.pushModal() so global shortcuts and fullscreen idle pause while open.

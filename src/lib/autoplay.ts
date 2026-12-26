@@ -29,7 +29,7 @@ const MAX_TAIL = 25;
 const MAX_PAGES = 3;
 /** After a refill came back empty, wait before asking again (unless the queue ran out). */
 const RETRY_AFTER_MS = 60_000;
-const OFFER_KEY = "bytune.autoplayOffered";
+const OFFER_KEY = "ritmo.autoplayOffered";
 
 /** What the queue panel shows above the suggestions. */
 export const useAutoplayInfo = create<{ seedTitle: string | null; loading: boolean }>(() => ({

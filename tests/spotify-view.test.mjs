@@ -1,6 +1,6 @@
 /**
  * The Spotify pages (src/views/SpotifyView.tsx, MatchedPlaylistView.tsx) in jsdom with the real stores
- * and a mocked bridge, after their redesign into ByTune's collection pages:
+ * and a mocked bridge, after their redesign into Ritmo's collection pages:
  * - connected, the page leads with Spotify's own mark and a light of its green, names the account,
  *   and shows the playlists as stacks of their covers, Liked Songs first on a sleeve of its own; a stack
  *   opens its playlist, and its menu (and the header's) reach Spotify and the connection;
@@ -21,7 +21,7 @@ import React, { act } from "react";
 const environment = new JSDOM("<div></div>", { url: "http://localhost" });
 globalThis.window = environment.window;
 globalThis.document = environment.window.document;
-globalThis.bytune = { readData: async () => null, writeData: async () => undefined };
+globalThis.ritmo = { readData: async () => null, writeData: async () => undefined };
 const { createRoot } = await import("react-dom/client");
 
 const require = createRequire(import.meta.url);
@@ -84,8 +84,8 @@ async function mount(node, { status = ACCOUNT, playlists = PLAYLISTS, bridge = {
     opened.push(url);
     return null;
   };
-  window.bytune = {
-    ...globalThis.bytune,
+  window.ritmo = {
+    ...globalThis.ritmo,
     spotifyStatus: async () => status,
     spotifyPlaylists: async () => playlists,
     ...bridge,
@@ -132,7 +132,7 @@ test("connected: Spotify's mark, the account and its playlists as stacks, Liked 
     const stacks = h.$$(".stack-card");
     assert.deepEqual(stacks.map((s) => s.querySelector(".stack-open").getAttribute("aria-label")), ["Open Liked Songs", "Open Hindi", "Open Suii.."]);
     assert.deepEqual(stacks.map((s) => s.querySelector("span.block").textContent), ["Liked on Spotify", "By you", "By Someone"]);
-    assert.match(stacks[0].querySelector(".stack-sleeve").style.backgroundImage, /data:image\/svg\+xml/, "Liked Songs gets ByTune's own sleeve");
+    assert.match(stacks[0].querySelector(".stack-sleeve").style.backgroundImage, /data:image\/svg\+xml/, "Liked Songs gets Ritmo's own sleeve");
 
     await h.press(stacks[1].querySelector(".stack-open"));
     assert.deepEqual(useUI.getState().view, { name: "spotify", param: HINDI });
@@ -264,7 +264,7 @@ test("an import asks once, when every song is checked, to join the library; Add 
 
 test("a playlist added by its link keeps which app, and which link, it came from", async () => {
   const link = "https://music.apple.com/us/playlist/todays-hits/pl.f4d106fed2bd41149aaacabb233eb5eb";
-  globalThis.window.bytune = { ...globalThis.bytune, applePublicPlaylist: async () => ({ name: "Today's Hits", songs: [song(1), song(2)], total: 2 }) };
+  globalThis.window.ritmo = { ...globalThis.ritmo, applePublicPlaylist: async () => ({ name: "Today's Hits", songs: [song(1), song(2)], total: 2 }) };
   await importFromText(link);
   const id = useUI.getState().view.param;
   const h = await mount(React.createElement(MatchedPlaylistView, { spotifyId: null, importId: id }), { bridge: { matchSong: async (s) => track(Number(s.title.slice(5))) } });

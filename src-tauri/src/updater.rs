@@ -6,7 +6,7 @@
 //! - Emits `updates:changed` with the exact `UpdateState` JSON contract.
 //! - Notifies once per version via `tauri-plugin-notification`.
 //! - Installs via `tauri-plugin-updater` when configured, falling back to opening `page`
-//!   (`https://bytune.space` or GitHub releases on Linux) on macOS, dev builds, or error.
+//!   (`https://ritmo.space` or GitHub releases on Linux) on macOS, dev builds, or error.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -19,8 +19,8 @@ use tokio::sync::Mutex;
 
 use crate::AppState;
 
-pub const RELEASES_URL: &str = "https://github.com/TaxPhobiaDevs/ByTune/releases";
-pub const DOWNLOAD_PAGE: &str = "https://github.com/TaxPhobiaDevs/ByTune/releases/latest";
+pub const RELEASES_URL: &str = "https://github.com/TaxPhobiaDevs/Ritmo/releases";
+pub const DOWNLOAD_PAGE: &str = "https://github.com/TaxPhobiaDevs/Ritmo/releases/latest";
 const FIRST_CHECK_SECS: u64 = 20;
 const CHECK_EVERY_SECS: u64 = 6 * 60 * 60;
 
@@ -101,7 +101,7 @@ async fn latest_tag(url: &str, current: &str) -> Result<String, String> {
         .build()
         .map_err(|e| e.to_string())?
         .get(url)
-        .header("User-Agent", format!("ByTune/{current}"))
+        .header("User-Agent", format!("Ritmo/{current}"))
         .send()
         .await
         .map_err(|e| e.to_string())?;
@@ -109,7 +109,7 @@ async fn latest_tag(url: &str, current: &str) -> Result<String, String> {
     tag_from_location(loc).ok_or_else(|| format!("GitHub answered {}", res.status().as_u16()))
 }
 
-/// Where to download manually: `https://bytune.space`, except on Linux where GitHub releases
+/// Where to download manually: `https://ritmo.space`, except on Linux where GitHub releases
 /// hosts AppImage/deb/rpm directly.
 pub fn download_page(platform: &str) -> String {
     if platform == "linux" {
@@ -142,7 +142,7 @@ pub struct UpdaterManager {
 impl UpdaterManager {
     pub fn new(app_version: String, plugin_enabled: bool) -> Arc<Self> {
         let test_ver = if cfg!(debug_assertions) {
-            std::env::var("BYTUNE_UPDATE_TEST_VERSION").ok().filter(|s| !s.trim().is_empty())
+            std::env::var("RITMO_UPDATE_TEST_VERSION").ok().filter(|s| !s.trim().is_empty())
         } else {
             None
         };
@@ -169,7 +169,7 @@ impl UpdaterManager {
 
     fn enabled(&self) -> bool {
         !cfg!(debug_assertions)
-            || std::env::var("BYTUNE_UPDATE_TEST_VERSION")
+            || std::env::var("RITMO_UPDATE_TEST_VERSION")
                 .map(|v| !v.trim().is_empty())
                 .unwrap_or(false)
     }
@@ -319,7 +319,7 @@ impl UpdaterManager {
         let _ = app
             .notification()
             .builder()
-            .title(format!("ByTune {version} is available"))
+            .title(format!("Ritmo {version} is available"))
             .body(body)
             .show();
     }
@@ -405,7 +405,7 @@ impl UpdaterManager {
                 .await;
             }
             Err(err) => {
-                eprintln!("[bytune] update download failed: {err}");
+                eprintln!("[ritmo] update download failed: {err}");
                 let host = url::Url::parse(&snap.page)
                     .ok()
                     .and_then(|u| u.host_str().map(|h| h.to_string()))
@@ -499,14 +499,14 @@ mod tests {
     #[test]
     fn extracts_tag_from_github_redirect_location() {
         assert_eq!(
-            tag_from_location(Some("https://github.com/TaxPhobiaDevs/ByTune/releases/tag/v1.4.0")),
+            tag_from_location(Some("https://github.com/TaxPhobiaDevs/Ritmo/releases/tag/v1.4.0")),
             Some("v1.4.0".to_string())
         );
         assert_eq!(
-            tag_from_location(Some("https://github.com/TaxPhobiaDevs/ByTune/releases/tag/v1.4.0?ref=x")),
+            tag_from_location(Some("https://github.com/TaxPhobiaDevs/Ritmo/releases/tag/v1.4.0?ref=x")),
             Some("v1.4.0".to_string())
         );
-        assert_eq!(tag_from_location(Some("https://github.com/TaxPhobiaDevs/ByTune/releases")), None);
+        assert_eq!(tag_from_location(Some("https://github.com/TaxPhobiaDevs/Ritmo/releases")), None);
         assert_eq!(tag_from_location(None), None);
     }
 
@@ -550,7 +550,7 @@ mod tests {
     #[tokio::test]
     #[ignore = "needs the network"]
     async fn finds_the_latest_tag_from_the_old_github_address() {
-        let tag = latest_tag("https://github.com/ItsDark008/ByTune/releases/latest", "1.7.1").await;
+        let tag = latest_tag("https://github.com/ItsDark008/Ritmo/releases/latest", "1.7.1").await;
         assert!(tag.as_deref().is_ok_and(|t| t.starts_with('v')), "{tag:?}");
     }
 

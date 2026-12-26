@@ -14,7 +14,7 @@ export function useArtistStill(name: string | undefined): string | null {
   useEffect(() => {
     if (!name) return;
     let cancelled = false;
-    void window.bytune?.getArtistArtwork?.(name, false)
+    void window.ritmo?.getArtistArtwork?.(name, false)
       .then((artwork) => decodeArtwork(artwork?.still ?? null))
       .catch(() => null)
       .then((still) => {

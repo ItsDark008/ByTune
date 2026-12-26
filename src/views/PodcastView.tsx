@@ -70,7 +70,7 @@ export function PodcastView({ id }: { id: string }) {
     let alive = true;
     setPage(null);
     setError(false);
-    window.bytune
+    window.ritmo
       ?.getPodcast(id)
       .then((p) => alive && setPage(p))
       .catch(() => alive && setError(true));

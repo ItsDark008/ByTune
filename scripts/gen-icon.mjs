@@ -1,5 +1,5 @@
 /**
- * Generates the ByTune app icons from src/assets/brand/bytune-icon.svg
+ * Generates the Ritmo app icons from src/assets/brand/ritmo-icon.svg
  * (full badge design — rounded gradient tile with the white mark, on
  * transparent):
  *   build/icon.png  — 512x512 master used for the runtime window/Dock icon
@@ -24,7 +24,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const buildDir = join(root, "build");
 mkdirSync(buildDir, { recursive: true });
 
-const svg = readFileSync(join(root, "src", "assets", "brand", "bytune-icon.svg"), "utf8");
+const svg = readFileSync(join(root, "src", "assets", "brand", "ritmo-icon.svg"), "utf8");
 
 /* ---------- render the badge artwork ---------- */
 
@@ -209,7 +209,7 @@ function buildICO() {
 
 // 16 and 32 px use the classic RGB + 8-bit mask pairs: as PNG (icp4/icp5)
 // they are valid ICNS but render scrambled when the icns is an app's icon —
-// the green noise ByTune showed in Force Quit, Finder list view and menus.
+// the green noise Ritmo showed in Force Quit, Finder list view and menus.
 const ICNS_LEGACY = [
   ["is32", "s8mk", 16],
   ["il32", "l8mk", 32],

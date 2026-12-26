@@ -26,8 +26,8 @@ const lyricsCache = new Map<string, Promise<LyricsResult | null>>();
 export function requestLyrics(track: Track): Promise<LyricsResult | null> {
   let p = lyricsCache.get(track.id);
   if (!p) {
-    if (!window.bytune) return Promise.resolve(null);
-    p = window.bytune
+    if (!window.ritmo) return Promise.resolve(null);
+    p = window.ritmo
       .getLyrics({
         id: track.id,
         title: track.title,

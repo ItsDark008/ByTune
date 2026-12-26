@@ -12,7 +12,7 @@ const require = createRequire(import.meta.url);
 
 /** Load the REAL data-transition + persist pair against a scratch profile. */
 async function loadTransition() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bytune-shutdown-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ritmo-shutdown-"));
   const { outputFiles } = await build({
     entryPoints: [fileURLToPath(new URL("../backend/services/data-transition.ts", import.meta.url))],
     bundle: true, platform: "node", format: "cjs", external: ["../host"], write: false,

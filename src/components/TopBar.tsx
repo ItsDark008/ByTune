@@ -48,8 +48,8 @@ import { FitText } from "./FitText";
 import { MENU_SHADOW, useMenuLight } from "./ContextMenu";
 import { StreakChip } from "./Streak";
 import { useUpdates } from "../lib/updates";
-import brandLogo from "../assets/brand/bytune-logo.svg";
-import brandText from "../assets/brand/bytune-Text.svg";
+import brandLogo from "../assets/brand/ritmo-logo.svg";
+import brandText from "../assets/brand/ritmo-Text.svg";
 import { GlassBackdrop, useGlassDrawn } from "./GlassBackdrop";
 import { SoftShadow } from "./SoftShadow";
 
@@ -75,7 +75,7 @@ function BrandHeader() {
       />
       <img
         src={brandText}
-        alt="ByTune"
+        alt="Ritmo"
         className="h-[19px] w-auto block"
       />
     </div>
@@ -83,7 +83,7 @@ function BrandHeader() {
 }
 
 /**
- * A newer ByTune: Update (downloads it on Windows and Linux, opens the download page on a Mac), its progress,
+ * A newer Ritmo: Update (downloads it on Windows and Linux, opens the download page on a Mac), its progress,
  * then Restart to update. Only there while there's one; a failed download sends you to Settings › About.
  */
 function UpdateChip() {
@@ -93,15 +93,15 @@ function UpdateChip() {
   const ready = u.status === "ready";
   const label = u.status === "downloading" ? `Updating ${u.percent ?? 0}%` : ready ? "Restart to update" : "Update";
   const act = (): void => {
-    if (ready) void window.bytune?.restartToUpdate();
-    else if (u.status === "available") void window.bytune?.installUpdate();
+    if (ready) void window.ritmo?.restartToUpdate();
+    else if (u.status === "available") void window.ritmo?.installUpdate();
     else useUI.getState().openSettings("about");
   };
   return (
     <button
       onClick={act}
-      title={ready ? `Restart ByTune to install version ${u.version}` : `ByTune ${u.version} is available`}
-      aria-label={ready ? `Restart to install ByTune ${u.version}` : `${label}: ByTune ${u.version}`}
+      title={ready ? `Restart Ritmo to install version ${u.version}` : `Ritmo ${u.version} is available`}
+      aria-label={ready ? `Restart to install Ritmo ${u.version}` : `${label}: Ritmo ${u.version}`}
       className="update-chip"
     >
       {ready ? <RotateCw className="w-4 h-4" strokeWidth={2.5} /> : <ArrowDownToLine className="w-4 h-4" strokeWidth={2.5} />}
@@ -161,8 +161,8 @@ export function CaptionButtons() {
 function CaptionButtonsInner() {
   const [maximized, setMaximized] = useState(false);
   useEffect(() => {
-    window.bytune?.isMaximized().then(setMaximized).catch(() => undefined);
-    const off = window.bytune?.onMaximizeChange(setMaximized);
+    window.ritmo?.isMaximized().then(setMaximized).catch(() => undefined);
+    const off = window.ritmo?.onMaximizeChange(setMaximized);
     return () => off?.();
   }, []);
 
@@ -171,7 +171,7 @@ function CaptionButtonsInner() {
   return (
     <div className="app-no-drag h-full flex items-stretch">
       <button
-        onClick={() => window.bytune?.windowMinimize()}
+        onClick={() => window.ritmo?.windowMinimize()}
         title="Minimize"
         aria-label="Minimize"
         className={`${base} hover:bg-ink-hi/[0.08]`}
@@ -179,7 +179,7 @@ function CaptionButtonsInner() {
         <Minus className="w-4 h-4" />
       </button>
       <button
-        onClick={() => window.bytune?.windowMaximizeToggle()}
+        onClick={() => window.ritmo?.windowMaximizeToggle()}
         title={maximized ? "Restore" : "Maximize"}
         aria-label={maximized ? "Restore" : "Maximize"}
         className={`${base} hover:bg-ink-hi/[0.08]`}
@@ -187,7 +187,7 @@ function CaptionButtonsInner() {
         {maximized ? <Copy className="w-[13px] h-[13px]" /> : <Square className="w-[13px] h-[13px]" />}
       </button>
       <button
-        onClick={() => window.bytune?.windowClose()}
+        onClick={() => window.ritmo?.windowClose()}
         title="Close"
         aria-label="Close"
         className={`${base} hover:bg-[#c42b1c] hover:text-white`}
@@ -269,7 +269,7 @@ export function TopBar({
       return;
     }
     const timer = window.setTimeout(() => {
-      const api = window.bytune;
+      const api = window.ritmo;
       if (!api) return;
       const first = api.suggestions(q).then((res) => res?.items ?? [], () => null);
       void first.then((items) => {
@@ -442,7 +442,7 @@ export function TopBar({
                   autoCorrect="off"
                   value={query}
                   maxLength={200}
-                  placeholder="Search ByTune…"
+                  placeholder="Search Ritmo…"
                   onChange={(e) => setQuery(e.target.value)}
                   onFocus={() => {
                     setFieldFocused(true);
@@ -559,7 +559,7 @@ export function TopBar({
                 )}
                 {/* Every other page opens with its own large title. */}
                 {tabRoot && (
-                  <button type="button" onClick={goHome} className="flex h-11 items-center min-w-0" aria-label="ByTune, Home">
+                  <button type="button" onClick={goHome} className="flex h-11 items-center min-w-0" aria-label="Ritmo, Home">
                     <BrandHeader />
                   </button>
                 )}
@@ -628,9 +628,9 @@ export function TopBar({
         <button
           onClick={goHome}
           className="app-no-drag flex items-center gap-2 pl-1 pr-2 h-10 rounded-full hover:bg-ink-hi/[0.06] transition-colors"
-          title="ByTune"
+          title="Ritmo"
         >
-          {isMedium ? <img src={brandLogo} alt="ByTune" className="h-7 w-auto block" /> : <BrandHeader />}
+          {isMedium ? <img src={brandLogo} alt="Ritmo" className="h-7 w-auto block" /> : <BrandHeader />}
         </button>
         <div className="mx-1 h-6 w-px bg-ink-hi/15" />
         <button

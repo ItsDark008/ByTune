@@ -384,7 +384,7 @@ export function clearCoverBitmapCache(): void {
   }
 }
 
-/** An SVG data URL with no size of its own (ByTune's sleeves) can't be drawn: give it one. */
+/** An SVG data URL with no size of its own (Ritmo's sleeves) can't be drawn: give it one. */
 function sized(src: string): string {
   if (!src.startsWith("data:image/svg+xml,")) return src;
   const body = decodeURIComponent(src.slice("data:image/svg+xml,".length));
@@ -523,8 +523,8 @@ export function ditherGlowSupported(
   const plat =
     platformOverride ??
     (typeof window !== "undefined"
-      ? (window as { bytune?: { platform?: string }; __BYTUNE_RUNTIME__?: { platform?: string } }).bytune?.platform ??
-        (window as { __BYTUNE_RUNTIME__?: { platform?: string } }).__BYTUNE_RUNTIME__?.platform
+      ? (window as { ritmo?: { platform?: string }; __RITMO_RUNTIME__?: { platform?: string } }).ritmo?.platform ??
+        (window as { __RITMO_RUNTIME__?: { platform?: string } }).__RITMO_RUNTIME__?.platform
       : undefined);
   if (plat === "linux") return false;
   return hasOffscreen;
@@ -546,7 +546,7 @@ function compile(gl: WebGL2RenderingContext, type: number, source: string): WebG
   gl.shaderSource(s, source);
   gl.compileShader(s);
   if (gl.getShaderParameter(s, gl.COMPILE_STATUS)) return s;
-  console.warn("[bytune] glow shader:", gl.getShaderInfoLog(s));
+  console.warn("[ritmo] glow shader:", gl.getShaderInfoLog(s));
   return null;
 }
 
@@ -600,7 +600,7 @@ function getGpu(): Gpu | null {
     const maxTex = Number(gl.getParameter(gl.MAX_TEXTURE_SIZE)) || 4096;
     gpu = { canvas, gl, program, texture, maxTextureSize: Math.min(8192, maxTex), u };
   } catch (err) {
-    console.warn("[bytune] glow: no WebGL2:", err instanceof Error ? err.message : err);
+    console.warn("[ritmo] glow: no WebGL2:", err instanceof Error ? err.message : err);
     gpu = null;
   }
   return gpu;

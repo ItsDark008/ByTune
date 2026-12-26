@@ -1,7 +1,7 @@
 //! Windows tray menu & playback-state fanout (`menu_push_state`).
 //!
 //! On every `menu_push_state`: updates Windows tray menu, Windows taskbar thumbbar,
-//! and `ByTuneMedia.exe` playing state.
+//! and `RitmoMedia.exe` playing state.
 
 use std::sync::Mutex;
 

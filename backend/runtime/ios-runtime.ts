@@ -60,8 +60,8 @@ interface IosDiagNetEvent {
 }
 
 function emitDiagNet(ev: IosDiagNetEvent): void {
-  const hook = (globalThis as { __BYTUNE_IOS_DIAG_LOG__?: (e: IosDiagNetEvent) => void })
-    .__BYTUNE_IOS_DIAG_LOG__;
+  const hook = (globalThis as { __RITMO_IOS_DIAG_LOG__?: (e: IosDiagNetEvent) => void })
+    .__RITMO_IOS_DIAG_LOG__;
   if (typeof hook !== "function") return;
   try {
     let safeUrl = ev.url;
@@ -435,14 +435,14 @@ export function createIosRuntime(opts: IosRuntimeInitOptions): PlatformRuntime {
     poToken: {
       mint: async (visitorData: string) => {
         try {
-          const token = await invoke<string | null>("plugin:bytune-auth|mint_po_token", { visitorData });
+          const token = await invoke<string | null>("plugin:ritmo-auth|mint_po_token", { visitorData });
           return typeof token === "string" && token ? token : null;
         } catch {
           return null;
         }
       },
       invalidate: () => {
-        void invoke("plugin:bytune-auth|invalidate_po_token").catch(() => undefined);
+        void invoke("plugin:ritmo-auth|invalidate_po_token").catch(() => undefined);
       },
     },
     oauth: {
@@ -450,11 +450,11 @@ export function createIosRuntime(opts: IosRuntimeInitOptions): PlatformRuntime {
         oauthCancelled = false;
         oauthInFlight = true;
         try {
-          const cbScheme = opts.env?.BYTUNE_GOOGLE_IOS_REVERSED_CLIENT_ID || "bytune";
+          const cbScheme = opts.env?.RITMO_GOOGLE_IOS_REVERSED_CLIENT_ID || "ritmo";
           const resolvedRedirect = redirectUri || `${cbScheme}:/oauth2redirect`;
           const url = authUrl(resolvedRedirect);
           const res = await invoke<{ code?: string; redirect?: string; error?: string }>(
-            "plugin:bytune-auth|oauth_authorize",
+            "plugin:ritmo-auth|oauth_authorize",
             { url, callbackScheme: cbScheme, state }
           );
           if (oauthCancelled) {
@@ -474,10 +474,10 @@ export function createIosRuntime(opts: IosRuntimeInitOptions): PlatformRuntime {
       cancel: () => {
         if (!oauthInFlight) return;
         oauthCancelled = true;
-        void invoke("plugin:bytune-auth|oauth_cancel").catch(() => undefined);
+        void invoke("plugin:ritmo-auth|oauth_cancel").catch(() => undefined);
       },
-      isConfigured: () => Boolean(opts.env?.BYTUNE_GOOGLE_IOS_CLIENT_ID),
-      clientId: () => opts.env?.BYTUNE_GOOGLE_IOS_CLIENT_ID ?? "",
+      isConfigured: () => Boolean(opts.env?.RITMO_GOOGLE_IOS_CLIENT_ID),
+      clientId: () => opts.env?.RITMO_GOOGLE_IOS_CLIENT_ID ?? "",
       clientSecret: () => "",
     },
     async fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {

@@ -1,5 +1,5 @@
 /**
- * My Space, opened from the left panel like a folder: the music apps a listener brings into ByTune,
+ * My Space, opened from the left panel like a folder: the music apps a listener brings into Ritmo,
  * Spotify and Apple Music, each a stack led by the app's own mark, saying whether its account is
  * connected and how many of its playlists are in the library. An app opens its page (SpaceAppView).
  */

@@ -199,7 +199,7 @@ export interface RemotePlaylistPage {
   tracks: Track[];
 }
 
-/** A song from outside ByTune (a Spotify playlist, a CSV or pasted line), before it is matched to YouTube Music. */
+/** A song from outside Ritmo (a Spotify playlist, a CSV or pasted line), before it is matched to YouTube Music. */
 export interface ImportSong {
   title: string;
   /** every credited artist, as the source writes them ("" = unknown) */
@@ -215,7 +215,7 @@ export interface ImportSong {
   matchedTrack?: Track;
 }
 
-/** A playlist from outside ByTune, as read: its songs, and how many the source lists. */
+/** A playlist from outside Ritmo, as read: its songs, and how many the source lists. */
 export interface ImportedPlaylist {
   name: string;
   owner?: string;

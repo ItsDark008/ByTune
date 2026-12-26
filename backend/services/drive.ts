@@ -1,6 +1,6 @@
 /**
- * Google Drive's REST API (v3), limited to ByTune's hidden app folder (`appDataFolder`, scope
- * drive.appdata): ByTune can't see or touch anything else in the person's Drive.
+ * Google Drive's REST API (v3), limited to Ritmo's hidden app folder (`appDataFolder`, scope
+ * drive.appdata): Ritmo can't see or touch anything else in the person's Drive.
  *
  * Every call carries a fresh access token (google-auth.ts). Google's "slow down" answers (429, 5xx
  * and the rate-limit 403s) are retried with exponential backoff; a 401 refreshes the token once.
@@ -81,9 +81,9 @@ async function call(method: string, url: string, init: { body?: BodyInit; header
     }
     if (!res.ok) {
       if (res.status === 403 && (await res.clone().text()).includes("storageQuotaExceeded")) {
-        throw new DriveError("Your Google Drive is full, so ByTune can't save your library there.", 403);
+        throw new DriveError("Your Google Drive is full, so Ritmo can't save your library there.", 403);
       }
-      throw new DriveError(retry ? "Google Drive is busy. ByTune will try again shortly." : `Google Drive answered ${res.status}.`, res.status);
+      throw new DriveError(retry ? "Google Drive is busy. Ritmo will try again shortly." : `Google Drive answered ${res.status}.`, res.status);
     }
     return res;
   }
@@ -92,7 +92,7 @@ async function call(method: string, url: string, init: { body?: BodyInit; header
 /** 1 s, 2 s, 4 s, 8 s (+ up to a second of jitter so devices don't retry in step). */
 const backoff = (attempt: number): number => 1000 * 2 ** attempt + Math.floor(Math.random() * 1000);
 
-/** Every file in ByTune's app folder. */
+/** Every file in Ritmo's app folder. */
 export async function listFiles(): Promise<DriveFile[]> {
   const out: DriveFile[] = [];
   let page = "";
@@ -117,7 +117,7 @@ export async function download(id: string): Promise<Uint8Array> {
 
 /** Metadata and content in one request (Drive's multipart upload). */
 function multipart(metadata: object, content: Uint8Array): { body: ArrayBuffer; type: string } {
-  const boundary = `bytune-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+  const boundary = `ritmo-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
   const body = concatBytes(
     utf8Encode(`--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(metadata)}\r\n--${boundary}\r\nContent-Type: application/octet-stream\r\n\r\n`),
     content,

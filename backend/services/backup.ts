@@ -5,7 +5,7 @@
  * picker and restores via the native open picker (no storage permission
  * model on desktop; the dialogs ARE the permission):
  *
- *   { app: "bytune", version: 1, exportedAt,
+ *   { app: "ritmo", version: 1, exportedAt,
  *     settings, library, player, recentSearches, listening }
  *
  * Included: settings (minus device-local paths), the full library
@@ -51,7 +51,7 @@ export interface BackupFile {
 export async function backupExport(parent: unknown = null): Promise<{ path?: string; cancelled?: boolean }> {
   const now = new Date();
   const file: BackupFile = {
-    app: "bytune",
+    app: "ritmo",
     version: BACKUP_VERSION,
     exportedAt: now.toISOString(),
     // Stores live on disk as zustand envelopes { state, version }; the backup
@@ -65,9 +65,9 @@ export async function backupExport(parent: unknown = null): Promise<{ path?: str
   };
   const stamp = now.toISOString().slice(0, 10);
   const saveOpts = {
-    title: "Export ByTune backup",
-    defaultPath: `bytune-backup-${stamp}.json`,
-    filters: [{ name: "ByTune backup", extensions: ["json"] }],
+    title: "Export Ritmo backup",
+    defaultPath: `ritmo-backup-${stamp}.json`,
+    filters: [{ name: "Ritmo backup", extensions: ["json"] }],
   };
   const res = parent
     ? await dialog.showSaveDialog(parent, saveOpts)
@@ -81,9 +81,9 @@ export async function backupImport(
   parent: unknown = null
 ): Promise<{ restored?: boolean; cancelled?: boolean; months?: number }> {
   const openOpts = {
-    title: "Import ByTune backup",
+    title: "Import Ritmo backup",
     properties: ["openFile" as const],
-    filters: [{ name: "ByTune backup", extensions: ["json"] }],
+    filters: [{ name: "Ritmo backup", extensions: ["json"] }],
   };
   const res = parent
     ? await dialog.showOpenDialog(parent, openOpts)
@@ -99,15 +99,15 @@ export async function backupImport(
   try {
     raw = JSON.parse(await rfs.readText(file));
   } catch {
-    throw new Error("That doesn't look like a ByTune backup");
+    throw new Error("That doesn't look like a Ritmo backup");
   }
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
-    throw new Error("That doesn't look like a ByTune backup");
+    throw new Error("That doesn't look like a Ritmo backup");
   }
   const doc = raw as Record<string, unknown>;
-  if (doc.app !== "bytune") throw new Error("That backup is from another app");
+  if (doc.app !== "ritmo") throw new Error("That backup is from another app");
   if (typeof doc.version !== "number" || doc.version > BACKUP_VERSION) {
-    throw new Error("That backup was written by a newer version of ByTune");
+    throw new Error("That backup was written by a newer version of Ritmo");
   }
 
   // Store sections must be real zustand envelopes — anything else used to be

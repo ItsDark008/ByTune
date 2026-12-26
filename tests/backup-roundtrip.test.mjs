@@ -54,7 +54,7 @@ test("saved EQ presets survive a backup; malformed ones are never imported", () 
 test("settings and recent searches survive export → wipe → import", () => {
   // 1. A live store, in the envelope shape persist writes to disk.
   const settingsEnvelope = envelope({
-    downloadDir: "C:\\Music\\ByTune", // device-local: never travels
+    downloadDir: "C:\\Music\\Ritmo", // device-local: never travels
     downloadQuality: "high",
     streamingQuality: "low",
     crossfadeSeconds: 4,

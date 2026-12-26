@@ -1,5 +1,5 @@
 /**
- * The light on ByTune's song lists: made of the cover of the row under the pointer, blurred and
+ * The light on Ritmo's song lists: made of the cover of the row under the pointer, blurred and
  * stretched across it, it glides from row to row; the playing song keeps a softer one of its own.
  * Moved by hand rather than through state, so a long list doesn't re-render for every row the
  * pointer crosses (only the light itself draws again, for a new cover). Motion: index.css

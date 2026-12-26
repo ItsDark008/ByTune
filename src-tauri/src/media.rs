@@ -1,7 +1,7 @@
-//! Windows media flyout, lock screen & media keys via pinned `ByTuneMedia.exe`.
+//! Windows media flyout, lock screen & media keys via pinned `RitmoMedia.exe`.
 //!
 //! Mirrors `electron/media-controls.ts`:
-//! - Spawns `ByTuneMedia.exe com.bytune.music` with JSON lines on stdin/stdout.
+//! - Spawns `RitmoMedia.exe com.ritmo.music` with JSON lines on stdin/stdout.
 //! - Auto-restarts up to 3 times on unexpected exit.
 //! - Fetches full-res cover art (`https://` upgraded or `localart://` via sidecar)
 //!   so Windows SMTC never shows Chromium's 150x150 downscaled thumbnail.
@@ -110,7 +110,7 @@ impl MediaControlsManager {
         };
 
         let mut cmd = Command::new(&helper_path);
-        cmd.arg("com.bytune.music")
+        cmd.arg("com.ritmo.music")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -125,7 +125,7 @@ impl MediaControlsManager {
         let mut child = match cmd.spawn() {
             Ok(c) => c,
             Err(err) => {
-                eprintln!("[bytune] media helper spawn failed: {err}");
+                eprintln!("[ritmo] media helper spawn failed: {err}");
                 return;
             }
         };
@@ -163,7 +163,7 @@ impl MediaControlsManager {
             tokio::spawn(async move {
                 let mut lines = BufReader::new(err_stream).lines();
                 while let Ok(Some(line)) = lines.next_line().await {
-                    eprintln!("[bytune] media helper: {line}");
+                    eprintln!("[ritmo] media helper: {line}");
                 }
             });
         }
@@ -387,12 +387,12 @@ impl MediaControlsManager {
 fn resolve_helper_path(app: &AppHandle) -> Option<PathBuf> {
     let mut candidates = Vec::new();
     if let Ok(res_dir) = app.path().resource_dir() {
-        candidates.push(res_dir.join("ByTuneMedia.exe"));
-        candidates.push(res_dir.join("build").join("ByTuneMedia.exe"));
+        candidates.push(res_dir.join("RitmoMedia.exe"));
+        candidates.push(res_dir.join("build").join("RitmoMedia.exe"));
     }
     if let Ok(exe) = std::env::current_exe() {
         if let Some(dir) = exe.parent() {
-            candidates.push(dir.join("ByTuneMedia.exe"));
+            candidates.push(dir.join("RitmoMedia.exe"));
         }
     }
     if cfg!(debug_assertions) {
@@ -400,7 +400,7 @@ fn resolve_helper_path(app: &AppHandle) -> Option<PathBuf> {
             PathBuf::from(env!("CARGO_MANIFEST_DIR"))
                 .join("..")
                 .join("build")
-                .join("ByTuneMedia.exe"),
+                .join("RitmoMedia.exe"),
         );
     }
     candidates.into_iter().find(|p| p.exists())

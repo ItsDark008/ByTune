@@ -46,7 +46,7 @@ app.whenReady().then(async () => {
     await win.loadFile(path.join(__dirname, "..", "dist-electron", "po.html"));
     const args = JSON.stringify({ challenge, integrityTokenData: itData, visitorData });
     const result = await win.webContents.executeJavaScript(
-      `(async () => { const { challenge, integrityTokenData, visitorData } = ${args}; return window.__bytuneMint(challenge, integrityTokenData, visitorData); })()`
+      `(async () => { const { challenge, integrityTokenData, visitorData } = ${args}; return window.__ritmoMint(challenge, integrityTokenData, visitorData); })()`
     );
     console.log("[t] minted PO token:", result?.poToken ? `${result.poToken.slice(0, 20)}… (len ${result.poToken.length})` : "FAILED");
 

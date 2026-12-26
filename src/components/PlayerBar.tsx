@@ -353,13 +353,13 @@ export function PlayerBar({
   const [pipOpen, setPipOpen] = useState(false);
   useEffect(() => {
     if (embedded) return;
-    const bridge = window.bytune;
+    const bridge = window.ritmo;
     if (!bridge?.pipToggle) return;
     void bridge.pipIsOpen?.().then((open) => setPipOpen(!!open));
     const off = bridge.onPipOpenChange?.((open) => setPipOpen(open));
     return off;
   }, [embedded]);
-  const toggleMiniPlayer = (): void => void window.bytune?.pipToggle();
+  const toggleMiniPlayer = (): void => void window.ritmo?.pipToggle();
 
   const VolIcon = muted || volume === 0 ? SpVolumeOff : SpVolumeHigh;
 

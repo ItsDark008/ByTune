@@ -19,7 +19,7 @@ async function harness({ legacyStores = false } = {}) {
   const module = { exports: {} };
   vm.runInNewContext(code, {
     module, exports: module.exports, console, URL, __dirname: root,
-    process: { env: { BYTUNE_SIDECAR_TEST: "1" }, on() {}, version: process.version, pid: process.pid, stderr: process.stderr, stdout: process.stdout, stdin: process.stdin },
+    process: { env: { RITMO_SIDECAR_TEST: "1" }, on() {}, version: process.version, pid: process.pid, stderr: process.stderr, stdout: process.stdout, stdin: process.stdin },
     require(name) {
       if (name === "./host") return {
         getHostPath: () => path.join(root, "userdata"),
@@ -242,7 +242,7 @@ test("room channels: codes, changes, member ids and the set-aside queue are chec
     await assert.rejects(h.call("room:join", code), /isn't a room code/, JSON.stringify(code));
   }
   await h.call("room:join", " abc-234 ");
-  await h.call("room:join", "bytune://room/HJK789");
+  await h.call("room:join", "ritmo://room/HJK789");
   const good = { baseSeq: 3, track: { id: "dQw4w9WgXcQ" }, positionMs: 1000, playing: true, queue: [], lead: true, note: "played x" };
   for (const bad of [
     null, "x", { ...good, baseSeq: -1 }, { ...good, baseSeq: 1.5 }, { ...good, positionMs: -1 }, { ...good, positionMs: 1e12 },

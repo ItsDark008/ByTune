@@ -184,7 +184,7 @@ async fn run_auth_flow(app: &AppHandle, state: &AppState, provider: Provider) ->
     #[cfg(target_os = "windows")]
     let temp_profile_dir = {
         let dir = std::env::temp_dir().join(format!(
-            "bytune-{}-{}-{}",
+            "ritmo-{}-{}-{}",
             label,
             std::process::id(),
             seq

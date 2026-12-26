@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "ByTune",
+  "productName": "Ritmo",
   "version": "1.7.1",
-  "identifier": "com.bytune.music",
+  "identifier": "com.ritmo.music",
   "build": {
     "beforeDevCommand": "npm run dev:renderer",
     "devUrl": "http://127.0.0.1:5173",
@@ -21,16 +21,16 @@
     "targets": "all",
     "createUpdaterArtifacts": true,
     "category": "Music",
-    "shortDescription": "ByTune — Tauri v2 desktop music player for Windows",
+    "shortDescription": "Ritmo — Tauri v2 desktop music player for Windows",
     "icon": [
       "icons/icon.png",
       "icons/icon.ico"
     ],
     "externalBin": [
-      "binaries/bytune-sidecar"
+      "binaries/ritmo-sidecar"
     ],
     "resources": {
-      "../build/ByTuneMedia.exe": "ByTuneMedia.exe"
+      "../build/RitmoMedia.exe": "RitmoMedia.exe"
     },
     "fileAssociations": [
       {
@@ -48,13 +48,13 @@
   "plugins": {
     "deep-link": {
       "desktop": {
-        "schemes": ["bytune"]
+        "schemes": ["ritmo"]
       }
     },
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEI1QjZBMzA0Q0MxMUU2NzgKUldSNDVoSE1CS08ydFdGMHZkRDZpRFBtcmhiaTZoK3BRWlV0Wm1neFVuTUhTVFZSemRnOHF4UHMK",
       "endpoints": [
-        "https://github.com/TaxPhobiaDevs/ByTune/releases/latest/download/latest.json"
+        "https://github.com/TaxPhobiaDevs/Ritmo/releases/latest/download/latest.json"
       ]
     }
   }

@@ -30,7 +30,7 @@ async function loadCoalescedStorage({ disk = {}, clone = false } = {}) {
   };
   const writes = [];
   const windowStub = {
-    bytune: {
+    ritmo: {
       readData: async (name) => disk[name] ?? null,
       // `clone` mimics IPC: structured clone throws on functions.
       writeData: async (name, data) => { writes.push({ name, data: clone ? structuredClone(data) : data, at: now }); },

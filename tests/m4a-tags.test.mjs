@@ -15,7 +15,7 @@ import { tagM4a, writeM4aTags } from "../.test-build/m4a-tags.mjs";
 const fixture = (name) => readFileSync(new URL(`./fixtures/m4a/${name}`, import.meta.url));
 const JPEG = { data: fixture("cover.jpg"), mime: "image/jpeg" };
 const PNG = { data: fixture("cover.png"), mime: "image/png" };
-const TAGS = { title: "Halo Drive", artist: "ByTune", album: "Fixtures" };
+const TAGS = { title: "Halo Drive", artist: "Ritmo", album: "Fixtures" };
 
 const tag = (input, tags = TAGS) => Buffer.from(tagM4a(input, tags));
 
@@ -246,7 +246,7 @@ test("anything that isn't an MP4 it understands is refused, not rewritten", () =
 });
 
 test("writeM4aTags swaps the tagged file in and leaves a file it can't tag alone", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "bytune-m4a-"));
+  const dir = mkdtempSync(join(tmpdir(), "ritmo-m4a-"));
   try {
     const song = join(dir, "song.m4a");
     writeFileSync(song, fixture("dash.m4a"));

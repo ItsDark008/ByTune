@@ -23,7 +23,7 @@ export function useCanvas(track: Track | null): CanvasClip | null {
     }
     let cancelled = false;
     setClip(null);
-    window.bytune
+    window.ritmo
       ?.getCanvas({ title: track.title, artist: track.artist, album: track.album })
       .then((hit) => {
         if (!cancelled && hit?.url) setClip({ url: hit.url, source: String(hit.source ?? "") });

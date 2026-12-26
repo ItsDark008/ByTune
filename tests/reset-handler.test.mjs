@@ -12,7 +12,7 @@ const require = createRequire(import.meta.url);
 
 test("actual sidecar reset RPC clears files and stops the real stats timer", async () => {
   const { DEVICE_SETTINGS_FIELDS } = await import("../.test-build/sync-merge.mjs");
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bytune-reset-handler-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ritmo-reset-handler-"));
   const host = {
     hostApp: { getPath: () => dir },
     getHostPath: () => dir,
@@ -27,7 +27,7 @@ test("actual sidecar reset RPC clears files and stops the real stats timer", asy
     const module = { exports: {} };
     vm.runInNewContext(code, {
       module, exports: module.exports, console, setTimeout, clearTimeout,
-      process: { env: { BYTUNE_SIDECAR_TEST: "1" }, on() {}, version: process.version, pid: process.pid, stderr: process.stderr, stdout: process.stdout, stdin: process.stdin },
+      process: { env: { RITMO_SIDECAR_TEST: "1" }, on() {}, version: process.version, pid: process.pid, stderr: process.stderr, stdout: process.stdout, stdin: process.stdin },
       require(name) {
         if (name === "../host" || name === "./host") return host;
         if (name === "#runtime-default") return loaded.nodeRuntime;

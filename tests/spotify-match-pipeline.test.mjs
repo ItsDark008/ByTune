@@ -55,7 +55,7 @@ function loadSpotify(dir, searchPageImpl, fetchImpl) {
 }
 
 test("multi-stage matching finds tracks via secondary artist, video fallback, and force-retry bypasses cached misses", async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bytune-spmatch-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ritmo-spmatch-"));
   const seen = [];
   let allowRetrySong = false;
   const searchPage = async (q, filter) => {
@@ -108,7 +108,7 @@ test("multi-stage matching finds tracks via secondary artist, video fallback, an
 });
 
 test("publicPlaylist paginates past 100 songs even when a page contains only non-track items", async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bytune-sppage-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ritmo-sppage-"));
   const id = "37i9dQZF1DXcBWIGoYBM5M";
   const makeTrack = (n) => ({
     itemV2: {
@@ -165,7 +165,7 @@ test("publicPlaylist paginates past 100 songs even when a page contains only non
 });
 
 test("network errors during matching are rethrown (never cached as not found) and missing songs are capped at 4 searches", async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bytune-sperr-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ritmo-sperr-"));
   let songsFail = true;
   let missingCalls = 0;
   const searchPage = async (q, filter) => {
@@ -206,7 +206,7 @@ test("network errors during matching are rethrown (never cached as not found) an
 });
 
 test("title-only search still runs within the 4-search cap even when album or second artist is present", async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bytune-sptitle-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ritmo-sptitle-"));
   const seen = [];
   const searchPage = async (q, filter) => {
     seen.push(`${filter}:${q}`);

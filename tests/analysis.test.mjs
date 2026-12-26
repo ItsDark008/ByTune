@@ -135,7 +135,7 @@ test("analyseTrack: one ranged fetch per song, gates before fetching, decode rat
   const signals = [];
   globalThis.window = {
     addEventListener() {}, // the settings store's persistence registers unload flushes
-    bytune: { getStreamUrl: async (id) => `stream:${id}`, localTrackUrl: async (id) => `local:${id}` },
+    ritmo: { getStreamUrl: async (id) => `stream:${id}`, localTrackUrl: async (id) => `local:${id}` },
   };
   globalThis.fetch = async (url, init) => {
     fetched.push({ url, range: init?.headers?.Range ?? null });

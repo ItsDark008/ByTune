@@ -63,7 +63,7 @@ function makeJwt(claims) {
 }
 
 function makeTempDir() {
-  return fs.mkdtempSync(path.join(os.tmpdir(), "bytune-auth-test-"));
+  return fs.mkdtempSync(path.join(os.tmpdir(), "ritmo-auth-test-"));
 }
 
 const TEST_MASTER_KEY = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";

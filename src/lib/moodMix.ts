@@ -1,8 +1,8 @@
 /**
- * A category's own ByTune mix: the songs of its top playlists taken in turns,
+ * A category's own Ritmo mix: the songs of its top playlists taken in turns,
  * so no one list leads, one copy of each recording (radio-filter's key), at
  * most MIX_PER_ARTIST songs per artist, and no video uploads ("… Lyrical
- * Video …", "Song | Film | Cast"): ByTune plays songs. Pure — the category
+ * Video …", "Song | Film | Cast"): Ritmo plays songs. Pure — the category
  * page fetches the playlists, this picks.
  */
 import { artistKey, recordingKey } from "./radio-filter";

@@ -66,7 +66,7 @@ export function RemotePlaylistView({ playlistId }: { playlistId: string }) {
     let cancelled = false;
     setPage(null);
     setError(null);
-    window.bytune
+    window.ritmo
       ?.getPlaylistPage(playlistId)
       .then((res) => {
         if (!cancelled) setPage(res as RemotePlaylistPage);

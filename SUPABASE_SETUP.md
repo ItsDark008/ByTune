@@ -1,14 +1,14 @@
-# ByTune — Accounts & Cloud Backup Setup
+# Ritmo — Accounts & Cloud Backup Setup
 
 > **Sync now runs through each person's own Google Drive.** See
 > [GOOGLE_DRIVE_SETUP.md](GOOGLE_DRIVE_SETUP.md) for the Google sign-in, migration 0006 and the
-> Rooms client ID. Supabase stays for Rooms, and for ByTune accounts (username or Google) until
+> Rooms client ID. Supabase stays for Rooms, and for Ritmo accounts (username or Google) until
 > they close (`ACCOUNTS_CLOSE` in `src/lib/config.ts`) and move. The rest of this page describes
 > that original setup.
 
 The app's first-run screen used to offer three options: **Create account** (username +
 password), **Continue with Google**, and **Continue as guest**. Guests stay fully
-offline (their data survives uninstall/reinstall on the same PC). Signed-in ByTune accounts get
+offline (their data survives uninstall/reinstall on the same PC). Signed-in Ritmo accounts get
 their library, settings and search history backed up to Supabase automatically.
 
 ---
@@ -37,7 +37,7 @@ their library, settings and search history backed up to Supabase automatically.
 **Authentication → Sign In / Providers:**
 
 - **Email provider:** leave enabled, but **turn OFF "Confirm email"**. Usernames are
-  mapped to synthetic `<username>@users.bytune.local` addresses that can never receive
+  mapped to synthetic `<username>@users.ritmo.local` addresses that can never receive
   a confirmation mail, so confirmation must be off.
 - **Google provider:** toggle on. It asks for a Client ID + Secret:
 
@@ -50,7 +50,7 @@ their library, settings and search history backed up to Supabase automatically.
 **Authentication → URL Configuration → Redirect URLs:** add
 
 ```
-bytune://oauth/callback
+ritmo://oauth/callback
 ```
 
 This is the deep link that carries the Google sign-in result back into the desktop app.
@@ -81,8 +81,8 @@ npm run build      # or: npm run dist   for the installer
 | Flow | What happens |
 | --- | --- |
 | **Username + password** | Availability is checked live while typing; the UNIQUE column makes double-claims impossible even in a race. No email, no OTP, nothing to verify. **No password recovery** — the sign-up screen warns about this. |
-| **Google** | Opens the default browser (no embedded webview, no password harvesting), returns via the `bytune://` deep link, exchanges a PKCE code. |
-| **Guest** | Creates only a local profile marker — no network. Data lives in `%APPDATA%/bytune-desktop` (userData), which the NSIS installer does **not** delete on uninstall (`deleteAppDataOnUninstall: false`). |
+| **Google** | Opens the default browser (no embedded webview, no password harvesting), returns via the `ritmo://` deep link, exchanges a PKCE code. |
+| **Guest** | Creates only a local profile marker — no network. Data lives in `%APPDATA%/ritmo-desktop` (userData), which the NSIS installer does **not** delete on uninstall (`deleteAppDataOnUninstall: false`). |
 | **Reinstall as guest** | The app distinguishes a reinstall from a normal launch via a marker file in the *install directory* (wiped on uninstall) while the data in *userData* survives → it shows **"Guest account found — continue?"**. |
 | **Guest → account** | Signing in later keeps all local data and merges it into the account on the first sync. Nothing is deleted. |
 | **Signed-in sync** | Settings, likes and playlist edits push to the cloud ~10 s after they happen; listening data (recently played, Replay, taste, recent searches and items) goes up together in one request every 15 minutes, and everything waiting goes up on quit. A store with nothing new for the cloud is not sent. A sync reads the cloud's timestamps first and downloads only the stores it needs; sign-in pulls cloud data (auto-restore on a fresh PC). On conflict, newest wins and **the losing version is backed up to `userData/data/backups/` first** — a sync can never silently destroy data. |
@@ -91,7 +91,7 @@ npm run build      # or: npm run dist   for the installer
 ## Testing checklist
 
 - Sign up with a username, watch the "taken" check, verify the row in Supabase → Table Editor → `profiles`.
-- Log out (Settings → ByTune account → Sign out), sign back in.
+- Log out (Settings → Ritmo account → Sign out), sign back in.
 - Google button → browser opens → returns to the app signed in.
 - Guest: make a playlist → uninstall → reinstall → "Guest account found" → Continue → playlist is there.
 - Signed in on a wiped data folder → everything restores from the cloud.

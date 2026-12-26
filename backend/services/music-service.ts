@@ -1,5 +1,5 @@
 /**
- * ByTune music service — runs in the Node sidecar on Node.
+ * Ritmo music service — runs in the Node sidecar on Node.
  *
  * Uses youtubei.js (InnerTube) for YouTube Music: search, albums, playlists,
  * home feed, lyrics and audio stream URLs.
@@ -85,10 +85,10 @@ function resolveDeviceMarket(): ResolvedMarket {
     marketValue = resolveMarket({
       osRegion: app.getLocaleCountryCode() || null,
       timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone ?? null,
-      override: envVar("BYTUNE_MARKET") ?? null,
+      override: envVar("RITMO_MARKET") ?? null,
       isDev: !app.isPackaged,
     });
-    console.log(`[bytune] market: ${marketValue.country} (${marketValue.source})`);
+    console.log(`[ritmo] market: ${marketValue.country} (${marketValue.source})`);
   }
   return marketValue;
 }
@@ -159,11 +159,11 @@ async function createSession(): Promise<any> {
     if (!visitorData) return undefined;
     try {
       const token = await getPoToken(visitorData);
-      console.log("[bytune] PO token ready");
+      console.log("[ritmo] PO token ready");
       return token;
     } catch (err) {
       console.warn(
-        "[bytune] PO token minting failed, continuing without:",
+        "[ritmo] PO token minting failed, continuing without:",
         err instanceof Error ? err.message : err
       );
       return undefined;
@@ -183,7 +183,7 @@ async function createSession(): Promise<any> {
     ...fetchOpt,
   };
   const yt = await Innertube.create({ ...options, retrieve_player: true }).catch((err: unknown) => {
-    console.warn("[bytune] player script unavailable, continuing without it:", err instanceof Error ? err.message : err);
+    console.warn("[ritmo] player script unavailable, continuing without it:", err instanceof Error ? err.message : err);
     return Innertube.create({ ...options, retrieve_player: false });
   });
   (yt as any).__visitorData = visitorData;
@@ -198,7 +198,7 @@ async function createSession(): Promise<any> {
     });
   }
   console.log(
-    `[bytune] innertube session: gl=${yt.session?.context?.client?.gl ?? "?"} hl=${yt.session?.context?.client?.hl ?? "?"}`
+    `[ritmo] innertube session: gl=${yt.session?.context?.client?.gl ?? "?"} hl=${yt.session?.context?.client?.hl ?? "?"}`
   );
   return yt;
 }
@@ -216,7 +216,7 @@ async function servedMarket(bootstrap: any, country: string): Promise<string> {
   } catch (err) {
     // Offline or a hiccup says nothing about the country: keep the device's market.
     if (!rejectsMarket(err)) return country;
-    console.warn(`[bytune] YouTube Music doesn't serve ${country}; using ${DEFAULT_MARKET}`);
+    console.warn(`[ritmo] YouTube Music doesn't serve ${country}; using ${DEFAULT_MARKET}`);
     return DEFAULT_MARKET;
   }
 }
@@ -946,7 +946,7 @@ export async function getRadio(videoId: string, token?: string): Promise<RadioPa
 }
 
 const lyricCacheAt = new Map<string, number>();
-const LRCLIB_UA = "ByTune/1.0.0";
+const LRCLIB_UA = "Ritmo/1.0.0";
 
 function primaryArtist(artist: string): string {
   return artist.split(/,|&|feat\.|ft\./i)[0].trim();
@@ -1298,7 +1298,7 @@ export function resolveStream(
             (f: any) => f?.has_audio && !f?.has_video
           );
           console.log(
-            `[bytune] stream ${client}: playability=${String((info as any)?.playability_status?.status ?? "?")} audio=${audioOnly.length} plainUrl=${audioOnly.filter((f: any) => typeof f.url === "string").length} sig=${audioOnly.filter((f: any) => typeof f.signature_cipher === "string" || typeof f.cipher === "string").length} hls=${sd?.hls_manifest_url ? "y" : "n"}`
+            `[ritmo] stream ${client}: playability=${String((info as any)?.playability_status?.status ?? "?")} audio=${audioOnly.length} plainUrl=${audioOnly.filter((f: any) => typeof f.url === "string").length} sig=${audioOnly.filter((f: any) => typeof f.signature_cipher === "string" || typeof f.cipher === "string").length} hls=${sd?.hls_manifest_url ? "y" : "n"}`
           );
           const picked = await pickAudio(info, yt, maxKbps, effectiveMp4Only, pin);
           if (!picked) throw new Error(`no audio format for client ${client}`);
@@ -1351,7 +1351,7 @@ export function resolveStream(
       if (value) return value;
       if (round === 0) {
         console.warn(
-          "[bytune] all clients failed, rebuilding session with a fresh PO token:",
+          "[ritmo] all clients failed, rebuilding session with a fresh PO token:",
           lastErr instanceof Error ? lastErr.message : lastErr
         );
         await resetSession();

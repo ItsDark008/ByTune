@@ -52,7 +52,7 @@ function fakeSupabase() {
   const session = () => ({
     access_token: "access-token", token_type: "bearer", expires_in: 3600,
     expires_at: Math.floor(Date.now() / 1000) + 3600, refresh_token: "refresh-token",
-    user: { id: s.user.id, email: `${s.user.id}@users.bytune.local`, user_metadata: s.user.meta, app_metadata: {}, aud: "authenticated" },
+    user: { id: s.user.id, email: `${s.user.id}@users.ritmo.local`, user_metadata: s.user.meta, app_metadata: {}, aud: "authenticated" },
   });
   const eq = (u, key) => u.searchParams.get(key)?.replace(/^eq\./, "");
   s.fetch = async (url, init = {}) => {
@@ -105,7 +105,7 @@ async function load(profile = null) {
     shell: { openExternal: async () => {} },
     safeStorage: { isEncryptionAvailable: () => true, encryptString: (v) => Buffer.from(v), decryptString: (b) => b.toString() },
   };
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bytune-names-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ritmo-names-"));
   const file = path.join(dir, "supabase.cjs");
   fs.writeFileSync(file, await bundle);
   const api = require(file);
@@ -175,7 +175,7 @@ test("changing it in Settings goes to the server first; when that fails nothing 
     assert.equal(info.displayName, "Rishi Teja");
     assert.equal(h.server.names.get("A"), "Rishi Teja");
     h.server.namesDown = true;
-    await assert.rejects(h.api.setDisplayName("Someone else"), /Display names aren't set up on ByTune's server yet/);
+    await assert.rejects(h.api.setDisplayName("Someone else"), /Display names aren't set up on Ritmo's server yet/);
     assert.equal(h.api.sessionInfo().displayName, "Rishi Teja", "unchanged");
     h.server.namesDown = false;
     await assert.rejects(h.api.setDisplayName(""), /Enter a display name/);
@@ -209,7 +209,7 @@ test("a new Google account is offered its Google name, and keeps the one chosen 
   try {
     h.server.user.meta = { full_name: "Rishi Teja Thabeti", name: "Rishi Teja Thabeti" };
     const pending = h.api.signInGoogle();
-    await h.api.handleOAuthCallback("bytune://oauth/callback?code=good");
+    await h.api.handleOAuthCallback("ritmo://oauth/callback?code=good");
     const info = await pending;
     assert.equal(info.needsUsername, true);
     assert.equal(h.api.sessionInfo().suggestedDisplayName, "Rishi Teja Thabeti");
@@ -226,7 +226,7 @@ test("skipping the username choice still keeps the display name", async () => {
   try {
     h.server.user.meta = { full_name: "Rishi Teja Thabeti" };
     const pending = h.api.signInGoogle();
-    await h.api.handleOAuthCallback("bytune://oauth/callback?code=good");
+    await h.api.handleOAuthCallback("ritmo://oauth/callback?code=good");
     await pending;
     await h.api.skipUsernameClaim("Rishi");
     assert.deepEqual([h.api.sessionInfo().needsUsername, h.api.sessionInfo().displayName], [false, "Rishi"]);

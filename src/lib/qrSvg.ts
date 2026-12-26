@@ -1,6 +1,6 @@
 /**
  * Pure, zero-dependency QR Code (ISO/IEC 18004) SVG path encoder for short room invite URLs
- * (e.g. `bytune://room/ABC234`). Supports Versions 1–4 (single-block EC: V1-M, V2-M, V3-M, V4-L),
+ * (e.g. `ritmo://room/ABC234`). Supports Versions 1–4 (single-block EC: V1-M, V2-M, V3-M, V4-L),
  * covering up to 78 UTF-8 bytes with a single compact SVG `<path>` element (zero extra DOM bloat).
  */
 

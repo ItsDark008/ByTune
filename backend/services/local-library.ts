@@ -10,9 +10,9 @@
  *  - extracts cover art once into userData/local-art and serves it to the
  *    renderer over the localart:// protocol
  *
- * Folders are entries, not bare strings, so ByTune can hold several
+ * Folders are entries, not bare strings, so Ritmo can hold several
  * independent (and even nested/overlapping) roots with display metadata:
- * renaming a folder in ByTune only edits the entry — the directory on disk
+ * renaming a folder in Ritmo only edits the entry — the directory on disk
  * is never renamed, moved or deleted, and removing a folder only drops its
  * index. The scan result is persisted in the `local-library` store, so the
  * view renders instantly from cache and only rescans on request.
@@ -52,11 +52,11 @@ export interface LocalFolderEntry {
   path: string;
   /** the folder's own name at import time (fallback display name) */
   name: string;
-  /** ByTune-only display name set by a rename; the disk folder is untouched */
+  /** Ritmo-only display name set by a rename; the disk folder is untouched */
   displayName?: string;
   /** 0 for entries carried over from the pre-1.1 single-folder format */
   addedAt: number;
-  /** subfolders removed from ByTune while imported inside this folder: the scan leaves them out of it */
+  /** subfolders removed from Ritmo while imported inside this folder: the scan leaves them out of it */
   skip?: string[];
 }
 
@@ -249,7 +249,7 @@ function saveLocalLibrary(lib: LocalLibrary, generation = libraryGeneration): Pr
     checkGeneration(generation);
     return persist.writeData("local-library", lib);
   });
-  writeChain = write.catch((err) => console.warn("[bytune] local-library save failed:", err));
+  writeChain = write.catch((err) => console.warn("[ritmo] local-library save failed:", err));
   // A successful save IS the new on-disk state; keep the read cache hot
   // instead of re-parsing the file on the next local-media request.
   void write.then(() => {
@@ -411,7 +411,7 @@ async function addNewSubfolders(): Promise<void> {
 }
 
 /**
- * Set a ByTune-only display name for an imported folder. Empty/blank clears
+ * Set a Ritmo-only display name for an imported folder. Empty/blank clears
  * the custom name (back to the folder's own). Never touches the filesystem.
  */
 export function renameLibraryFolder(p: string, displayName: unknown): Promise<LocalLibrary> {
@@ -700,7 +700,7 @@ async function scanLibraryNow(
   const files: { abs: string; rel: string }[] = [];
   const seen = new Set<string>();
   for (const folder of folders) {
-    // Subfolders removed from ByTune on their own stay out of their parent's scan.
+    // Subfolders removed from Ritmo on their own stay out of their parent's scan.
     const removed = new Set((folder.skip ?? []).map(folderKey));
     const walk = (dir: string, depth: number): void => {
       if (depth > MAX_WALK_DEPTH) return;
@@ -834,14 +834,14 @@ export function localTrackById(id: string): LocalTrack | null {
 }
 registerLocalTrackLookup((id) => localTrackById(id) ?? undefined);
 
-/* ------------------------- files opened with ByTune ------------------------- */
+/* ------------------------- files opened with Ritmo ------------------------- */
 
 const OPENED_STORE = "opened-files";
 const MAX_OPENED = 200;
 let openedCache: LocalTrack[] | null = null;
 
 /**
- * Files opened with ByTune (Open with, a double-click, a drop on the window),
+ * Files opened with Ritmo (Open with, a double-click, a drop on the window),
  * newest first. They live apart from the imported folders, so a rescan never
  * drops them and the scan's 30-second minimum doesn't apply; the list holds
  * only files the user handed over, which is what makes them playable by id.
@@ -861,7 +861,7 @@ async function saveOpened(list: LocalTrack[]): Promise<void> {
 
 /** Read these files and add them to the opened list. Folders, other files and what can't play are skipped;
  *  `unplayable` names the formats of the audio files left out ("WMA", "ALAC"). */
-/** Files opened with ByTune: read, their covers kept (one at a time with the other cover work). */
+/** Files opened with Ritmo: read, their covers kept (one at a time with the other cover work). */
 export function openFiles(paths: string[]): Promise<{ tracks: LocalTrack[]; unplayable: string[] }> {
   return withArt(() => openFilesNow(paths));
 }

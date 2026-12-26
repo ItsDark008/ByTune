@@ -46,7 +46,7 @@ export function AlbumView({ albumId }: { albumId: string }) {
     setError(null);
     setAboutExpanded(false);
     setAboutClipped(false);
-    window.bytune
+    window.ritmo
       ?.getAlbum(albumId)
       .then((res) => {
         if (!cancelled) setData(res as AlbumData);

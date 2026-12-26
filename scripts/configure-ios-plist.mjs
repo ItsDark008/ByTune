@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Idempotent iOS / iPadOS `Info.plist` & dark `LaunchScreen.storyboard`
- * configurator for ByTune's generated Tauri v2 Xcode project (`src-tauri/gen/apple`).
+ * configurator for Ritmo's generated Tauri v2 Xcode project (`src-tauri/gen/apple`).
  *
  * Zero external dependencies so it runs identically on macOS CI and Windows tests.
  */
@@ -27,7 +27,7 @@ const AUDIO_UTIS = [
 ];
 
 /**
- * Validates and normalizes `BYTUNE_GOOGLE_IOS_REVERSED_CLIENT_ID`.
+ * Validates and normalizes `RITMO_GOOGLE_IOS_REVERSED_CLIENT_ID`.
  * Rejects empty values, whitespace, and raw Xcode placeholders (`$(...)`).
  */
 export function sanitizeGoogleReversedScheme(raw) {
@@ -59,10 +59,10 @@ function buildUrlTypesXml(googleScheme) {
     `\t\t\t<key>CFBundleTypeRole</key>`,
     `\t\t\t<string>Editor</string>`,
     `\t\t\t<key>CFBundleURLName</key>`,
-    `\t\t\t<string>com.bytune.music.deeplink</string>`,
+    `\t\t\t<string>com.ritmo.music.deeplink</string>`,
     `\t\t\t<key>CFBundleURLSchemes</key>`,
     `\t\t\t<array>`,
-    `\t\t\t\t<string>bytune</string>`,
+    `\t\t\t\t<string>ritmo</string>`,
     `\t\t\t</array>`,
     `\t\t</dict>`,
   ];
@@ -72,7 +72,7 @@ function buildUrlTypesXml(googleScheme) {
       `\t\t\t<key>CFBundleTypeRole</key>`,
       `\t\t\t<string>Editor</string>`,
       `\t\t\t<key>CFBundleURLName</key>`,
-      `\t\t\t<string>com.bytune.music.google-oauth</string>`,
+      `\t\t\t<string>com.ritmo.music.google-oauth</string>`,
       `\t\t\t<key>CFBundleURLSchemes</key>`,
       `\t\t\t<array>`,
       `\t\t\t\t<string>${xmlEscape(googleScheme)}</string>`,
@@ -206,11 +206,11 @@ function replaceTopLevelKey(xml, key, valueXml) {
 }
 
 /**
- * Applies all required ByTune iOS/iPadOS keys idempotently to an `Info.plist` XML string.
+ * Applies all required Ritmo iOS/iPadOS keys idempotently to an `Info.plist` XML string.
  */
 export function patchInfoPlistXml(xml, opts = {}) {
   const googleScheme = sanitizeGoogleReversedScheme(
-    opts.googleReversedClientId ?? process.env.BYTUNE_GOOGLE_IOS_REVERSED_CLIENT_ID
+    opts.googleReversedClientId ?? process.env.RITMO_GOOGLE_IOS_REVERSED_CLIENT_ID
   );
 
   const entries = [
@@ -237,11 +237,11 @@ export function patchInfoPlistXml(xml, opts = {}) {
     ],
     [
       "NSLocalNetworkUsageDescription",
-      `<string>ByTune uses local loopback networking for audio streaming, loudness analysis, and local library playback.</string>`,
+      `<string>Ritmo uses local loopback networking for audio streaming, loudness analysis, and local library playback.</string>`,
     ],
     [
       "NSPhotoLibraryAddUsageDescription",
-      `<string>ByTune saves your Replay summary cards to your Photo Library.</string>`,
+      `<string>Ritmo saves your Replay summary cards to your Photo Library.</string>`,
     ],
     ["CFBundleURLTypes", buildUrlTypesXml(googleScheme)],
     ["CFBundleDocumentTypes", buildDocumentTypesXml()],
@@ -277,7 +277,7 @@ export function buildDarkLaunchScreenStoryboard() {
                         <rect key="frame" x="0.0" y="0.0" width="393" height="852"/>
                         <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
                         <subviews>
-                            <label opaque="NO" userInteractionEnabled="NO" contentMode="left" horizontalHuggingPriority="251" verticalHuggingPriority="251" text="ByTune" textAlignment="center" lineBreakMode="tailTruncation" baselineAdjustment="alignBaselines" adjustsFontSizeToFit="NO" translatesAutoresizingMaskIntoConstraints="NO" id="ByT-Lb-001">
+                            <label opaque="NO" userInteractionEnabled="NO" contentMode="left" horizontalHuggingPriority="251" verticalHuggingPriority="251" text="Ritmo" textAlignment="center" lineBreakMode="tailTruncation" baselineAdjustment="alignBaselines" adjustsFontSizeToFit="NO" translatesAutoresizingMaskIntoConstraints="NO" id="ByT-Lb-001">
                                 <rect key="frame" x="120" y="408" width="153" height="36"/>
                                 <fontDescription key="fontDescription" type="system" weight="semibold" pointSize="30"/>
                                 <color key="textColor" red="0.96078431372549022" green="0.96078431372549022" blue="0.96078431372549022" alpha="0.92000000000000004" colorSpace="custom" customColorSpace="sRGB"/>
@@ -628,7 +628,7 @@ function findFileRecursive(rootDir, predicate, maxDepth = 4) {
 export function configureIosProject(opts = {}) {
   const appleDir = opts.appleDir ?? DEFAULT_APPLE_DIR;
   const googleScheme = sanitizeGoogleReversedScheme(
-    opts.googleReversedClientId ?? process.env.BYTUNE_GOOGLE_IOS_REVERSED_CLIENT_ID
+    opts.googleReversedClientId ?? process.env.RITMO_GOOGLE_IOS_REVERSED_CLIENT_ID
   );
 
   const plistPath =

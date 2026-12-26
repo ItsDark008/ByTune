@@ -60,7 +60,7 @@ export const useSpotify = create<SpotifyState>((set, get) => ({
 }));
 
 /**
- * Keeps the connected account's playlists current: read at start, again whenever ByTune comes back
+ * Keeps the connected account's playlists current: read at start, again whenever Ritmo comes back
  * to the front (a playlist just made in Spotify shows up), and every few minutes.
  */
 export function watchSpotify(): () => void {
@@ -107,7 +107,7 @@ export function askToDisconnectSpotify(): void {
   const ui = useUI.getState();
   ui.openDialog({
     title: "Disconnect Spotify?",
-    body: "ByTune forgets your Spotify session and its playlists here. Playlists you saved to your library stay.",
+    body: "Ritmo forgets your Spotify session and its playlists here. Playlists you saved to your library stay.",
     confirmLabel: "Disconnect",
     danger: true,
     onConfirm: () => void useSpotify.getState().disconnect().then(() => ui.toast("Spotify disconnected")),
@@ -118,7 +118,7 @@ export function askToDisconnectSpotify(): void {
 export function askToConnectSpotify(): void {
   useUI.getState().openDialog({
     title: "Connect Spotify",
-    body: "Sign in to Spotify in a window of its own, and your playlists and Liked Songs show up here, played from YouTube Music. ByTune reads them the way Spotify's web player does, which isn't an official Spotify feature, so it may stop working.",
+    body: "Sign in to Spotify in a window of its own, and your playlists and Liked Songs show up here, played from YouTube Music. Ritmo reads them the way Spotify's web player does, which isn't an official Spotify feature, so it may stop working.",
     confirmLabel: "Connect",
     onConfirm: () =>
       void connectSpotify().then((ok) => {

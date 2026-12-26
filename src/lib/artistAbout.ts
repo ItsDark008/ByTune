@@ -83,7 +83,7 @@ async function resolveAbout(track: Track): Promise<ArtistAbout | null> {
     let name = track.artist;
     if (!id) {
       if (!track.artist || track.artist.trim().toLowerCase() === JUNK_ARTIST) return null;
-      const res = (await window.bytune?.search(track.artist)) as {
+      const res = (await window.ritmo?.search(track.artist)) as {
         artists?: Array<{ id?: string; name?: string }>;
       } | null;
       const top = res?.artists?.[0];
@@ -91,8 +91,8 @@ async function resolveAbout(track: Track): Promise<ArtistAbout | null> {
       id = top.id;
       name = top.name || track.artist;
     }
-    if (!window.bytune?.getArtist || !id) return null;
-    const page = (await window.bytune.getArtist(id)) as {
+    if (!window.ritmo?.getArtist || !id) return null;
+    const page = (await window.ritmo.getArtist(id)) as {
       artist?: { name?: string; thumb?: string };
       description?: string | null;
       monthlyListeners?: string | null;

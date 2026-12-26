@@ -15,7 +15,7 @@ import { build } from "esbuild";
 const require = createRequire(import.meta.url);
 
 async function loadLocalLibrary() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bytune-phase9-scale-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ritmo-phase9-scale-"));
   const store = new Map();
   let readCount = 0;
   const persistMock = {
@@ -43,7 +43,7 @@ async function loadLocalLibrary() {
   globalThis.__es = electronStub;
   globalThis.__ps = persistMock;
   globalThis.__parse = { parseFile: async () => ({ common: {}, format: { duration: 120 } }) };
-  const outfile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "bytune-phase9-scale-b-")), "local-library.cjs");
+  const outfile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "ritmo-phase9-scale-b-")), "local-library.cjs");
   fs.writeFileSync(outfile, outputFiles[0].text);
   return { api: require(outfile), store, readCount: () => readCount, dir, cleanup: () => {
     fs.rmSync(dir, { recursive: true, force: true });

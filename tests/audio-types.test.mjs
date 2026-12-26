@@ -1,5 +1,5 @@
 /**
- * The one table of audio files ByTune plays (electron/audio-types.ts), and the lists that must
+ * The one table of audio files Ritmo plays (electron/audio-types.ts), and the lists that must
  * repeat it outside the code: macOS's document types in package.json, the Windows installer's
  * "Open with" entries in build/installer.nsh and the Linux packages' MIME types. Also which launch
  * arguments are files to open.
@@ -29,21 +29,21 @@ test("unplayable formats are named by extension, and ALAC by its codec inside .m
   assert.equal(unplayableFormat("a.mp3"), null);
 });
 
-test("Tauri bundle file associations list exactly the files ByTune plays, as Viewer", () => {
+test("Tauri bundle file associations list exactly the files Ritmo plays, as Viewer", () => {
   const conf = JSON.parse(fs.readFileSync(new URL("../src-tauri/tauri.conf.json", import.meta.url), "utf8"));
   const [docs] = conf.bundle.fileAssociations;
   assert.deepEqual([...docs.ext].sort(), playable);
   assert.equal(docs.role, "Viewer");
 });
 
-test("Tauri deep-link plugin registers the bytune:// scheme once", () => {
+test("Tauri deep-link plugin registers the ritmo:// scheme once", () => {
   const conf = JSON.parse(fs.readFileSync(new URL("../src-tauri/tauri.conf.json", import.meta.url), "utf8"));
-  assert.deepEqual(conf.plugins["deep-link"].desktop.schemes, ["bytune"]);
+  assert.deepEqual(conf.plugins["deep-link"].desktop.schemes, ["ritmo"]);
 });
 
 test("launch arguments: audio paths (Windows) and file:// URLs (Linux desktops) open; switches and links don't", () => {
   assert.deepEqual(
-    audioFilesIn(["file:///home/me/Music/My%20Song.mp3", "--no-sandbox", "bytune://room/ABC123", "file:///home/me/notes.txt", "/home/me/b.flac"], false),
+    audioFilesIn(["file:///home/me/Music/My%20Song.mp3", "--no-sandbox", "ritmo://room/ABC123", "file:///home/me/notes.txt", "/home/me/b.flac"], false),
     ["/home/me/Music/My Song.mp3", "/home/me/b.flac"]
   );
   assert.deepEqual(audioFilesIn(["C:\\Music\\a.mp3", "file:///C:/Music/B%C3%A9.m4a", "-flag"], true), ["C:\\Music\\a.mp3", "C:\\Music\\Bé.m4a"]);

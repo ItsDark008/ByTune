@@ -433,10 +433,10 @@ async fn serve_local_file_pcm(
         .header(ACCESS_CONTROL_ALLOW_ORIGIN, "*")
         .header(CACHE_CONTROL, "no-store")
         .header(CONTENT_TYPE, "audio/wav")
-        .header("x-bytune-sample-rate", meta.sample_rate.to_string())
-        .header("x-bytune-channels", meta.channels.to_string());
+        .header("x-ritmo-sample-rate", meta.sample_rate.to_string())
+        .header("x-ritmo-channels", meta.channels.to_string());
     if let Some(dur) = meta.duration_sec {
-        builder = builder.header("x-bytune-duration", format!("{dur:.3}"));
+        builder = builder.header("x-ritmo-duration", format!("{dur:.3}"));
     }
     builder.body(BodyExt::boxed(StreamBody::new(stream))).unwrap()
 }
@@ -795,7 +795,7 @@ mod tests {
     #[tokio::test]
     async fn local_file_streaming_supports_full_206_and_416() {
         let tmp_dir = std::env::temp_dir().join(format!(
-            "bytune-proxy-test-{}",
+            "ritmo-proxy-test-{}",
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .unwrap()
@@ -974,7 +974,7 @@ mod tests {
     #[tokio::test]
     async fn local_file_pcm_transcode_streams_valid_wav_and_supports_seek() {
         let tmp_dir = std::env::temp_dir().join(format!(
-            "bytune-pcm-test-{}",
+            "ritmo-pcm-test-{}",
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .unwrap()
@@ -1008,8 +1008,8 @@ mod tests {
         let res = client.get(&url).send().await.unwrap();
         assert_eq!(res.status(), 200);
         assert_eq!(res.headers().get("content-type").unwrap(), "audio/wav");
-        assert_eq!(res.headers().get("x-bytune-sample-rate").unwrap(), "8000");
-        assert_eq!(res.headers().get("x-bytune-channels").unwrap(), "1");
+        assert_eq!(res.headers().get("x-ritmo-sample-rate").unwrap(), "8000");
+        assert_eq!(res.headers().get("x-ritmo-channels").unwrap(), "1");
         let bytes = res.bytes().await.unwrap();
         assert!(bytes.len() > 44);
         assert_eq!(&bytes[0..4], b"RIFF");
@@ -1031,7 +1031,7 @@ mod tests {
     async fn avurlasset_probe_range_0_1_returns_206_with_exact_headers() {
         // 1. Local file path
         let tmp_dir = std::env::temp_dir().join(format!(
-            "bytune-probe-range-test-{}",
+            "ritmo-probe-range-test-{}",
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .unwrap()

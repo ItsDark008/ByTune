@@ -33,7 +33,7 @@ async function loadSupabase({ profile = { mode: "account", userId: "A", username
     access_token: "access-token", token_type: "bearer", expires_in: 3600,
     expires_at: Math.floor(Date.now() / 1000) + (expired ? -3600 : 3600),
     refresh_token: "refresh-token",
-    user: { id: sessionUserId.value, email: `${sessionUserId.value}@users.bytune.local`, user_metadata: {} },
+    user: { id: sessionUserId.value, email: `${sessionUserId.value}@users.ritmo.local`, user_metadata: {} },
   });
   const fetchStub = async (url, init) => {
     if (state.offline) throw new Error("offline");
@@ -77,7 +77,7 @@ async function loadSupabase({ profile = { mode: "account", userId: "A", username
   });
   globalThis.__electronStub = electronStub;
   globalThis.__persistStub = persistMock;
-  const outfile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "bytune-auth-bundle-")), "supabase.cjs");
+  const outfile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "ritmo-auth-bundle-")), "supabase.cjs");
   fs.writeFileSync(outfile, outputFiles[0].text);
   const api = require(outfile);
   return {
@@ -148,12 +148,12 @@ test("OAuth callback only completes for the exact registered redirect with a bou
   try {
     const pending = h.api.signInGoogle();
     for (const bad of [
-      "bytune://oauth/callbackX?code=good",
-      "bytune://oauth/other?code=good",
+      "ritmo://oauth/callbackX?code=good",
+      "ritmo://oauth/other?code=good",
       "evil://oauth/callback?code=good",
-      "bytune://oauth/callback?code=good#code=nope",
-      "bytune://attacker@oauth/callback?code=good",
-      `bytune://oauth/callback?code=${"x".repeat(600)}`,
+      "ritmo://oauth/callback?code=good#code=nope",
+      "ritmo://attacker@oauth/callback?code=good",
+      `ritmo://oauth/callback?code=${"x".repeat(600)}`,
       "not a url",
     ]) {
       await h.api.handleOAuthCallback(bad).catch(() => {});
@@ -163,11 +163,11 @@ test("OAuth callback only completes for the exact registered redirect with a bou
     }
     // A repeated callback after the pending flow already resolved must be
     // ignored — never complete a second sign-in or throw out of the handler.
-    await h.api.handleOAuthCallback("bytune://oauth/callback?code=good");
+    await h.api.handleOAuthCallback("ritmo://oauth/callback?code=good");
     const info = await pending;
     assert.equal(info.mode, "account");
     assert.equal(info.userId, "A");
-    await h.api.handleOAuthCallback("bytune://oauth/callback?code=good");
+    await h.api.handleOAuthCallback("ritmo://oauth/callback?code=good");
   } finally { h.cleanup(); }
 });
 
@@ -178,7 +178,7 @@ test("a failed browser launch rejects the pending Google sign-in instead of hang
     // The failed flow must release the slot so an immediate retry works.
     h.setBrowserFails(false);
     const retry = h.api.signInGoogle();
-    await h.api.handleOAuthCallback("bytune://oauth/callback?code=good");
+    await h.api.handleOAuthCallback("ritmo://oauth/callback?code=good");
     const info = await retry;
     assert.equal(info.mode, "account");
   } finally { h.cleanup(); }

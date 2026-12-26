@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Default least-privilege capabilities for ByTune main and miniplayer windows",
+  "description": "Default least-privilege capabilities for Ritmo main and miniplayer windows",
   "windows": ["main", "pip"],
   "permissions": [
     "core:default",
@@ -17,8 +17,8 @@
     "dialog:default",
     "opener:default",
     "notification:default",
-    "bytune-audio:default",
-    "bytune-auth:default",
-    "bytune-files:default"
+    "ritmo-audio:default",
+    "ritmo-auth:default",
+    "ritmo-files:default"
   ]
 }

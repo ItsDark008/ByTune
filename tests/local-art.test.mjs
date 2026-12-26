@@ -50,7 +50,7 @@ const hashPath = (p) => crypto.createHash("sha1").update(os.platform() === "linu
 const LONG_AGO = new Date(Date.now() - 24 * 3600 * 1000);
 
 async function loadLocalLibrary(pictures) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bytune-art-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ritmo-art-"));
   const store = new Map();
   const persistMock = {
     readData: (n) => (store.has(n) ? JSON.parse(JSON.stringify(store.get(n))) : null),
@@ -83,7 +83,7 @@ async function loadLocalLibrary(pictures) {
       return { common: { picture: pic ? [{ data: new Uint8Array(pic), format: "image/png" }] : undefined }, format: { duration: 120, codec: "MPEG 1 Layer 3" } };
     },
   };
-  const outfile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "bytune-art-bundle-")), "local-library.cjs");
+  const outfile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "ritmo-art-bundle-")), "local-library.cjs");
   fs.writeFileSync(outfile, outputFiles[0].text);
   const api = require(outfile);
   const artDir = path.join(dir, "userdata", "local-art");

@@ -90,34 +90,34 @@ function moodArgs(browseId: unknown, params: unknown): [string, string] {
 
 export function readBuildEnv(): Record<string, string> {
   const supabaseUrl =
-    (typeof __BYTUNE_SUPABASE_URL__ === "string" && __BYTUNE_SUPABASE_URL__
-      ? __BYTUNE_SUPABASE_URL__
+    (typeof __RITMO_SUPABASE_URL__ === "string" && __RITMO_SUPABASE_URL__
+      ? __RITMO_SUPABASE_URL__
       : undefined) ??
-    (typeof process !== "undefined" ? process.env.BYTUNE_SUPABASE_URL : undefined) ??
+    (typeof process !== "undefined" ? process.env.RITMO_SUPABASE_URL : undefined) ??
     "";
   const supabaseKey =
-    (typeof __BYTUNE_SUPABASE_KEY__ === "string" && __BYTUNE_SUPABASE_KEY__
-      ? __BYTUNE_SUPABASE_KEY__
+    (typeof __RITMO_SUPABASE_KEY__ === "string" && __RITMO_SUPABASE_KEY__
+      ? __RITMO_SUPABASE_KEY__
       : undefined) ??
-    (typeof process !== "undefined" ? process.env.BYTUNE_SUPABASE_KEY : undefined) ??
+    (typeof process !== "undefined" ? process.env.RITMO_SUPABASE_KEY : undefined) ??
     "";
   const googleClientId =
-    (typeof __BYTUNE_GOOGLE_IOS_CLIENT_ID__ === "string" && __BYTUNE_GOOGLE_IOS_CLIENT_ID__
-      ? __BYTUNE_GOOGLE_IOS_CLIENT_ID__
+    (typeof __RITMO_GOOGLE_IOS_CLIENT_ID__ === "string" && __RITMO_GOOGLE_IOS_CLIENT_ID__
+      ? __RITMO_GOOGLE_IOS_CLIENT_ID__
       : undefined) ??
-    (typeof process !== "undefined" ? process.env.BYTUNE_GOOGLE_IOS_CLIENT_ID : undefined) ??
+    (typeof process !== "undefined" ? process.env.RITMO_GOOGLE_IOS_CLIENT_ID : undefined) ??
     "";
   const googleReversedId =
-    (typeof __BYTUNE_GOOGLE_IOS_REVERSED_CLIENT_ID__ === "string" && __BYTUNE_GOOGLE_IOS_REVERSED_CLIENT_ID__
-      ? __BYTUNE_GOOGLE_IOS_REVERSED_CLIENT_ID__
+    (typeof __RITMO_GOOGLE_IOS_REVERSED_CLIENT_ID__ === "string" && __RITMO_GOOGLE_IOS_REVERSED_CLIENT_ID__
+      ? __RITMO_GOOGLE_IOS_REVERSED_CLIENT_ID__
       : undefined) ??
-    (typeof process !== "undefined" ? process.env.BYTUNE_GOOGLE_IOS_REVERSED_CLIENT_ID : undefined) ??
+    (typeof process !== "undefined" ? process.env.RITMO_GOOGLE_IOS_REVERSED_CLIENT_ID : undefined) ??
     "";
   return {
-    BYTUNE_SUPABASE_URL: supabaseUrl,
-    BYTUNE_SUPABASE_KEY: supabaseKey,
-    BYTUNE_GOOGLE_IOS_CLIENT_ID: googleClientId,
-    BYTUNE_GOOGLE_IOS_REVERSED_CLIENT_ID: googleReversedId,
+    RITMO_SUPABASE_URL: supabaseUrl,
+    RITMO_SUPABASE_KEY: supabaseKey,
+    RITMO_GOOGLE_IOS_CLIENT_ID: googleClientId,
+    RITMO_GOOGLE_IOS_REVERSED_CLIENT_ID: googleReversedId,
   };
 }
 
@@ -338,7 +338,7 @@ export function createIosBackendHost(opts: IosBackendHostOptions) {
               return null;
             }
             if (method === "host:clearAuthStorage") {
-              return invokeRust("plugin:bytune-auth|clear_auth_cookies").catch(() => undefined);
+              return invokeRust("plugin:ritmo-auth|clear_auth_cookies").catch(() => undefined);
             }
             return null;
           },
@@ -772,7 +772,7 @@ export function createIosBackendHost(opts: IosBackendHostOptions) {
       case "library:opened":
         return (s.persist.readData("opened-files") as unknown) ?? [];
       case "files:open": {
-        // Files another app opened with ByTune, already copied into its own folder.
+        // Files another app opened with Ritmo, already copied into its own folder.
         const paths = (params[0] as string[]) ?? [];
         const scanned = await invokeRust<OpenedFile[]>("mobile_local_scan_tags", { paths, filterNonMusic: false });
         const playable = scanned.filter((t) => t.codec !== "alac");
@@ -935,7 +935,7 @@ export function createIosBackendHost(opts: IosBackendHostOptions) {
           if (info.isNewAccount) {
             await s.auth.signOut();
             throw new Error(
-              "No ByTune account uses that Google account. Go back and choose Continue with Google."
+              "No Ritmo account uses that Google account. Go back and choose Continue with Google."
             );
           }
           await s.transition.changeOwner(info.userId ?? "guest", false);
@@ -1001,7 +1001,7 @@ export function createIosBackendHost(opts: IosBackendHostOptions) {
         return s.transition.serializeData(async () => {
           const before = s.auth.sessionInfo();
           if (before.mode !== "account" || before.kind !== "supabase") {
-            throw new Error("There's no ByTune account to move.");
+            throw new Error("There's no Ritmo account to move.");
           }
           await s.persist.drainWrites();
           await s.rooms.leaveRoom().catch(() => undefined);

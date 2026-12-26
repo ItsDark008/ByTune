@@ -37,11 +37,11 @@ function apply(stores: string[], seq: number): void {
 /** Subscribe once from App — returns an unsubscribe fn. */
 export function watchSyncRestores(): () => void {
   if (!hasBridge()) return () => undefined;
-  const off = window.bytune!.onSyncRestored((info) => apply(info.stores ?? [], info.seq ?? 0));
+  const off = window.ritmo!.onSyncRestored((info) => apply(info.stores ?? [], info.seq ?? 0));
   // Boot race: the session-restore sync at startup can finish just before
   // or after this mounts — re-check the status shortly after boot.
   const t = setTimeout(() => {
-    void window.bytune
+    void window.ritmo
       ?.syncStatus()
       .then((st) => {
         const s = st as { restoreSeq?: number; restoredStores?: string[] } | undefined;

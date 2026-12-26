@@ -1,5 +1,5 @@
 /**
- * Host RPC bridge for the ByTune backend (isomorphic).
+ * Host RPC bridge for the Ritmo backend (isomorphic).
  *
  * - On Desktop (Node sidecar), `src-tauri` launches `backend/entry.ts` over
  *   NDJSON-RPC and `#runtime-default` resolves to `node-runtime.ts`.

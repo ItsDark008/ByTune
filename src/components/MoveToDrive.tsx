@@ -1,6 +1,6 @@
 /**
- * The one-time move of a ByTune account to the person's own Google Drive (main: auth:moveToDrive).
- * It opens once a launch for accounts still on ByTune's server, until they close (session.moveBy),
+ * The one-time move of a Ritmo account to the person's own Google Drive (main: auth:moveToDrive).
+ * It opens once a launch for accounts still on Ritmo's server, until they close (session.moveBy),
  * and from Settings whenever. The art is the person's own library: a few of their covers, lit by the
  * top one's colours, travelling to their Drive.
  *
@@ -22,7 +22,7 @@ import { Modal } from "./ui/Modal";
 /** The covers' and the Drive tile's shadow (index.css .mv-cover, .mv-drive), drawn without rings. */
 const TILE_SHADOW = [{ x: 0, y: 10, blur: 26, spread: -8, alpha: 0.75 }];
 
-const MOVED_NOTE = "bytune:moved-to-drive";
+const MOVED_NOTE = "ritmo:moved-to-drive";
 
 /** Whether the move card is open (App renders it; Settings opens it too). */
 export const useMoveCard = create<{ open: boolean }>(() => ({ open: false }));
@@ -101,7 +101,7 @@ export function MoveToDrive({ onClose }: { onClose: () => void }) {
     }
     try {
       // Resolves once the library is in Drive; the window reloads right after.
-      await window.bytune?.authMoveToDrive();
+      await window.ritmo?.authMoveToDrive();
     } catch (err) {
       try {
         sessionStorage.removeItem(MOVED_NOTE);
@@ -163,8 +163,8 @@ export function MoveToDrive({ onClose }: { onClose: () => void }) {
           Your library is moving to Google Drive
         </h2>
         <p id="mv-lede" className="mv-lede">
-          ByTune has grown faster than our servers can keep up with, so we're retiring{" "}
-          {viaGoogle ? "ByTune accounts" : "usernames and passwords"}.{" "}
+          Ritmo has grown faster than our servers can keep up with, so we're retiring{" "}
+          {viaGoogle ? "Ritmo accounts" : "usernames and passwords"}.{" "}
           {viaGoogle ? "From now on, your library" : "Connect a Google account and your library"} syncs through your own Google
           Drive: automatically, within seconds, and it stays with you.
         </p>
@@ -174,7 +174,7 @@ export function MoveToDrive({ onClose }: { onClose: () => void }) {
             Likes, playlists and settings reach your other devices without you doing a thing.
           </Point>
           <Point icon={<FolderLock />} title="Kept in your Drive, not on our servers">
-            ByTune gets a private folder there and can't see anything else in your Drive.
+            Ritmo gets a private folder there and can't see anything else in your Drive.
           </Point>
           <Point icon={<Layers />} title="Everything comes along">
             Your likes, playlists, listening history, stats and settings move exactly as they are.
@@ -193,7 +193,7 @@ export function MoveToDrive({ onClose }: { onClose: () => void }) {
             {waiting ? "Finish in your browser" : "Continue with Google"}
           </button>
           {waiting ? (
-            <button type="button" className="mv-btn mv-btn-quiet" onClick={() => void window.bytune?.authCancelGoogle()}>
+            <button type="button" className="mv-btn mv-btn-quiet" onClick={() => void window.ritmo?.authCancelGoogle()}>
               Cancel
             </button>
           ) : (
@@ -204,7 +204,7 @@ export function MoveToDrive({ onClose }: { onClose: () => void }) {
         </div>
 
         <p className="mv-fine">
-          {session.moveBy ? <>ByTune accounts close on {dayText(session.moveBy)}. </> : null}
+          {session.moveBy ? <>Ritmo accounts close on {dayText(session.moveBy)}. </> : null}
           {viaGoogle && session.email ? (
             <>
               Use <span className="mv-email">{session.email}</span> to keep everything together, and sign in with it on each of your devices.

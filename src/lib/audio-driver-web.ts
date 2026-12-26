@@ -82,7 +82,7 @@ function steadyWebKitGtk(el: HTMLAudioElement): { at(): number | null; drop(): v
 }
 
 function wrapElement(id: 0 | 1, el: HTMLAudioElement): AudioDeckHandle {
-  const gtk = typeof window !== "undefined" && window.bytune?.platform === "linux" ? steadyWebKitGtk(el) : null;
+  const gtk = typeof window !== "undefined" && window.ritmo?.platform === "linux" ? steadyWebKitGtk(el) : null;
   return {
     id,
     get src(): string {

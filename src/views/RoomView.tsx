@@ -157,7 +157,7 @@ function RoomLobby() {
   };
   const handleCodeChange = (raw: string): void => {
     // Auto-format plain 6-char codes while keeping pasted invite URLs intact.
-    if (/^https?:|^bytune:/i.test(raw.trim())) {
+    if (/^https?:|^ritmo:/i.test(raw.trim())) {
       setCode(raw);
     } else {
       setCode(raw.replace(/\s+/g, "").toUpperCase());
@@ -265,7 +265,7 @@ function RoomLobby() {
                 <span>Join a room</span>
               </div>
               <p className="text-[12px] text-ink-dim mt-1">
-                Enter a 6-character code or paste a <span className="font-mono text-ink-hi/75">bytune://room/…</span> invite link.
+                Enter a 6-character code or paste a <span className="font-mono text-ink-hi/75">ritmo://room/…</span> invite link.
               </p>
             </div>
 
@@ -584,7 +584,7 @@ function ActiveRoomView({ view }: { view: RoomViewData }) {
   const listRef = useRef<HTMLDivElement>(null);
   const upcoming = s.queue;
 
-  // Accept dragged tracks from anywhere in ByTune directly onto the Room queue.
+  // Accept dragged tracks from anywhere in Ritmo directly onto the Room queue.
   const queueDrop = useTrackDrop((track) => {
     if (!allowQueueAdd) {
       useUI.getState().toast("Only the host or DJs can add songs to this room", "info");

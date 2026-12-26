@@ -6,7 +6,7 @@
  *    public token in that player's script;
  *  - Connect Apple Music: the listener signs in to Apple Music's web player in a locked-down window,
  *    and their own sign-in (its media-user-token) reads their library playlists.
- * The sign-in is sealed (secrets.ts) in a main-only store, one per ByTune owner, like Spotify's: it
+ * The sign-in is sealed (secrets.ts) in a main-only store, one per Ritmo owner, like Spotify's: it
  * never reaches the renderer, sync or backups, and disconnecting or a data reset wipes it. The songs
  * then match to YouTube Music like a Spotify import's.
  */
@@ -30,7 +30,7 @@ const MAX_PLAYLISTS = 1000;
 const EXPIRED = "Your Apple Music sign-in has ended. Connect Apple Music again.";
 /** Apple refuses (403) a library to an account without a plan: there's no free Apple Music. */
 const NO_PLAN = "Apple Music didn't share your library. Connecting needs a paid Apple Music plan, with Sync Library turned on.";
-const CHANGED = "Apple Music changed something, so ByTune couldn't read it. Try again later, or reconnect Apple Music.";
+const CHANGED = "Apple Music changed something, so Ritmo couldn't read it. Try again later, or reconnect Apple Music.";
 class AppleSessionError extends Error {}
 
 function get(url: string, headers: Record<string, string> = {}): Promise<Response> {
@@ -94,14 +94,14 @@ export async function publicPlaylist(link: string): Promise<ImportedPlaylist> {
       path = more.next;
     }
   } catch (err) {
-    console.warn("[bytune] apple music: reading past the first songs failed, keeping those:", err instanceof Error ? err.message : err);
+    console.warn("[ritmo] apple music: reading past the first songs failed, keeping those:", err instanceof Error ? err.message : err);
   }
   return { ...playlist, songs: songs.slice(0, MAX_SONGS), total: Math.min(songs.length, MAX_SONGS) };
 }
 
 /* ---------------- Connect Apple Music ---------------- */
 
-/** One ByTune owner's Apple Music. */
+/** One Ritmo owner's Apple Music. */
 interface Account {
   /** sealed media-user-token */
   token?: string;
@@ -110,7 +110,7 @@ interface Account {
   playlists?: ApplePlaylistInfo[];
 }
 interface Saved {
-  /** by ByTune owner: an account's id, or "guest" */
+  /** by Ritmo owner: an account's id, or "guest" */
   owners?: Record<string, Account>;
 }
 
@@ -154,7 +154,7 @@ async function signedIn<T>(read: (mut: string) => Promise<T>): Promise<T> {
     return result;
   } catch (err) {
     problem = { owner, text: err instanceof AppleSessionError ? err.message : CHANGED };
-    console.warn("[bytune] apple music:", err instanceof Error ? err.message : err);
+    console.warn("[ritmo] apple music:", err instanceof Error ? err.message : err);
     throw new Error(problem.text);
   }
 }
@@ -208,7 +208,7 @@ export function applePlaylist(id: string): Promise<ImportedPlaylist> {
   });
 }
 
-/** Keeps a captured sign-in for this ByTune owner: checks it's a signed-in one, and learns its storefront. */
+/** Keeps a captured sign-in for this Ritmo owner: checks it's a signed-in one, and learns its storefront. */
 async function adopt(mut: string): Promise<void> {
   const storefront = web.parseStorefront(await me("/v1/me/storefront", mut));
   // A new Apple Music account here starts afresh: no playlists of the one before.
@@ -223,7 +223,7 @@ export async function adoptAppleToken(mut: string): Promise<AppleStatus> {
     await adopt(mut);
   } catch (err) {
     problem = { owner: currentOwner(), text: err instanceof AppleSessionError ? err.message : CHANGED };
-    console.warn("[bytune] apple music: connect:", err instanceof Error ? err.message : err);
+    console.warn("[ritmo] apple music: connect:", err instanceof Error ? err.message : err);
   }
   return appleStatus();
 }

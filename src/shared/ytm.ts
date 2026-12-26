@@ -1128,7 +1128,7 @@ function parseTwoRowItem(renderer: any): { item: HomeItem; browseId: string | nu
 /**
  * A moods & genres category page (Explore → a card): its title and every
  * shelf in the page's order — songs, playlists, albums, artists. Music videos
- * are dropped, as on every other page: ByTune plays songs.
+ * are dropped, as on every other page: Ritmo plays songs.
  */
 export function parseMoodPage(res: any): MoodPage {
   const title = text(o(o(o(res, "header"), "musicHeaderRenderer"), "title")).trim();

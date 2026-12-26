@@ -1,12 +1,12 @@
 /**
- * Settings: how ByTune plays, sounds and keeps your library.
+ * Settings: how Ritmo plays, sounds and keeps your library.
  *
  * Composition: a rail of categories on the left, where the sidebar's open-row light marks the one
  * you're in and slides as you move; one category at a time on the right, its title and one line,
  * then groups of rows in quiet cards. A row is a glyph tile, the setting and what it does, and its
  * control: a switch, a picker, buttons, or under the text a slider or a choice whose thumb slides.
  * Searching shows every category's matches at once. The colour comes from the music, as everywhere
- * in ByTune: the page sits over the playing song's glow, the account card is made of your own
+ * in Ritmo: the page sits over the playing song's glow, the account card is made of your own
  * covers, and the equalizer draws its curve live. Styles: index.css, "settings".
  *
  * The category lives in the view's param, swapped in place (useUI.replaceView): Back and the profile
@@ -114,8 +114,8 @@ import { avatarFor } from "../lib/avatar";
 import { wallCovers } from "../lib/collection";
 import { upgradeArtwork } from "../lib/artwork";
 import { EQ_RANGE, eqY } from "../lib/eqScale";
-import brandLogo from "../assets/brand/bytune-logo.svg";
-import brandText from "../assets/brand/bytune-Text.svg";
+import brandLogo from "../assets/brand/ritmo-logo.svg";
+import brandText from "../assets/brand/ritmo-Text.svg";
 
 type Glyph = React.ComponentType<{ className?: string }>;
 
@@ -134,7 +134,7 @@ const CATEGORIES = [
   { id: "display", label: "Display", icon: Palette, lede: "Layout, motion, glass and how covers show" },
   { id: "library", label: "Library", icon: Library, lede: "Your music folders and downloads" },
   { id: "data", label: "Your data", icon: Database, lede: "Your listening, your backups and a fresh start" },
-  { id: "about", label: "About", icon: Info, lede: "The version you're running and where ByTune lives" },
+  { id: "about", label: "About", icon: Info, lede: "The version you're running and where Ritmo lives" },
 ] as const;
 type CategoryId = (typeof CATEGORIES)[number]["id"];
 
@@ -428,7 +428,7 @@ const keepMenu = (e: React.PointerEvent): void => e.stopPropagation();
 type SyncState = "idle" | "syncing" | "pending" | "error";
 
 /**
- * ByTune account: the cloud layer above the YouTube cookie. Guests keep everything local; signed-in
+ * Ritmo account: the cloud layer above the YouTube cookie. Guests keep everything local; signed-in
  * users get automatic cloud backup of library, playlists, history and settings. Backups always run on
  * top of the local copy: restoring never deletes anything without writing a local backup first
  * (userData/data/backups).
@@ -445,7 +445,7 @@ function AccountPane() {
   useEffect(() => {
     let cancelled = false;
     const poll = (): void => {
-      void window.bytune
+      void window.ritmo
         ?.syncStatus()
         .then((st) => {
           if (cancelled) return;
@@ -481,20 +481,20 @@ function AccountPane() {
   const onDrive = session.kind === "drive";
   const signOutWithConfirm = (): void => {
     openDialog({
-      title: "Sign out of ByTune?",
+      title: "Sign out of Ritmo?",
       body: onDrive
         ? "Your library stays in your Google Drive. Sign in with the same Google account any time to get it back."
         : "Your account data is safely backed up to the cloud. You can sign in again any time to restore it.",
       confirmLabel: "Sign out",
       cancelLabel: "Cancel",
-      onConfirm: () => void run(async () => { await window.bytune?.authSignOut(); }, "Signed out"),
+      onConfirm: () => void run(async () => { await window.ritmo?.authSignOut(); }, "Signed out"),
     });
   };
 
   // Google wants a fresh sign-in (it expired or was removed): the same "Continue with Google", once more.
   const signInToGoogleAgain = (): void =>
     void run(async () => {
-      await window.bytune?.authSignInDrive();
+      await window.ritmo?.authSignInDrive();
       await useSession.getState().refresh();
     }, "Signed in. Syncing again");
 
@@ -503,8 +503,8 @@ function AccountPane() {
       title: session.displayName ? "Change display name" : "Add a display name",
       body:
         session.mode === "account"
-          ? "What people see in rooms and around ByTune. Up to 30 characters."
-          : "Shown around ByTune on this PC. Up to 30 characters.",
+          ? "What people see in rooms and around Ritmo. Up to 30 characters."
+          : "Shown around Ritmo on this PC. Up to 30 characters.",
       initialValue: session.displayName ?? "",
       placeholder: "Display name",
       confirmLabel: "Save",
@@ -516,7 +516,7 @@ function AccountPane() {
           return;
         }
         void run(async () => {
-          await window.bytune?.authSetDisplayName(value);
+          await window.ritmo?.authSetDisplayName(value);
           await useSession.getState().refresh();
         }, "Display name saved");
       },
@@ -528,7 +528,7 @@ function AccountPane() {
   const join = async (): Promise<void> => {
     if (session.mode === "guest") {
       try {
-        await window.bytune?.authClearGuestProfile();
+        await window.ritmo?.authClearGuestProfile();
       } catch {
         toast("Couldn't open onboarding. Try again.", "error");
         return;
@@ -585,7 +585,7 @@ function AccountPane() {
               title="Google Drive sync"
               note="On. Changes reach your other devices within seconds"
               control={
-                <Button disabled={busy} onClick={() => void run(async () => { await window.bytune?.syncNow(); }, "Synced")}>
+                <Button disabled={busy} onClick={() => void run(async () => { await window.ritmo?.syncNow(); }, "Synced")}>
                   Sync now
                 </Button>
               }
@@ -596,7 +596,7 @@ function AccountPane() {
             title="Restore from Google Drive"
             note="Replaces this device's copy with the one in your Drive. A local backup is kept first"
             control={
-              <Button disabled={busy || session.googleSignInNeeded} onClick={() => void run(async () => { await window.bytune?.syncRestoreNow(); }, "Restored from Google Drive")}>
+              <Button disabled={busy || session.googleSignInNeeded} onClick={() => void run(async () => { await window.ritmo?.syncRestoreNow(); }, "Restored from Google Drive")}>
                 Restore
               </Button>
             }
@@ -608,7 +608,7 @@ function AccountPane() {
             <Row
               icon={FolderLock}
               title="Move to Google Drive"
-              note={`ByTune accounts close on ${dayText(session.moveBy)}. Your library will sync through your own Google Drive`}
+              note={`Ritmo accounts close on ${dayText(session.moveBy)}. Your library will sync through your own Google Drive`}
               control={
                 <Button kind="primary" onClick={openMoveCard}>
                   Move
@@ -621,7 +621,7 @@ function AccountPane() {
             title="Cloud backup"
             note="On. Changes upload within seconds"
             control={
-              <Button disabled={busy} onClick={() => void run(async () => { await window.bytune?.syncBackupNow(); }, "Backup complete")}>
+              <Button disabled={busy} onClick={() => void run(async () => { await window.ritmo?.syncBackupNow(); }, "Backup complete")}>
                 Back up now
               </Button>
             }
@@ -631,7 +631,7 @@ function AccountPane() {
             title="Restore from the cloud"
             note="Replaces this device's copy with the cloud's. A local backup is kept first"
             control={
-              <Button disabled={busy} onClick={() => void run(async () => { await window.bytune?.syncRestoreNow(); }, "Restored from cloud")}>
+              <Button disabled={busy} onClick={() => void run(async () => { await window.ritmo?.syncRestoreNow(); }, "Restored from cloud")}>
                 Restore
               </Button>
             }
@@ -709,7 +709,7 @@ function IdentityCard({
       useSettings.getState().setProfilePhoto(picked);
       useUI.getState().toast("Photo changed", "success");
     } catch (err) {
-      useUI.getState().toast(err instanceof Error ? err.message : "ByTune couldn't use that image.", "error");
+      useUI.getState().toast(err instanceof Error ? err.message : "Ritmo couldn't use that image.", "error");
     }
   };
   return (
@@ -800,7 +800,7 @@ function ConnectedServices() {
   return (
     <Group
       title="Connected services"
-      note="Connecting signs in to Spotify in a window of its own. ByTune keeps that session on this computer for this ByTune account, encrypted, and never uploads it. It reads your playlists the way Spotify's web player does, which isn't an official Spotify feature: it may stop working, and it isn't allowed by Spotify's terms. Songs are found on YouTube Music to play."
+      note="Connecting signs in to Spotify in a window of its own. Ritmo keeps that session on this computer for this Ritmo account, encrypted, and never uploads it. It reads your playlists the way Spotify's web player does, which isn't an official Spotify feature: it may stop working, and it isn't allowed by Spotify's terms. Songs are found on YouTube Music to play."
     >
       <Row
         icon={SpotifyIcon}
@@ -910,7 +910,7 @@ function PlaybackPane() {
           />
         </Row>
       </Group>
-      {/* Windows only: macOS always keeps ByTune running (and playing) with the window closed, and the Dock brings it back. */}
+      {/* Windows only: macOS always keeps Ritmo running (and playing) with the window closed, and the Dock brings it back. */}
       {isWindows && (
         <Group title="Background">
           <Row
@@ -932,7 +932,7 @@ function SoundPane() {
   return (
     <>
       <Group title="Streaming">
-        <Row icon={Wifi} title="Streaming quality" note="The highest quality ByTune streams">
+        <Row icon={Wifi} title="Streaming quality" note="The highest quality Ritmo streams">
           <Choice
             label="Streaming quality"
             value={s.streamingQuality}
@@ -1369,16 +1369,16 @@ function LibraryPane() {
     const n = folderCollections(lib?.folders ?? [], lib?.tracks ?? []).length;
     setFolderSummary(n === 0 ? "No folders imported yet" : `${n} folder${n === 1 ? "" : "s"} imported`);
   };
-  const refreshFolderSummary = async (): Promise<void> => summarize(await window.bytune?.localLibrary());
+  const refreshFolderSummary = async (): Promise<void> => summarize(await window.ritmo?.localLibrary());
 
   useEffect(() => {
     void refreshFolderSummary();
   }, []);
 
   const browse = async (): Promise<void> => {
-    if (!window.bytune) return;
+    if (!window.ritmo) return;
     try {
-      const dir = await window.bytune.pickFolder();
+      const dir = await window.ritmo.pickFolder();
       if (dir) {
         s.setDownloadDir(dir);
         toast("Download folder updated", "success");
@@ -1389,19 +1389,19 @@ function LibraryPane() {
   };
 
   const chooseMusicFolder = async (): Promise<void> => {
-    if (!window.bytune) return;
+    if (!window.ritmo) return;
     try {
-      const dir = await window.bytune.pickFolder();
+      const dir = await window.ritmo.pickFolder();
       if (!dir) return;
       toast("Importing folder…", "info");
-      const res = await window.bytune.addLibraryFolders([dir]);
+      const res = await window.ritmo.addLibraryFolders([dir]);
       if (res.added.length === 0) {
         summarize(res.lib);
         toast("That folder is already in your library", "info");
         return;
       }
       s.setLocalMusicFolder(dir);
-      summarize(await window.bytune.scanLibrary(s.filterNonMusicAudio));
+      summarize(await window.ritmo.scanLibrary(s.filterNonMusicAudio));
       toast("Local library scanned", "success");
     } catch {
       toast("Couldn't import that folder", "error");
@@ -1409,15 +1409,15 @@ function LibraryPane() {
   };
 
   const rescanMusic = async (): Promise<void> => {
-    if (!window.bytune) return;
-    const lib = await window.bytune.localLibrary();
+    if (!window.ritmo) return;
+    const lib = await window.ritmo.localLibrary();
     if (!lib?.folders?.length) {
       toast("Import a local folder first", "info");
       return;
     }
     toast("Rescanning local library…", "info");
     try {
-      await window.bytune.scanLibrary(s.filterNonMusicAudio);
+      await window.ritmo.scanLibrary(s.filterNonMusicAudio);
       toast("Local library updated", "success");
     } catch {
       toast("Rescan failed", "error");
@@ -1477,7 +1477,7 @@ function LibraryPane() {
         <Row
           icon={FolderDown}
           title="Download folder"
-          note={s.downloadDir ?? (isAndroid ? "Default: inside ByTune, erased if you uninstall it. Choose Music or Download to keep the files" : "Default: your system Downloads folder / ByTune")}
+          note={s.downloadDir ?? (isAndroid ? "Default: inside Ritmo, erased if you uninstall it. Choose Music or Download to keep the files" : "Default: your system Downloads folder / Ritmo")}
           control={<ChevronRight className="st-go" />}
           onClick={() => void browse()}
         />
@@ -1493,8 +1493,8 @@ function LibraryPane() {
         <Row
           icon={FileMusic}
           title="Export compatible downloads"
-          note="Also save them into your Music library (Music/ByTune), so other players can use the files. Otherwise downloads stay in the folder above"
-          badge={s.exportDownloads ? "Music/ByTune" : undefined}
+          note="Also save them into your Music library (Music/Ritmo), so other players can use the files. Otherwise downloads stay in the folder above"
+          badge={s.exportDownloads ? "Music/Ritmo" : undefined}
           toggle={{ checked: s.exportDownloads, onChange: s.setExportDownloads }}
         />
       </Group>
@@ -1511,9 +1511,9 @@ function DataPane() {
   const [guestDeleteOpen, setGuestDeleteOpen] = useState(false);
 
   const exportData = async (): Promise<void> => {
-    if (!window.bytune) return;
+    if (!window.ritmo) return;
     try {
-      const res = await window.bytune.backupExport();
+      const res = await window.ritmo.backupExport();
       if (res?.path) toast("Backup saved", "success");
     } catch (err) {
       toast(err instanceof Error ? err.message : "Export failed", "error");
@@ -1521,9 +1521,9 @@ function DataPane() {
   };
 
   const importData = async (): Promise<void> => {
-    if (!window.bytune) return;
+    if (!window.ritmo) return;
     try {
-      const res = await window.bytune.backupImport();
+      const res = await window.ritmo.backupImport();
       if (res?.restored) {
         toast(`Backup restored${typeof res.months === "number" && res.months > 0 ? ` (${res.months} months of history)` : ""}. Reloading…`, "success");
         window.setTimeout(() => window.location.reload(), 900);
@@ -1534,11 +1534,11 @@ function DataPane() {
   };
 
   const resetAppData = async (): Promise<void> => {
-    if (!window.bytune) return;
+    if (!window.ritmo) return;
     try {
       // Main-process wipe: every store, history buckets and derived caches. Downloaded audio files are
       // the user's files and stay on disk.
-      await window.bytune.resetData();
+      await window.ritmo.resetData();
       window.location.reload();
     } catch {
       toast("Couldn't reset app data", "error");
@@ -1554,7 +1554,7 @@ function DataPane() {
     }
     openDialog({
       title: "Reset local data?",
-      body: "Your local ByTune data will be removed from this device. Your account and cloud backup won't be deleted. Sign in again and everything restores. Downloaded audio files are not touched.",
+      body: "Your local Ritmo data will be removed from this device. Your account and cloud backup won't be deleted. Sign in again and everything restores. Downloaded audio files are not touched.",
       confirmLabel: "Reset local data",
       danger: true,
       onConfirm: () => void resetAppData(),
@@ -1564,7 +1564,7 @@ function DataPane() {
   const toOnboarding = async (): Promise<void> => {
     setGuestDeleteOpen(false);
     try {
-      await window.bytune?.authClearGuestProfile();
+      await window.ritmo?.authClearGuestProfile();
     } catch {
       useUI.getState().toast("Couldn't open onboarding. Try again.", "error");
       return;
@@ -1643,26 +1643,26 @@ function UpdatesGroup() {
   if (!u) return null;
   const { status, current, version, percent } = u;
   // Where a newer version is downloaded by hand when in-app install is unavailable.
-  const page = u.page ?? "https://github.com/TaxPhobiaDevs/ByTune/releases/latest";
-  const check = <Button onClick={() => void window.bytune?.checkForUpdates()}>Check for updates</Button>;
+  const page = u.page ?? "https://github.com/TaxPhobiaDevs/Ritmo/releases/latest";
+  const check = <Button onClick={() => void window.ritmo?.checkForUpdates()}>Check for updates</Button>;
   const view: { title: string; note: string; control?: ReactNode } =
     status === "checking"
       ? { title: "Checking for updates…", note: `You have version ${current}`, control: <Button disabled onClick={() => undefined}>Check for updates</Button> }
       : status === "current"
-        ? { title: "ByTune is up to date", note: `Version ${current} is the newest`, control: check }
+        ? { title: "Ritmo is up to date", note: `Version ${current} is the newest`, control: check }
         : status === "available"
           ? {
               title: `Version ${version} is available`,
               note: u.installs ? `You have version ${current}. It installs right here.` : `You have version ${current}. Get it from ${new URL(page).host}.`,
-              control: <Button kind="primary" onClick={() => void window.bytune?.installUpdate()}>{u.installs ? "Update" : "Download"}</Button>,
+              control: <Button kind="primary" onClick={() => void window.ritmo?.installUpdate()}>{u.installs ? "Update" : "Download"}</Button>,
             }
           : status === "downloading"
             ? { title: `Downloading version ${version}…`, note: `${percent ?? 0}%` }
             : status === "ready"
               ? {
                   title: `Version ${version} is ready`,
-                  note: "Restart ByTune to finish updating",
-                  control: <Button kind="primary" onClick={() => void window.bytune?.restartToUpdate()}>Restart to update</Button>,
+                  note: "Restart Ritmo to finish updating",
+                  control: <Button kind="primary" onClick={() => void window.ritmo?.restartToUpdate()}>Restart to update</Button>,
                 }
               : status === "error"
                 ? {
@@ -1797,14 +1797,14 @@ function IosDiagnosticsGroup() {
 }
 
 function AboutPane() {
-  const versions = window.bytune?.versions;
+  const versions = window.ritmo?.versions;
   return (
     <>
       <section data-setting-group className="st-group">
         {/* The brand's stacked lockup, then the version and the licence, centred. */}
         <div data-setting-row className="st-about">
           <img src={brandLogo} alt="" aria-hidden className="st-about-mark" />
-          <img src={brandText} alt="ByTune" className="st-about-word" />
+          <img src={brandText} alt="Ritmo" className="st-about-word" />
           <p className="st-about-version">Version {versions?.app ?? "1.0.0"}</p>
           <p className="st-about-meta">Free and open source under GPL-3.0</p>
         </div>
@@ -1813,10 +1813,10 @@ function AboutPane() {
       <Group title="Links">
         <Row
           icon={Globe}
-          title="ByTune on GitHub"
-          note="TaxPhobiaDevs/ByTune: releases, source code and issues"
+          title="Ritmo on GitHub"
+          note="TaxPhobiaDevs/Ritmo: releases, source code and issues"
           control={<ExternalLink className="st-go" />}
-          onClick={() => window.open("https://github.com/TaxPhobiaDevs/ByTune", "_blank", "noopener")}
+          onClick={() => window.open("https://github.com/TaxPhobiaDevs/Ritmo", "_blank", "noopener")}
         />
       </Group>
       {isMobile && <IosDiagnosticsGroup />}
@@ -1840,7 +1840,7 @@ function DiscordPane() {
         <Row
           icon={Users}
           title="Room invites on Discord"
-          note="Supported: open bytune://room/CODE links directly"
+          note="Supported: open ritmo://room/CODE links directly"
           badge="Supported"
         />
       </Group>
@@ -1883,7 +1883,7 @@ function DiscordPaneInner() {
     disconnected: {
       dot: "bg-ink-hi/35",
       label: "Discord not detected",
-      note: "Open Discord on this computer and ByTune will connect automatically.",
+      note: "Open Discord on this computer and Ritmo will connect automatically.",
     },
     disabled: {
       dot: "bg-ink-hi/25",
@@ -1893,7 +1893,7 @@ function DiscordPaneInner() {
     not_configured: {
       dot: "bg-ink-hi/25",
       label: "Not configured in this build",
-      note: "Official ByTune releases include the Discord Application ID automatically.",
+      note: "Official Ritmo releases include the Discord Application ID automatically.",
     },
   };
   const meta = statusMeta[status.status] ?? statusMeta.disconnected;
@@ -1948,7 +1948,7 @@ function DiscordPaneInner() {
               <div className="min-w-0 flex-1 space-y-0.5">
                 <div className="inline-flex items-center gap-1.5 text-[10.5px] font-bold uppercase tracking-wider text-ink-dim">
                   <span className="w-1.5 h-1.5 rounded-full bg-status-discord shrink-0" />
-                  {preview.type === 2 ? "Listening to ByTune" : "ByTune"}
+                  {preview.type === 2 ? "Listening to Ritmo" : "Ritmo"}
                 </div>
                 {preview.details && (
                   <div className="text-[13px] font-semibold text-ink-hi truncate">{preview.details}</div>
@@ -1995,7 +1995,7 @@ function DiscordPaneInner() {
         <Row
           icon={Activity}
           title="Show when browsing"
-          note="Display your current ByTune section when no song is playing"
+          note="Display your current Ritmo section when no song is playing"
           toggle={{ checked: showIdle, onChange: setShowIdle, disabled: !enabled }}
         />
         <Row

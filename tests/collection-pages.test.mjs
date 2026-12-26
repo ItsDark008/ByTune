@@ -3,7 +3,7 @@
  * with the real stores, in jsdom, through their redesign: what each page says about its songs, that Play
  * plays what the page holds and as that page, that a download in progress shows how far it has come and
  * can be cancelled (a failed one retried), and that Local Music keeps its folders, its missing-folder
- * warning and its rename/remove-in-ByTune options. The main-process bridge is a stub serving a small
+ * warning and its rename/remove-in-Ritmo options. The main-process bridge is a stub serving a small
  * local library.
  */
 import test from "node:test";
@@ -18,7 +18,7 @@ import React, { act } from "react";
 const environment = new JSDOM("<div></div>", { url: "http://localhost" });
 globalThis.window = environment.window;
 globalThis.document = environment.window.document;
-globalThis.bytune = { readData: async () => null, writeData: async () => undefined };
+globalThis.ritmo = { readData: async () => null, writeData: async () => undefined };
 const { createRoot } = await import("react-dom/client");
 
 const require = createRequire(import.meta.url);
@@ -81,8 +81,8 @@ async function mount(element, bridge = {}) {
   globalThis.MutationObserver = dom.window.MutationObserver;
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
   window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
-  window.bytune = {
-    ...globalThis.bytune,
+  window.ritmo = {
+    ...globalThis.ritmo,
     localLibrary: async () => LIBRARY,
     libraryFolderStatuses: async () => [
       { path: ENGLISH, exists: true },
@@ -312,13 +312,13 @@ test("opening a local folder: Play plays its songs in the order shown, as Local 
   }
 });
 
-test("a local folder's options rename and remove it in ByTune only", async () => {
+test("a local folder's options rename and remove it in Ritmo only", async () => {
   useUI.setState({ view: { name: "local", param: ENGLISH }, contextMenu: null, dialog: null });
   const h = await mount(React.createElement(LocalMusicView));
   try {
     await h.click("Folder options");
     const items = useUI.getState().contextMenu.items;
-    assert.deepEqual(items.map((i) => i.label), ["Rename in ByTune", "Remove from ByTune"]);
+    assert.deepEqual(items.map((i) => i.label), ["Rename in Ritmo", "Remove from Ritmo"]);
     await act(async () => items[0].action());
     assert.equal(useUI.getState().dialog.title, 'Rename "ENGLISH"');
   } finally {

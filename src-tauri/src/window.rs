@@ -350,7 +350,7 @@ pub fn create_main_window(app: &AppHandle) -> tauri::Result<()> {
     let info = crate::build_runtime_info(app);
     let init_script = crate::runtime_init_script(&info);
     let mut builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
-        .title("ByTune")
+        .title("Ritmo")
         .inner_size(1280.0, 820.0)
         .min_inner_size(1000.0, 640.0)
         .visible(false)
@@ -360,7 +360,7 @@ pub fn create_main_window(app: &AppHandle) -> tauri::Result<()> {
 
     #[cfg(target_os = "windows")]
     {
-        // Keep Chromium's built-in SMTC disabled so ByTuneMedia.exe owns the
+        // Keep Chromium's built-in SMTC disabled so RitmoMedia.exe owns the
         // Windows media flyout with full-resolution cover art.
         builder = builder.additional_browser_args(WINDOWS_WEBVIEW_ARGS);
     }
@@ -687,7 +687,7 @@ fn read_close_to_tray_setting(app: &AppHandle) -> bool {
         .path()
         .data_dir()
         .unwrap_or_else(|_| std::env::temp_dir())
-        .join("ByTune")
+        .join("Ritmo")
         .join("settings.json");
     let Ok(raw) = std::fs::read_to_string(path) else {
         return true;
@@ -788,20 +788,20 @@ pub fn create_windows_tray(app: &AppHandle) {
     let state = app.state::<AppState>().menu.get();
     let play_label = if state.playing { "Pause" } else { "Play" };
     let Ok(menu) = MenuBuilder::new(app)
-        .item(&MenuItemBuilder::with_id("tray-open", "Open ByTune").build(app).unwrap())
+        .item(&MenuItemBuilder::with_id("tray-open", "Open Ritmo").build(app).unwrap())
         .separator()
         .item(&MenuItemBuilder::with_id("play-pause", play_label).build(app).unwrap())
         .item(&MenuItemBuilder::with_id("next", "Next").build(app).unwrap())
         .item(&MenuItemBuilder::with_id("previous", "Previous").build(app).unwrap())
         .separator()
-        .item(&MenuItemBuilder::with_id("tray-quit", "Quit ByTune").build(app).unwrap())
+        .item(&MenuItemBuilder::with_id("tray-quit", "Quit Ritmo").build(app).unwrap())
         .build()
     else {
         return;
     };
 
     let mut builder = TrayIconBuilder::with_id("main-tray")
-        .tooltip("ByTune")
+        .tooltip("Ritmo")
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| {
@@ -838,13 +838,13 @@ pub fn update_windows_tray_menu(app: &AppHandle, state: &MenuPlaybackState) {
     };
     let play_label = if state.playing { "Pause" } else { "Play" };
     if let Ok(menu) = MenuBuilder::new(app)
-        .item(&MenuItemBuilder::with_id("tray-open", "Open ByTune").build(app).unwrap())
+        .item(&MenuItemBuilder::with_id("tray-open", "Open Ritmo").build(app).unwrap())
         .separator()
         .item(&MenuItemBuilder::with_id("play-pause", play_label).build(app).unwrap())
         .item(&MenuItemBuilder::with_id("next", "Next").build(app).unwrap())
         .item(&MenuItemBuilder::with_id("previous", "Previous").build(app).unwrap())
         .separator()
-        .item(&MenuItemBuilder::with_id("tray-quit", "Quit ByTune").build(app).unwrap())
+        .item(&MenuItemBuilder::with_id("tray-quit", "Quit Ritmo").build(app).unwrap())
         .build()
     {
         let _ = tray.set_menu(Some(menu));
@@ -1150,9 +1150,9 @@ pub fn install_power_monitor(app: &AppHandle) {
     }
 
     let _ = std::thread::Builder::new()
-        .name("bytune-power-monitor".into())
+        .name("ritmo-power-monitor".into())
         .spawn(move || unsafe {
-            let class_name: Vec<u16> = "ByTunePowerMonitor\0".encode_utf16().collect();
+            let class_name: Vec<u16> = "RitmoPowerMonitor\0".encode_utf16().collect();
             let wc = WNDCLASSW {
                 lpfnWndProc: Some(wnd_proc),
                 lpszClassName: PCWSTR(class_name.as_ptr()),

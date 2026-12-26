@@ -103,7 +103,7 @@ function DownloadRow({
           )}
           {busy && <IconBtn icon={X} title="Cancel download" danger onClick={() => cancelDownload(item.track.id)} size="sm" />}
           {item.status === "done" && item.path && (
-            <IconBtn icon={FolderOpen} title="Show in folder" onClick={() => window.bytune?.revealPath(item.path!)} size="sm" />
+            <IconBtn icon={FolderOpen} title="Show in folder" onClick={() => window.ritmo?.revealPath(item.path!)} size="sm" />
           )}
           {!busy && <IconBtn icon={X} title="Remove from list" danger onClick={() => onRemove(item.track.id)} size="sm" />}
         </div>
@@ -143,7 +143,7 @@ export function DownloadsView() {
   };
 
   const openFolder = (): void => {
-    const b = window.bytune;
+    const b = window.ritmo;
     if (!b) return;
     if (downloadDir) {
       void b.openPath(downloadDir);

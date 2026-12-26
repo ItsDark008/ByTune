@@ -1,5 +1,5 @@
 /**
- * Sleeves for the collections ByTune keeps for you: Liked Songs, Replay,
+ * Sleeves for the collections Ritmo keeps for you: Liked Songs, Replay,
  * Downloads and Local Music. Each is one soft diagonal light, deep at the top
  * left and pale at the bottom right, under a single white mark, drawn as SVG
  * so it stays sharp at every size. Liked Songs is violet into mint (the

@@ -25,7 +25,7 @@ export function GuestDeleteModal({
     <Modal
       open
       onClose={onClose}
-      ariaLabel="You're using ByTune as a guest"
+      ariaLabel="You're using Ritmo as a guest"
       showCloseButton={false}
       radius={16}
       size="sm"
@@ -36,7 +36,7 @@ export function GuestDeleteModal({
         </div>
         <div>
           <h2 id="guest-delete-title" className="text-[16px] font-semibold leading-snug text-ink-hi">
-            You're using ByTune as a guest
+            You're using Ritmo as a guest
           </h2>
           <p className="text-[13px] text-ink-dim mt-1 leading-relaxed">
             Your data lives only on this PC. Deleting it now can't be undone. Sign in with Google

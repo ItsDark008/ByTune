@@ -1,6 +1,6 @@
 /**
  * Cloud backup — replicates the synced renderer stores for signed-in users: to the person's own
- * Google Drive (cloud-drive.ts) or, for an account that hasn't moved there yet, to ByTune's server
+ * Google Drive (cloud-drive.ts) or, for an account that hasn't moved there yet, to Ritmo's server
  * (Supabase). Both sit behind the same CloudStore shape. The local copy is always the working source of truth:
  * writes push out (debounced), sign-in merges/pulls in. Cloud request
  * failure is never treated as "empty account" — local data is kept, the
@@ -32,7 +32,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 type SbClient = SupabaseClient<any, "public", any>;
 
-/** ByTune's server: a quick change waits 10 s, since every request there costs log volume. */
+/** Ritmo's server: a quick change waits 10 s, since every request there costs log volume. */
 const PUSH_DEBOUNCE_MS = 10_000;
 /** Google Drive: a quick change goes up within a couple of seconds. */
 const DRIVE_PUSH_DEBOUNCE_MS = 1_500;
@@ -42,7 +42,7 @@ const LISTENING_PUSH_MS = 15 * 60_000;
 const DRIVE_LISTENING_PUSH_MS = 7 * 60_000;
 const RETRY_MS = 30_000;
 /**
- * Drive accounts look for another device's changes this often while ByTune is the active window,
+ * Drive accounts look for another device's changes this often while Ritmo is the active window,
  * and while it isn't (behind other windows, minimized, hidden). Becoming active looks right away.
  */
 const WATCH_ACTIVE_MS = 5_000;
@@ -77,7 +77,7 @@ interface StoreMeta {
 interface SyncMeta {
   stores: Record<string, StoreMeta>;
   lastUserId?: string;
-  /** Per store, the newest ByTune-server copy already brought into this Drive account. */
+  /** Per store, the newest Ritmo-server copy already brought into this Drive account. */
   legacy?: Record<string, number>;
 }
 
@@ -93,7 +93,7 @@ export function bindDriveCloud(get: () => WatchedCloud | null): void {
   driveRef = get;
 }
 
-/** ByTune's server as a CloudStore: the same requests the sync has always made. */
+/** Ritmo's server as a CloudStore: the same requests the sync has always made. */
 function supabaseCloud(sbc: SbClient, userId: string): CloudStore {
   return {
     kind: "supabase",
@@ -119,11 +119,11 @@ function supabaseCloud(sbc: SbClient, userId: string): CloudStore {
   };
 }
 
-/** Where this account syncs: its Drive, or (not moved yet) ByTune's server. Null when it can't now. */
+/** Where this account syncs: its Drive, or (not moved yet) Ritmo's server. Null when it can't now. */
 function activeCloud(): CloudStore | null {
   const profile = readProfile();
   if (profile?.mode === "account" && profile.kind === "drive") return driveRef?.() ?? null;
-  // After accounts close ByTune's server isn't used for sync; the library stays here until it moves.
+  // After accounts close Ritmo's server isn't used for sync; the library stays here until it moves.
   if (!accountsOpen()) return null;
   const sbc = clientRef?.();
   // Cloud writes must act as a live, verified identity — never the stale
@@ -216,7 +216,7 @@ export function flushMetaSync(): void {
   try {
     persist.writeDataSync("sync-meta", meta);
   } catch (err) {
-    console.warn("[bytune] sync-meta flush failed:", err instanceof Error ? err.message : err);
+    console.warn("[ritmo] sync-meta flush failed:", err instanceof Error ? err.message : err);
   }
 }
 
@@ -321,7 +321,7 @@ function clearBatch(): void {
 /** A failed push never drops the change — surface it and retry later. */
 function onSyncFailure(err: unknown, name?: string): void {
   lastError = err instanceof Error ? err.message : String(err);
-  console.warn(`[bytune] sync${name ? ` ${name}` : ""} failed (will retry):`, lastError);
+  console.warn(`[ritmo] sync${name ? ` ${name}` : ""} failed (will retry):`, lastError);
   // Google refused the saved sign-in: nothing gets through until the person signs in again.
   if ((err as { problem?: unknown } | null)?.problem === "expired") return;
   if (!retryTimer) {
@@ -460,13 +460,13 @@ function withDeviceState(name: string, payload: unknown, device: Record<string, 
     ...remote.map((p) => (here.has(idOf(p)) ? { ...(p as object), tracks: withLocalSongs(tracksOf(p), tracksOf(here.get(idOf(p)))) } : p)),
   ];
   // Likes too: this device's songs from this computer go back where they were, and the cloud
-  // copy's (an older ByTune's, from another computer) stay out.
+  // copy's (an older Ritmo's, from another computer) stay out.
   const liked = withLocalSongs(Array.isArray(state.liked) ? state.liked : [], Array.isArray(likedHere) ? likedHere : []);
   return { ...(payload as object), state: { ...state, ...fields, liked, playlists } };
 }
 
 /**
- * A library copy from elsewhere without the songs from a computer in its likes: an older ByTune
+ * A library copy from elsewhere without the songs from a computer in its likes: an older Ritmo
  * uploaded its own, which can't play here, and this device's own never left it (the merge keeps
  * them from the local side).
  */
@@ -557,7 +557,7 @@ async function backupStore(name: string, data: unknown): Promise<void> {
       }
     }
   } catch (err) {
-    console.warn("[bytune] pre-merge backup failed:", err);
+    console.warn("[ritmo] pre-merge backup failed:", err);
   }
 }
 
@@ -575,7 +575,7 @@ function cloudTimes(rows: unknown): Map<string, number> {
 
 const pushStore = (name: string, cloud?: CloudStore): Promise<void> => pushStores([name], cloud);
 
-/** Upload stores together (on ByTune's server all or none land); a store with nothing new for the cloud is only marked in sync. */
+/** Upload stores together (on Ritmo's server all or none land); a store with nothing new for the cloud is only marked in sync. */
 async function pushStores(names: string[], given?: CloudStore): Promise<void> {
   const cloud = given ?? activeCloud();
   if (!cloud) return;
@@ -833,7 +833,7 @@ let watchError: string | null = null;
 let isActive: () => boolean = () => true;
 
 /**
- * Drive accounts look for another device's changes on their own: every 5 s while ByTune is the
+ * Drive accounts look for another device's changes on their own: every 5 s while Ritmo is the
  * active window, every 30 s while it isn't, and right away when it becomes active again
  * (checkSoon), so whenever someone looks at it, it's already up to date. A look is one read of the
  * head's version; only a change starts a sync. Errors back off, up to 5 minutes.
@@ -850,7 +850,7 @@ export function stopWatching(): void {
   watchTimer = null;
 }
 
-/** ByTune became the active window again, or the computer woke up: look now. */
+/** Ritmo became the active window again, or the computer woke up: look now. */
 export function checkSoon(): void {
   if (watching) scheduleWatch(0);
 }
@@ -883,25 +883,25 @@ async function watchOnce(): Promise<void> {
 }
 
 /* ------------------------------------------------------------------ */
-/* ByTune's server → a Drive account                                   */
+/* Ritmo's server → a Drive account                                   */
 /* ------------------------------------------------------------------ */
 
 /**
- * Brings an account's copy on ByTune's server into this Drive account's library: at the move, and
- * after it (until accounts close) whatever another computer still on an older ByTune uploaded
+ * Brings an account's copy on Ritmo's server into this Drive account's library: at the move, and
+ * after it (until accounts close) whatever another computer still on an older Ritmo uploaded
  * since. Each store is merged into what's here and, when that changed anything, goes up to Drive
  * like any edit. What was read is remembered, so the same copy is never brought in twice; the
  * server copy itself goes later (dropLegacyCopy), once Drive has it. Returns the stores that changed.
  */
 export async function importLegacyExclusive(sbc: SbClient, userId: string): Promise<string[]> {
   const { data: stamps, error } = await sbc.from("user_data").select("store_name,updated_at").eq("user_id", userId);
-  if (error) throw new Error("Your library on ByTune's server couldn't be read.");
+  if (error) throw new Error("Your library on Ritmo's server couldn't be read.");
   meta = mergeSyncMeta(loadMeta(), meta);
   const seen = { ...(meta.legacy ?? {}) };
   const wanted = [...cloudTimes(stamps)].filter(([name, at]) => at > (seen[name] ?? 0)).map(([name]) => name);
   if (wanted.length === 0) return [];
   const res = await sbc.from("user_data").select("store_name,payload,updated_at").eq("user_id", userId).in("store_name", wanted);
-  if (res.error) throw new Error("Your library on ByTune's server couldn't be read.");
+  if (res.error) throw new Error("Your library on Ritmo's server couldn't be read.");
   const imported: string[] = [];
   try {
     for (const row of validateCloudRows(res.data, true)) {
@@ -930,7 +930,7 @@ export async function importLegacyExclusive(sbc: SbClient, userId: string): Prom
 }
 
 /**
- * Deletes the account's copy on ByTune's server, store by store, where it's already been brought in
+ * Deletes the account's copy on Ritmo's server, store by store, where it's already been brought in
  * (no newer upload since). Call it once Drive has the library. Without the server's delete rule
  * (supabase/migrations/0006) nothing goes and the copy stays until accounts close.
  */
@@ -943,5 +943,5 @@ export async function dropLegacyCopy(sbc: SbClient, userId: string): Promise<voi
   const done = [...cloudTimes(stamps)].filter(([name, at]) => seen[name] !== undefined && at <= seen[name] && inDrive(name)).map(([name]) => name);
   if (done.length === 0) return;
   const { error: dropError } = await sbc.from("user_data").delete().eq("user_id", userId).in("store_name", done);
-  if (dropError) console.warn("[bytune] old server copy kept:", dropError.message);
+  if (dropError) console.warn("[ritmo] old server copy kept:", dropError.message);
 }

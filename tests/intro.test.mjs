@@ -45,7 +45,7 @@ function boot({ search = "", target = true, visible = true, reduce = false } = {
   const doc = w.document;
   if (target) {
     doc.getElementById("root").innerHTML =
-      '<div data-intro-target><img class="to-mark" alt="" /><img class="to-word" alt="ByTune" /></div>';
+      '<div data-intro-target><img class="to-mark" alt="" /><img class="to-word" alt="Ritmo" /></div>';
   }
   // Where things sit (jsdom does no layout): the intro centred, the top bar's logo top left.
   const rects = new Map([
@@ -79,8 +79,8 @@ function boot({ search = "", target = true, visible = true, reduce = false } = {
   });
   // The preload's bridge: the window's glass goes when the intro is done. And public/intro.js's light, stopped then.
   const glass = { calls: [], lightStopped: 0 };
-  w.bytune = { introDone: () => glass.calls.push(doc.documentElement.classList.contains("intro-wait") ? "while the app waits" : "at the end") };
-  w.bytuneIntroLight = Object.assign(() => {}, { stop: () => glass.lightStopped++ });
+  w.ritmo = { introDone: () => glass.calls.push(doc.documentElement.classList.contains("intro-wait") ? "while the app waits" : "at the end") };
+  w.ritmoIntroLight = Object.assign(() => {}, { stop: () => glass.lightStopped++ });
   const html = doc.documentElement;
   return {
     html,
@@ -90,7 +90,7 @@ function boot({ search = "", target = true, visible = true, reduce = false } = {
     animations,
     finishPlayed,
     intro: () => doc.getElementById("intro"),
-    ready: (detail = {}) => w.dispatchEvent(new w.CustomEvent("bytune-startup-ready", { detail })),
+    ready: (detail = {}) => w.dispatchEvent(new w.CustomEvent("ritmo-startup-ready", { detail })),
     close: () => w.close(),
   };
 }
@@ -209,10 +209,10 @@ test("public/intro.js lights the mark in a worker on the intro's canvas, at the 
     w.eval(script);
     const html = w.document.documentElement;
     const canvas = w.document.querySelector("#intro .intro-light");
-    w.bytuneIntroLight(canvas);
+    w.ritmoIntroLight(canvas);
     assert.equal(made.length, 0, "not with reduced motion: the SVG mark shows the finished logo");
     w.matchMedia = () => ({ matches: false });
-    w.bytuneIntroLight(canvas);
+    w.ritmoIntroLight(canvas);
     assert.equal(made.length, 1);
     assert.equal(made[0].url, "./intro-light.js");
     assert.equal(canvas.width, 480, "240 CSS px at 2x");
@@ -221,7 +221,7 @@ test("public/intro.js lights the mark in a worker on the intro's canvas, at the 
     assert.ok(html.classList.contains("intro-lit"), "the SVG mark stands back");
     made[0].onerror();
     assert.ok(!html.classList.contains("intro-lit"), "if the light fails to start, the SVG mark comes back");
-    w.bytuneIntroLight.stop();
+    w.ritmoIntroLight.stop();
     assert.ok(made[0].terminated);
   } finally {
     w.close();
@@ -387,7 +387,7 @@ test("it's never held: the app shows after 4 s, ready or not, when the logo's ti
   }
 });
 
-test("with ByTune's own Reduce animation the app shows as soon as it's ready, and the intro fades", async () => {
+test("with Ritmo's own Reduce animation the app shows as soon as it's ready, and the intro fades", async () => {
   const p = boot();
   try {
     endIntro();

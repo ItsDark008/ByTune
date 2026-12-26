@@ -38,7 +38,7 @@ async function load(name, dir, mocks = {}, globals = {}) {
 }
 
 test("sync write wins over preparing and queued async snapshots; later async writes still work", async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bytune-reset-sync-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ritmo-reset-sync-"));
   const started = deferred();
   const gate = deferred();
   let first = true;
@@ -69,7 +69,7 @@ test("sync write wins over preparing and queued async snapshots; later async wri
 });
 
 test("a sync write during rename retry invalidates the async fallback commit", async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bytune-reset-retry-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ritmo-reset-retry-"));
   const retry = deferred();
   let allowRename = false;
   const timers = [];
@@ -95,7 +95,7 @@ test("a sync write during rename retry invalidates the async fallback commit", a
 });
 
 test("failed writes do not poison the per-file queue", async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bytune-reset-failure-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ritmo-reset-failure-"));
   let fail = true;
   const persist = await load("persist", dir, { fs: { ...fs, promises: { ...fs.promises,
     async writeFile(...args) {
@@ -115,7 +115,7 @@ test("failed writes do not poison the per-file queue", async () => {
 });
 
 test("reset drains old writes, blocks new writes and removes ownership archives but not audio or unrelated stores", async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bytune-reset-drain-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ritmo-reset-drain-"));
   const started = deferred();
   const gate = deferred();
   let hold = false;
@@ -168,7 +168,7 @@ test("reset drains old writes, blocks new writes and removes ownership archives 
 });
 
 test("reset surfaces deletion failures rather than reporting a complete reset", async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bytune-reset-locked-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ritmo-reset-locked-"));
   let locked = true;
   const persist = await load("persist", dir, { fs: { ...fs, promises: { ...fs.promises,
     async unlink(file) {
@@ -188,7 +188,7 @@ test("reset surfaces deletion failures rather than reporting a complete reset", 
 });
 
 test("reset invalidates a paused metadata scan before artwork, save or progress", async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bytune-reset-scan-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ritmo-reset-scan-"));
   const started = deferred();
   const gate = deferred();
   const persist = await load("persist", dir);
@@ -224,7 +224,7 @@ test("reset invalidates a paused metadata scan before artwork, save or progress"
 });
 
 test("reset cancels an in-flight download, cleans only its partial file, and drops queued work", async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bytune-reset-download-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ritmo-reset-download-"));
   const progress = deferred();
   const resolving = deferred();
   const events = [];

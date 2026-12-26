@@ -93,7 +93,7 @@ export async function changeOwner(next: string, migrateGuest: boolean): Promise<
 
 /**
  * This computer's account data becomes `next`'s as it is, with nothing archived: the same person's
- * library moving to a new kind of account (ByTune's server → their Google Drive).
+ * library moving to a new kind of account (Ritmo's server → their Google Drive).
  */
 export async function adoptOwner(next: string): Promise<void> {
   if (next === owner) return;

@@ -1,5 +1,5 @@
 /**
- * Lightweight, zero-dependency portal tooltip for ByTune:
+ * Lightweight, zero-dependency portal tooltip for Ritmo:
  * - Renders into document.body only while open (never clipped by RightRail, popovers, or overflow-hidden).
  * - Wraps children in a span so disabled buttons still trigger hover tooltips on WebView2.
  * - Shows after a short hover delay (~280 ms) or on keyboard :focus-visible; closes on pointerdown/scroll/Escape.

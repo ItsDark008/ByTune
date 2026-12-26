@@ -1,9 +1,9 @@
 /**
- * PipApp — ByTune's native desktop miniplayer (PiP), rendered in its own
+ * PipApp — Ritmo's native desktop miniplayer (PiP), rendered in its own
  * always-on-top BrowserWindow (`?window=pip`).
  *
  * Hybrid of Spotify's MiniPlayer (measured via CDP against the real app,
- * 330×342 viewport at 200% scale) and ByTune's own player treatments:
+ * 330×342 viewport at 200% scale) and Ritmo's own player treatments:
  *
  *   top bar 26px, auto-hides unless the window is hovered/focused — 6-dot
  *   grip centred, minimize and close X (12px marks in 20px hit boxes,
@@ -11,7 +11,7 @@
  *   artwork fills the card edge-to-edge (object-cover) inside a 4px frame
  *   (5px along the top on Windows — see TOP_INSET),
  *   sliding down beneath the dropped bar (21px on Windows, 22 elsewhere) —
- *   transform only, the cover never re-crops (ByTune's original presentation);
+ *   transform only, the cover never re-crops (Ritmo's original presentation);
  *   the card's background is the artwork's dominant colour (visible while
  *   the cover loads), blending 0.5s linear between tracks;
  *   seek (10px grey times + slider over a rise that is solid black at the
@@ -23,7 +23,7 @@
  *   PLAY (48px white circle, black icon, in a 56×48 button), next, repeat,
  *   copy-link — 32px buttons, 16px icons, #b3b3b3, the row zoomed with the
  *   window size (--pip-s);
- *   48px metadata bar: ByTune's own 15px/12px title+artist treatment (the
+ *   48px metadata bar: Ritmo's own 15px/12px title+artist treatment (the
  *   title opens its album, the artist their page, in the main window) and
  *   the original 32px like button with its like-burst celebration, floated
  *   10px above the bottom edge;
@@ -90,7 +90,7 @@ const BAR_SHADE = "linear-gradient(90deg, rgba(0,0,0,0.15) 0%, rgba(0,0,0,0.55) 
     and the square miniplayer can't be dragged below 233px. */
 const BAR_MAX_H = 175;
 
-/** Monochrome-first like-burst confetti — white/silver particles matching ByTune's design language. */
+/** Monochrome-first like-burst confetti — white/silver particles matching Ritmo's design language. */
 const LIKE_CONFETTI = [
   { size: 4, color: "#ffffff", tx: -3, ty: -17, rot: 95, delay: 0 },
   { size: 3, color: "rgba(255,255,255,0.75)", tx: 7, ty: -15, rot: -60, delay: 20 },
@@ -133,7 +133,7 @@ function SpClose({ className }: { className?: string }) {
 }
 
 function send(command: PipCommand): void {
-  window.bytune?.pipSendCommand(command);
+  window.ritmo?.pipSendCommand(command);
 }
 
 function IconBtn({
@@ -225,7 +225,7 @@ export function PipApp() {
   }, []);
 
   useEffect(() => {
-    const off = window.bytune?.onPipState((s) => setSnap(s as PipSnapshot));
+    const off = window.ritmo?.onPipState((s) => setSnap(s as PipSnapshot));
     return off;
   }, []);
   const snapRef = useRef(snap);
@@ -303,7 +303,7 @@ export function PipApp() {
   }, []);
 
   useEffect(() => {
-    const off = window.bytune?.onPipCursorInside((inside) => setCursorInside(inside));
+    const off = window.ritmo?.onPipCursorInside((inside) => setCursorInside(inside));
     if (!isLinux) return off;
     // On Linux (especially Wayland, where global cursor_position() is unavailable),
     // WebKitGTK delivers normal DOM pointer/mouse leave events so hover auto-hide works natively.
@@ -478,9 +478,9 @@ export function PipApp() {
   };
 
   /* Title → its album, artist → their page, in the main window (brought
-     forward); with nothing playing, a click just brings ByTune forward. */
+     forward); with nothing playing, a click just brings Ritmo forward. */
   const openInMain = (to: "album" | "artist"): void => {
-    window.bytune?.pipShowMain();
+    window.ritmo?.pipShowMain();
     if (track) send({ type: "open", to });
   };
 
@@ -627,7 +627,7 @@ export function PipApp() {
                 key={trackId ?? "t"}
                 type="button"
                 onClick={() => openInMain("album")}
-                title={track ? "Go to album" : "Open ByTune"}
+                title={track ? "Go to album" : "Open Ritmo"}
                 className={`animate-meta-in block w-full min-w-0 cursor-pointer text-left text-[13px] font-semibold leading-[1.35] text-white ${
                   track ? "hover:underline" : ""
                 }`}
@@ -638,7 +638,7 @@ export function PipApp() {
                 key={trackId ? `${trackId}-a` : "a"}
                 type="button"
                 onClick={() => openInMain("artist")}
-                title={track ? "Go to artist" : "Open ByTune"}
+                title={track ? "Go to artist" : "Open Ritmo"}
                 className={`animate-meta-in block w-full min-w-0 cursor-pointer text-left text-[11px] leading-[1.4] text-white/60 ${
                   track ? "hover:text-white hover:underline" : ""
                 }`}
@@ -700,7 +700,7 @@ export function PipApp() {
           >
             <button
               type="button"
-              onClick={() => window.bytune?.pipSetCompact(false)}
+              onClick={() => window.ritmo?.pipSetCompact(false)}
               title="Full miniplayer"
               aria-label="Full miniplayer"
               className="grid h-4 w-4 cursor-pointer place-items-center rounded-full text-white/70 transition-colors hover:bg-white/10 hover:text-white active:scale-95"
@@ -709,7 +709,7 @@ export function PipApp() {
             </button>
             <button
               type="button"
-              onClick={() => window.bytune?.pipMinimize()}
+              onClick={() => window.ritmo?.pipMinimize()}
               title="Minimize miniplayer"
               aria-label="Minimize miniplayer"
               className="grid h-4 w-4 cursor-pointer place-items-center rounded-full text-white/70 transition-colors hover:bg-white/10 hover:text-white active:scale-95"
@@ -720,7 +720,7 @@ export function PipApp() {
             </button>
             <button
               type="button"
-              onClick={() => window.bytune?.pipClose()}
+              onClick={() => window.ritmo?.pipClose()}
               title="Close miniplayer"
               aria-label="Close miniplayer"
               className="grid h-4 w-4 cursor-pointer place-items-center rounded-full text-white/70 transition-colors hover:bg-white/10 hover:text-white active:scale-95"
@@ -933,7 +933,7 @@ export function PipApp() {
                 <button
                   type="button"
                   style={noDragRegion}
-                  onClick={() => window.bytune?.pipSetCompact(true)}
+                  onClick={() => window.ritmo?.pipSetCompact(true)}
                   title="Compact player"
                   aria-label="Compact player"
                   className="group absolute right-[45px] top-[3px] grid h-5 w-5 cursor-pointer place-items-center rounded-full text-white active:scale-95"
@@ -945,7 +945,7 @@ export function PipApp() {
                 <button
                   type="button"
                   style={noDragRegion}
-                  onClick={() => window.bytune?.pipMinimize()}
+                  onClick={() => window.ritmo?.pipMinimize()}
                   title="Minimize miniplayer"
                   aria-label="Minimize miniplayer"
                   className="group absolute right-[25px] top-[3px] grid h-5 w-5 cursor-pointer place-items-center rounded-full text-white active:scale-95"
@@ -961,7 +961,7 @@ export function PipApp() {
                 <button
                   type="button"
                   style={noDragRegion}
-                  onClick={() => window.bytune?.pipClose()}
+                  onClick={() => window.ritmo?.pipClose()}
                   title="Close miniplayer"
                   aria-label="Close miniplayer"
                   className="group absolute right-[5px] top-[3px] grid h-5 w-5 cursor-pointer place-items-center rounded-full text-white active:scale-95"
@@ -982,7 +982,7 @@ export function PipApp() {
                 key={trackId ?? "t"}
                 type="button"
                 onClick={() => openInMain("album")}
-                title={track ? "Go to album" : "Open ByTune"}
+                title={track ? "Go to album" : "Open Ritmo"}
                 className={`animate-meta-in block w-full min-w-0 cursor-pointer text-left text-[15px] font-semibold leading-[1.35] text-white ${
                   track ? "hover:underline" : ""
                 }`}
@@ -993,7 +993,7 @@ export function PipApp() {
                 key={trackId ? `${trackId}-a` : "a"}
                 type="button"
                 onClick={() => openInMain("artist")}
-                title={track ? "Go to artist" : "Open ByTune"}
+                title={track ? "Go to artist" : "Open Ritmo"}
                 className={`animate-meta-in block w-full min-w-0 cursor-pointer text-left text-[12px] leading-[1.4] text-white/60 ${
                   track ? "hover:text-white hover:underline" : ""
                 }`}

@@ -8,10 +8,10 @@
     <!-- V8 on Intel Macs maps writable+executable memory -->
     <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
     <true/>
-    <!-- ByTune loads no third-party native plugins; leave library validation on -->
+    <!-- Ritmo loads no third-party native plugins; leave library validation on -->
     <key>com.apple.security.cs.disable-library-validation</key>
     <false/>
-    <!-- No camera / microphone / Apple Events: ByTune needs none of them -->
+    <!-- No camera / microphone / Apple Events: Ritmo needs none of them -->
     <!-- User-selected folders (Downloads, Music, Desktop, Documents) are
          granted by macOS TCC at pick time via the native open panel; no
          static entitlement is wanted or needed. -->

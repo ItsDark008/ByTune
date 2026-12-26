@@ -1,10 +1,10 @@
 /**
  * App-level configuration.
  *
- * ByTune's Supabase project isn't written here: scripts/build-main.mjs bakes it
- * into the build from BYTUNE_SUPABASE_URL / BYTUNE_SUPABASE_KEY (a local,
+ * Ritmo's Supabase project isn't written here: scripts/build-main.mjs bakes it
+ * into the build from RITMO_SUPABASE_URL / RITMO_SUPABASE_KEY (a local,
  * uncommitted .env, or CI secrets), so a copy of this code doesn't come wired
- * to ByTune's database. The publishable key still ships inside the app, as
+ * to Ritmo's database. The publishable key still ships inside the app, as
  * Supabase intends; the real gate is Row-Level Security on the server. Without
  * them a build runs guest-only.
  */
@@ -13,51 +13,51 @@ export function normalizeSupabaseUrl(raw: string): string {
   return raw.trim().replace(/\/+$/, "").replace(/\/rest\/v1$/i, "").replace(/\/+$/, "");
 }
 
-// Prefer standalone Vite defines (`__BYTUNE_*__`) so values survive in WKWebView where `process` is undefined.
+// Prefer standalone Vite defines (`__RITMO_*__`) so values survive in WKWebView where `process` is undefined.
 // Literal member expressions stay intact for Node/esbuild `process.env.*` defines and test sandboxes.
 const rawSupabaseUrl =
-  (typeof __BYTUNE_SUPABASE_URL__ === "string" && __BYTUNE_SUPABASE_URL__
-    ? __BYTUNE_SUPABASE_URL__
+  (typeof __RITMO_SUPABASE_URL__ === "string" && __RITMO_SUPABASE_URL__
+    ? __RITMO_SUPABASE_URL__
     : undefined) ??
-  (typeof process === "undefined" ? undefined : process.env.BYTUNE_SUPABASE_URL) ??
+  (typeof process === "undefined" ? undefined : process.env.RITMO_SUPABASE_URL) ??
   "";
 export const SUPABASE_URL = normalizeSupabaseUrl(rawSupabaseUrl);
 export const SUPABASE_ANON_KEY =
-  (typeof __BYTUNE_SUPABASE_KEY__ === "string" && __BYTUNE_SUPABASE_KEY__
-    ? __BYTUNE_SUPABASE_KEY__
+  (typeof __RITMO_SUPABASE_KEY__ === "string" && __RITMO_SUPABASE_KEY__
+    ? __RITMO_SUPABASE_KEY__
     : undefined) ??
-  (typeof process === "undefined" ? undefined : process.env.BYTUNE_SUPABASE_KEY) ??
+  (typeof process === "undefined" ? undefined : process.env.RITMO_SUPABASE_KEY) ??
   "";
 
 /**
- * ByTune's Google sign-in for Drive sync: an OAuth client of type "Desktop app", baked in at build
- * time from BYTUNE_GOOGLE_CLIENT_ID / BYTUNE_GOOGLE_CLIENT_SECRET like the Supabase project. Google
+ * Ritmo's Google sign-in for Drive sync: an OAuth client of type "Desktop app", baked in at build
+ * time from RITMO_GOOGLE_CLIENT_ID / RITMO_GOOGLE_CLIENT_SECRET like the Supabase project. Google
  * treats a desktop app's client secret as public (every copy of the app carries it); PKCE is what
  * protects each sign-in (backend/services/google-auth.ts).
  */
-export const GOOGLE_CLIENT_ID = (typeof process === "undefined" ? undefined : process.env.BYTUNE_GOOGLE_CLIENT_ID) ?? "";
-export const GOOGLE_CLIENT_SECRET = (typeof process === "undefined" ? undefined : process.env.BYTUNE_GOOGLE_CLIENT_SECRET) ?? "";
+export const GOOGLE_CLIENT_ID = (typeof process === "undefined" ? undefined : process.env.RITMO_GOOGLE_CLIENT_ID) ?? "";
+export const GOOGLE_CLIENT_SECRET = (typeof process === "undefined" ? undefined : process.env.RITMO_GOOGLE_CLIENT_SECRET) ?? "";
 
 /**
  * iOS / iPadOS Google OAuth client placeholders (public installed-app client, no secret needed).
- * Configured via `BYTUNE_GOOGLE_IOS_CLIENT_ID` and `BYTUNE_GOOGLE_IOS_REVERSED_CLIENT_ID`.
+ * Configured via `RITMO_GOOGLE_IOS_CLIENT_ID` and `RITMO_GOOGLE_IOS_REVERSED_CLIENT_ID`.
  */
 export const GOOGLE_IOS_CLIENT_ID =
-  (typeof __BYTUNE_GOOGLE_IOS_CLIENT_ID__ === "string" && __BYTUNE_GOOGLE_IOS_CLIENT_ID__
-    ? __BYTUNE_GOOGLE_IOS_CLIENT_ID__
+  (typeof __RITMO_GOOGLE_IOS_CLIENT_ID__ === "string" && __RITMO_GOOGLE_IOS_CLIENT_ID__
+    ? __RITMO_GOOGLE_IOS_CLIENT_ID__
     : undefined) ??
-  (typeof process === "undefined" ? undefined : process.env.BYTUNE_GOOGLE_IOS_CLIENT_ID) ??
+  (typeof process === "undefined" ? undefined : process.env.RITMO_GOOGLE_IOS_CLIENT_ID) ??
   "";
 export const GOOGLE_IOS_REVERSED_CLIENT_ID =
-  (typeof __BYTUNE_GOOGLE_IOS_REVERSED_CLIENT_ID__ === "string" && __BYTUNE_GOOGLE_IOS_REVERSED_CLIENT_ID__
-    ? __BYTUNE_GOOGLE_IOS_REVERSED_CLIENT_ID__
+  (typeof __RITMO_GOOGLE_IOS_REVERSED_CLIENT_ID__ === "string" && __RITMO_GOOGLE_IOS_REVERSED_CLIENT_ID__
+    ? __RITMO_GOOGLE_IOS_REVERSED_CLIENT_ID__
     : undefined) ??
-  (typeof process === "undefined" ? undefined : process.env.BYTUNE_GOOGLE_IOS_REVERSED_CLIENT_ID) ??
+  (typeof process === "undefined" ? undefined : process.env.RITMO_GOOGLE_IOS_REVERSED_CLIENT_ID) ??
   "";
 
 /**
- * The last day ByTune's own accounts (username or Google through ByTune's server) keep syncing.
- * Until then they can move their library to Google Drive with one sign-in; after it, ByTune stops
+ * The last day Ritmo's own accounts (username or Google through Ritmo's server) keep syncing.
+ * Until then they can move their library to Google Drive with one sign-in; after it, Ritmo stops
  * using its server for sync and the old sign-in goes away. 60 days after 1.3.0, the Drive release (2026-12-10).
  */
 export const ACCOUNTS_CLOSE = "2027-02-08";
@@ -67,8 +67,8 @@ export const accountsOpen = (now = Date.now()): boolean => now < Date.parse(`${A
 export const APPLE_MUSIC_CONNECT = false;
 
 /** Deep-link scheme used for the Google OAuth redirect back into the app. */
-export const OAUTH_PROTOCOL = "bytune";
-export const OAUTH_REDIRECT = "bytune://oauth/callback";
+export const OAUTH_PROTOCOL = "ritmo";
+export const OAUTH_REDIRECT = "ritmo://oauth/callback";
 
 /** Local JSON stores replicated to the cloud when signed in. */
 export const SYNCED_STORES = [
@@ -91,4 +91,4 @@ export const SYNCED_STORES = [
  * map exactly as they always have — existing accounts are unaffected.
  */
 export const syntheticEmail = (username: string): string =>
-  `${username.toLowerCase().replace(/@/g, "--")}@users.bytune.local`;
+  `${username.toLowerCase().replace(/@/g, "--")}@users.ritmo.local`;

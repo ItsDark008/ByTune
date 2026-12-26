@@ -1,6 +1,6 @@
-# ByTune Architecture
+# Ritmo Architecture
 
-A high-level map of how ByTune works, for contributors. This document intentionally goes deeper than the README.
+A high-level map of how Ritmo works, for contributors. This document intentionally goes deeper than the README.
 
 ## Layers
 
@@ -25,7 +25,7 @@ Main process  (Electron, electron/)
                     lyrics + stream URL resolution
   po-token.ts       BotGuard PO-token minting (sandboxed JSDOM + bgutils-js)
   stream-proxy.ts   local 127.0.0.1 range-aware streaming proxy
-  media-controls.ts Windows media flyout + media keys via ByTuneMedia.exe
+  media-controls.ts Windows media flyout + media keys via RitmoMedia.exe
                     (media-helper.cs): full-size cover instead of Chromium's
                     150px copy
   downloads.ts      track downloader with progress events
@@ -39,7 +39,7 @@ Providers & storage
 
 ## How streaming works (no login required)
 
-YouTube gates stream URLs behind BotGuard "PO tokens" for anonymous sessions. ByTune handles this end-to-end locally:
+YouTube gates stream URLs behind BotGuard "PO tokens" for anonymous sessions. Ritmo handles this end-to-end locally:
 
 1. A BotGuard challenge is taken from the YouTube homepage (with an `/att/get` fallback) and the interpreter runs inside a sandboxed JSDOM environment presented as youtube.com — the same approach as the [bgutil](https://github.com/Brainicism/bgutil-ytdlp-pot-provider) provider.
 2. The resulting WebPO token is bound to the session's visitor data and attached to InnerTube requests.

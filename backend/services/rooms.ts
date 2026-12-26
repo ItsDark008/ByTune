@@ -9,7 +9,7 @@
  * backoff (1 s doubling to 30 s) and reads the room again. Nothing runs outside a room.
  *
  * The listener's own queue is set aside while in a room (store "room-stash", main-only, written by
- * the page). If ByTune quits or crashes in a room, the next start leaves that room and the page
+ * the page). If Ritmo quits or crashes in a room, the next start leaves that room and the page
  * puts the queue back.
  */
 import type { RealtimeChannel, SupabaseClient } from "@supabase/supabase-js";
@@ -132,7 +132,7 @@ export interface RoomsAccount {
   userId: string;
 }
 
-/** A ByTune account uses its own session; main.ts binds the Google-sign-in one for Drive accounts. */
+/** A Ritmo account uses its own session; main.ts binds the Google-sign-in one for Drive accounts. */
 let resolveAccount: () => Promise<RoomsAccount> = async () => {
   const c = auth.getClient();
   const id = auth.sessionInfo().userId;
@@ -174,7 +174,7 @@ async function rpc(fn: string, args?: Record<string, unknown>): Promise<unknown>
   if (!error) return data;
   // The migration isn't on the server yet: PostgREST can't find the function.
   if (/schema cache|could not find the function|does not exist/i.test(error.message)) {
-    throw new Error("Rooms aren't set up on ByTune's server yet.");
+    throw new Error("Rooms aren't set up on Ritmo's server yet.");
   }
   throw new Error(error.message);
 }
@@ -373,7 +373,7 @@ async function enter(raw: unknown): Promise<RoomView> {
   await persist.writeData(STASH, { ...((persist.readData(STASH) as object | null) ?? {}), roomId: next.id }).catch(() => undefined);
   await measureClock().catch(() => undefined);
   await listen(next.id).catch((err) => {
-    console.warn("[bytune] room channel:", message(err));
+    console.warn("[ritmo] room channel:", message(err));
     reconnect();
   });
   pingTimer = setInterval(() => void ping(), PING_MS);
@@ -407,7 +407,7 @@ export async function joinRoom(code: string): Promise<RoomView> {
 export async function leaveRoom(): Promise<RoomView> {
   const id = state?.id;
   end();
-  if (id) await rpc("room_leave", { p_room: id }).catch((err) => console.warn("[bytune] room leave:", message(err)));
+  if (id) await rpc("room_leave", { p_room: id }).catch((err) => console.warn("[ritmo] room leave:", message(err)));
   return roomView();
 }
 
@@ -591,7 +591,7 @@ export async function unstash(): Promise<unknown> {
   return kept?.snapshot ?? null;
 }
 
-/** At start: a room ByTune quit or crashed in is left (best effort); the page restores the queue. */
+/** At start: a room Ritmo quit or crashed in is left (best effort); the page restores the queue. */
 export async function recover(): Promise<void> {
   const run = async (): Promise<void> => {
     const kept = persist.readData(STASH) as { roomId?: unknown } | null;

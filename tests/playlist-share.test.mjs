@@ -46,7 +46,7 @@ test("other players' playlists import their YouTube links and count the rest", (
 
 test("a shared file can't flood the library: 5000 songs at most, sane text and lengths", () => {
   const ids = Array.from({ length: 5001 }, (_, i) => `id${String(i).padStart(9, "0")}`);
-  const big = JSON.stringify({ format: "bytune-playlist", name: "Huge", tracks: ids.map((id) => ({ id, title: "t", artist: "a", duration: 1e999 })) });
+  const big = JSON.stringify({ format: "ritmo-playlist", name: "Huge", tracks: ids.map((id) => ({ id, title: "t", artist: "a", duration: 1e999 })) });
   const out = parsePlaylistFile(big, "x");
   assert.equal(out.tracks.length, 5000);
   assert.equal(out.skipped, 1);

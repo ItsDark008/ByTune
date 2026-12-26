@@ -1,5 +1,5 @@
 /*
- * ByTune's launch intro: the mark drawn in light on index.html's .intro-light canvas, in a worker so the app
+ * Ritmo's launch intro: the mark drawn in light on index.html's .intro-light canvas, in a worker so the app
  * starting up on the page's main thread can't stall it (public/intro.js starts it). A port of the brand kit's
  * renderer (_source/generate_assets.py: trace_state, tracks, trace_layers and glow3), as its logo intro draws
  * the mark: a spark splits into three comets that trace the pieces and leave a lit rim, light floods the pieces

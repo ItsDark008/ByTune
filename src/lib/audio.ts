@@ -12,7 +12,7 @@
  *   - `audio-driver-web.ts`: dual `HTMLAudioElement` + Web Audio 10-band EQ
  *     (Desktop Windows / PC Live Preview / existing fake-`Audio` tests).
  *   - `audio-driver-ios.ts`: native Swift `AVAudioEngine` Tauri v2 plugin
- *     (`plugin:bytune-audio|*`) on iOS / iPadOS.
+ *     (`plugin:ritmo-audio|*`) on iOS / iPadOS.
  */
 import { useLibrary } from "../stores/library";
 import { upNext, usePlayer } from "../stores/player";
@@ -284,7 +284,7 @@ async function syncBackgroundPreArm(track: Track | null): Promise<void> {
         id: wt.id,
         title: wt.title,
         artist: wt.artist,
-        album: wt.album || "ByTune",
+        album: wt.album || "Ritmo",
         thumb: wt.thumb,
         duration: wt.duration || 0,
         url,
@@ -308,7 +308,7 @@ async function syncBackgroundPreArm(track: Track | null): Promise<void> {
         trackId: nextTrack.id,
         title: nextTrack.title,
         artist: nextTrack.artist,
-        album: nextTrack.album || "ByTune",
+        album: nextTrack.album || "Ritmo",
         thumb: nextTrack.thumb,
         duration: nextTrack.duration || 0,
         lufs: loudnessLufs.get(nextTrack.id) ?? null,
@@ -971,7 +971,7 @@ function handleNativeMediaAction(a: NativeMediaAction): void {
 
 function isMobileRuntime(): boolean {
   if (typeof window === "undefined") return false;
-  const plat = window.bytune?.platform || window.__BYTUNE_RUNTIME__?.platform || "";
+  const plat = window.ritmo?.platform || window.__RITMO_RUNTIME__?.platform || "";
   if (plat === "ios" || plat === "ipados" || plat === "android") return true;
   if (typeof navigator === "undefined") return false;
   const ua = navigator.userAgent || "";
@@ -1413,7 +1413,7 @@ function handleFailure(track: Track, err?: unknown, seq = loadSeq): void {
     return;
   }
   if (inRoom()) {
-    console.warn(`[bytune] playback failed for ${track.id} (in a room, mediaErr=${el().errorCode ?? "none"})`, err);
+    console.warn(`[ritmo] playback failed for ${track.id} (in a room, mediaErr=${el().errorCode ?? "none"})`, err);
     useUI.getState().toast(`Couldn't play "${shortTitle(track.title)}" on this computer. The room plays on.`, "error");
     stopHere({ until: "next song", song: track.id }, () => usePlayer.getState().setPlaying(false));
     return;
@@ -1422,10 +1422,10 @@ function handleFailure(track: Track, err?: unknown, seq = loadSeq): void {
   const isLocal = !!track.localPath || track.id.startsWith("local:");
   const unreadable = isLocal && !(err instanceof Error && err.message === LOCAL_MISSING);
   const localGoneMsg = unreadable
-    ? `Couldn't play "${shortTitle(track.title)}": ByTune can't play this file's format.`
+    ? `Couldn't play "${shortTitle(track.title)}": Ritmo can't play this file's format.`
     : `Couldn't play "${track.title}" — its local file can't be reached on this device. Re-add the folder in Local Music to relink your songs.`;
   if (state.playing && consecutiveFailures <= MAX_SKIPS) {
-    console.warn(`[bytune] playback failed for ${track.id} (mediaErr=${el().errorCode ?? "none"}, streak=${consecutiveFailures})`, err);
+    console.warn(`[ritmo] playback failed for ${track.id} (mediaErr=${el().errorCode ?? "none"}, streak=${consecutiveFailures})`, err);
     if (isLocal) {
       if (!localMissingToasted) {
         localMissingToasted = true;
@@ -1467,7 +1467,7 @@ function updateNowPlayingDriver(track: Track | null, playing: boolean): void {
   driver.updateNowPlaying({
     title: track.title,
     artist: track.artist,
-    album: track.album || "ByTune",
+    album: track.album || "Ritmo",
     thumb: upgradeArtwork(track.thumb),
     duration: dur,
     position: Math.max(0, Math.min(a.currentTime || 0, dur || Number.MAX_SAFE_INTEGER)),
@@ -1478,8 +1478,8 @@ function updateNowPlayingDriver(track: Track | null, playing: boolean): void {
 
 function updateMediaSession(track: Track | null): void {
   updateNowPlayingDriver(track, usePlayer.getState().playing);
-  window.bytune?.mediaSetMetadata(
-    track ? { title: track.title, artist: track.artist, album: track.album || "ByTune", thumb: track.thumb } : null
+  window.ritmo?.mediaSetMetadata(
+    track ? { title: track.title, artist: track.artist, album: track.album || "Ritmo", thumb: track.thumb } : null
   );
   if (typeof navigator === "undefined" || !("mediaSession" in navigator)) return;
   if (!track) {
@@ -1490,7 +1490,7 @@ function updateMediaSession(track: Track | null): void {
     navigator.mediaSession.metadata = new MediaMetadata({
       title: track.title,
       artist: track.artist,
-      album: track.album || "ByTune",
+      album: track.album || "Ritmo",
       artwork: [96, 192, 512].map((size) => ({
         src: upgradeArtwork(track.thumb),
         sizes: `${size}x${size}`,
@@ -1520,7 +1520,7 @@ function syncPositionState(): void {
   const st = usePlayer.getState();
   const cur = st.queue[st.index] ?? null;
   if (cur) updateNowPlayingDriver(cur, st.playing);
-  window.bytune?.mediaSetPosition?.(Math.min(a.currentTime, a.duration), a.duration);
+  window.ritmo?.mediaSetPosition?.(Math.min(a.currentTime, a.duration), a.duration);
   if (typeof navigator === "undefined" || !("mediaSession" in navigator)) return;
   try {
     navigator.mediaSession.setPositionState({
@@ -1598,7 +1598,7 @@ function setupMediaSession(): void {
     tap.cancelPending();
     if (details.seekTime != null) usePlayer.getState().seek(details.seekTime);
   });
-  const offMediaAction = window.bytune?.onMediaAction((a) =>
+  const offMediaAction = window.ritmo?.onMediaAction((a) =>
     actions.get(a.action)?.({ action: a.action, seekTime: a.seekTime } as MediaSessionActionDetails)
   );
   if (typeof offMediaAction === "function") engineDisposers.push(offMediaAction);

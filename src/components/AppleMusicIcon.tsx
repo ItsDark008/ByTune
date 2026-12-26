@@ -2,7 +2,7 @@ import { useId } from "react";
 
 /**
  * Apple Music's icon as its app shows it: a white beamed note on Apple Music's pink-to-red square.
- * It marks what comes from Apple Music in ByTune: a playlist link, or a connected account.
+ * It marks what comes from Apple Music in Ritmo: a playlist link, or a connected account.
  */
 export const APPLE_MUSIC_RED = "#FA2D48";
 

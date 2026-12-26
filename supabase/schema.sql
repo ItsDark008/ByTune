@@ -1,5 +1,5 @@
 -- ============================================================
--- ByTune cloud schema — paste into Supabase → SQL Editor → Run
+-- Ritmo cloud schema — paste into Supabase → SQL Editor → Run
 -- ============================================================
 -- Then run migrations in order:
 --   migrations/0001-username-charset.sql     — username charset

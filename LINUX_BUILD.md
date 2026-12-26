@@ -1,25 +1,25 @@
-# ByTune on Linux
+# Ritmo on Linux
 
 ## Packages
 
 | File | For |
 |---|---|
-| `ByTune_<version>_amd64.AppImage` | any distribution, no install (recommended: it updates itself) |
-| `bytune-bin-<version>-1-x86_64.pkg.tar.zst` | CachyOS, Arch, Manjaro, EndeavourOS |
-| `ByTune_<version>_amd64.deb` | Debian, Ubuntu, Mint, Pop!_OS |
-| `ByTune-<version>-1.x86_64.rpm` | Fedora, openSUSE |
+| `Ritmo_<version>_amd64.AppImage` | any distribution, no install (recommended: it updates itself) |
+| `ritmo-bin-<version>-1-x86_64.pkg.tar.zst` | CachyOS, Arch, Manjaro, EndeavourOS |
+| `Ritmo_<version>_amd64.deb` | Debian, Ubuntu, Mint, Pop!_OS |
+| `Ritmo-<version>-1.x86_64.rpm` | Fedora, openSUSE |
 
 To run the AppImage:
 
 ```bash
-chmod +x ./ByTune_*_amd64.AppImage
-./ByTune_*_amd64.AppImage
+chmod +x ./Ritmo_*_amd64.AppImage
+./Ritmo_*_amd64.AppImage
 ```
 
 To install the package on CachyOS and Arch:
 
 ```bash
-sudo pacman -U ./bytune-bin-*-x86_64.pkg.tar.zst
+sudo pacman -U ./ritmo-bin-*-x86_64.pkg.tar.zst
 ```
 
 Only the AppImage updates itself; the packages open the release page when there's a new version. If the
@@ -38,7 +38,7 @@ file manager is really heard (it records the speaker), a second launch goes to t
 leaves no process behind, and nothing is logged as an error.
 
 ```bash
-scripts/linux-smoke.sh x11 /tmp/out bytune       # or wayland, kwin
+scripts/linux-smoke.sh x11 /tmp/out ritmo       # or wayland, kwin
 ```
 
 Building on a Linux machine takes Node 24, Rust and, on Ubuntu, the packages listed in `linux.yml`:
@@ -62,16 +62,16 @@ be stripped: Node looks for the app's code in a section that `strip` damages.
 
 ## When something goes wrong
 
-The log is `~/.local/share/ByTune/logs/bytune-linux.log` (`$XDG_STATE_HOME/bytune/bytune-linux.log` where
+The log is `~/.local/share/Ritmo/logs/ritmo-linux.log` (`$XDG_STATE_HOME/ritmo/ritmo-linux.log` where
 that's set). It holds no links' parameters, tokens or cookies.
 
-ByTune sets these before it starts; set one yourself to override it:
+Ritmo sets these before it starts; set one yourself to override it:
 
 | Variable | Set to | When |
 |---|---|---|
-| `WEBKIT_DISABLE_DMABUF_RENDERER` | `1` | an NVIDIA driver on X11, or on Hyprland before WebKitGTK 2.54.3 (blank window or a crash otherwise), and wherever ByTune failed to start twice in a row, until the next update. `BYTUNE_LINUX_DMABUF=1` leaves it alone. Everything is slower with it on |
+| `WEBKIT_DISABLE_DMABUF_RENDERER` | `1` | an NVIDIA driver on X11, or on Hyprland before WebKitGTK 2.54.3 (blank window or a crash otherwise), and wherever Ritmo failed to start twice in a row, until the next update. `RITMO_LINUX_DMABUF=1` leaves it alone. Everything is slower with it on |
 | `__NV_DISABLE_EXPLICIT_SYNC` | `1` | NVIDIA on Wayland ("Error 71" otherwise) |
-| `MANGOHUD` / `DISABLE_MANGOHUD` | `0` / `1` | always, unless `BYTUNE_ALLOW_MANGOHUD=1` |
+| `MANGOHUD` / `DISABLE_MANGOHUD` | `0` / `1` | always, unless `RITMO_ALLOW_MANGOHUD=1` |
 
-If the window stays blank or flickers, try `WEBKIT_DISABLE_DMABUF_RENDERER=1 bytune`, `GDK_BACKEND=x11 bytune`, then
-`WEBKIT_DISABLE_COMPOSITING_MODE=1 bytune`.
+If the window stays blank or flickers, try `WEBKIT_DISABLE_DMABUF_RENDERER=1 ritmo`, `GDK_BACKEND=x11 ritmo`, then
+`WEBKIT_DISABLE_COMPOSITING_MODE=1 ritmo`.

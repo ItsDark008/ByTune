@@ -51,7 +51,7 @@ async function page(t, windowId = 1) {
     port2 = { postMessage: () => setImmediate(() => this.port1.onmessage()) };
   };
   let receive, reply, revision = 0, pageVisibility = 'visible';
-  w.bytune = {
+  w.ritmo = {
     onWindowActivity(cb) { receive = cb; return () => { receive = () => {}; }; },
     getWindowActivity() { return new Promise(resolve => { reply = resolve; }); },
   };

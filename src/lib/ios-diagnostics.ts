@@ -117,7 +117,7 @@ export function subscribeDiagnostics(cb: () => void): () => void {
 
 export function getDiagnosticsConfigStatus(): DiagnosticConfigStatus {
   const appVersion =
-    (typeof window !== "undefined" ? window.bytune?.versions?.app : undefined) || "1.5.0";
+    (typeof window !== "undefined" ? window.ritmo?.versions?.app : undefined) || "1.5.0";
   return {
     platform,
     appVersion,
@@ -161,7 +161,7 @@ export function installIosDiagnostics(): void {
     logDiagnostic("error", "promise", formatArg(ev.reason));
   });
 
-  (globalThis as { __BYTUNE_IOS_DIAG_LOG__?: (e: RawNetDiagEvent) => void }).__BYTUNE_IOS_DIAG_LOG__ = (ev) => {
+  (globalThis as { __RITMO_IOS_DIAG_LOG__?: (e: RawNetDiagEvent) => void }).__RITMO_IOS_DIAG_LOG__ = (ev) => {
     if (!ev || ev.kind !== "net") return;
     const safeUrl = sanitizeUrlForLog(ev.url);
     const statusText = ev.error ? `ERR ${ev.error}` : String(ev.status ?? "?");
@@ -243,7 +243,7 @@ export async function runIosNetworkSelfTest(): Promise<SelfTestResult[]> {
   // 2. InnerTube Search
   const t1 = Date.now();
   try {
-    const page = await window.bytune?.searchPage("daft punk", "songs");
+    const page = await window.ritmo?.searchPage("daft punk", "songs");
     const count = Array.isArray(page?.rows) ? page.rows.length : 0;
     const ok = count > 0;
     const detail = `${count} rows (${Date.now() - t1}ms)`;
@@ -258,7 +258,7 @@ export async function runIosNetworkSelfTest(): Promise<SelfTestResult[]> {
   // 3. Explore moods
   const t2 = Date.now();
   try {
-    const moods = await window.bytune?.getMoods();
+    const moods = await window.ritmo?.getMoods();
     const count = Array.isArray(moods) ? moods.length : 0;
     const ok = count > 0;
     const detail = `${count} moods (${Date.now() - t2}ms)`;
@@ -273,7 +273,7 @@ export async function runIosNetworkSelfTest(): Promise<SelfTestResult[]> {
   // 4. Lyrics lookup (status/provider/timing only; never prints lyric text)
   const t3 = Date.now();
   try {
-    const res = await window.bytune?.getLyrics({
+    const res = await window.ritmo?.getLyrics({
       id: "fHI8X4OXluQ",
       title: "Blinding Lights",
       artist: "The Weeknd",
@@ -304,7 +304,7 @@ export async function runIosNetworkSelfTest(): Promise<SelfTestResult[]> {
 export function formatDiagnosticsReport(): string {
   const cfg = getDiagnosticsConfigStatus();
   const lines = [
-    `ByTune Diagnostics (${new Date().toISOString()})`,
+    `Ritmo Diagnostics (${new Date().toISOString()})`,
     `platform=${cfg.platform} version=${cfg.appVersion}`,
     `config: supabase=${cfg.hasSupabase} googleIosClientId=${cfg.hasGoogleIosClientId} googleReversedScheme=${cfg.hasGoogleReversedScheme}`,
     "---",

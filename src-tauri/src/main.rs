@@ -2,6 +2,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
-    bytune_lib::linux_log::apply_startup_env_guards();
-    bytune_lib::run()
+    ritmo_lib::linux_log::apply_startup_env_guards();
+    ritmo_lib::run()
 }

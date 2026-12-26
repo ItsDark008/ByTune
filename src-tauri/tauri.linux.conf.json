@@ -7,7 +7,7 @@
       "appimage",
       "pacman"
     ],
-    "shortDescription": "ByTune — desktop music player",
+    "shortDescription": "Ritmo — desktop music player",
     "license": "GPL-3.0-only",
     "licenseFile": "../LICENSE",
     "resources": null,
@@ -123,7 +123,7 @@
         ]
       },
       "pacman": {
-        "pkgname": "bytune-bin",
+        "pkgname": "ritmo-bin",
         "depends": [
           "cairo",
           "dbus",

@@ -19,7 +19,7 @@ const root = fileURLToPath(new URL("../", import.meta.url));
 
 async function fixture() {
   const google = await startFakeGoogle();
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bytune-rooms-auth-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ritmo-rooms-auth-"));
   const signIns = [];
   let reject = false;
   const sdk = () => {
@@ -55,7 +55,7 @@ async function fixture() {
       vm.runInNewContext(code, {
         module, exports: module.exports, console, Buffer, URL, URLSearchParams, setTimeout, clearTimeout, fetch, AbortSignal,
         crypto: globalThis.crypto, TextEncoder, TextDecoder,
-        process: { env: { BYTUNE_SUPABASE_URL: "https://bytune-test.invalid", BYTUNE_SUPABASE_KEY: "sb_publishable_test" } },
+        process: { env: { RITMO_SUPABASE_URL: "https://ritmo-test.invalid", RITMO_SUPABASE_KEY: "sb_publishable_test" } },
         require(n) {
           if (n === "../host") { const __e = electron; return { hostApp: __e.app, hostSafeStorage: __e.safeStorage, hostShell: __e.shell, hostDialog: __e.dialog, hostNativeImage: __e.nativeImage, hostSession: __e.session }; }
           if (n === "#runtime-default") return load(path.join(root, "backend", "runtime", "node-runtime.ts"));
@@ -108,7 +108,7 @@ test("another Google account on this computer signs in afresh; sign-out forgets 
   } finally { await h.close(); }
 });
 
-test("when ByTune's server refuses the Google sign-in, Rooms says so plainly", async () => {
+test("when Ritmo's server refuses the Google sign-in, Rooms says so plainly", async () => {
   const h = await fixture();
   try {
     for (const [error, told] of [

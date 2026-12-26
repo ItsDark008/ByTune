@@ -326,7 +326,7 @@ export async function createEngine({ tickMs = 20 } = {}) {
     clearInterval: (id) => clock.clearInterval(id),
     addEventListener() {},
     removeEventListener() {},
-    bytune: { mediaSetMetadata: (m) => (globalThis.__media ||= []).push(m) },
+    ritmo: { mediaSetMetadata: (m) => (globalThis.__media ||= []).push(m) },
   };
   globalThis.__loads = [];
   globalThis.__media = [];

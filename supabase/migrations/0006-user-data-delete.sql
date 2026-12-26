@@ -4,7 +4,7 @@
 -- Paste into Supabase → SQL Editor → Run. Safe to re-run. It adds one
 -- permission and one policy; no row of data is read or changed by it.
 --
--- Why: ByTune's library sync is moving to each person's own Google Drive.
+-- Why: Ritmo's library sync is moving to each person's own Google Drive.
 -- When an account moves, the app copies its library into the person's Drive
 -- and then deletes that account's rows here, so the database shrinks as
 -- people move. Until now public.user_data had no DELETE policy: an account's

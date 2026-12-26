@@ -27,7 +27,7 @@ export interface BadgeProps {
 
 /**
  * Monochrome-first status pill / badge with optional 6px semantic micro-dot.
- * Keeps surfaces aligned with ByTune's monochrome shell while still signaling
+ * Keeps surfaces aligned with Ritmo's monochrome shell while still signaling
  * Live, Locked, Warning, Error, or Discord state at a glance.
  */
 export function Badge({

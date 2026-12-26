@@ -70,7 +70,7 @@ async function fixture({ local = {}, cloud = [], meta = null } = {}) {
   };
   const module = { exports: {} };
   // Pre-merge backups land in a throwaway folder (the test runner deletes its temp dir).
-  const userData = fs.mkdtempSync(path.join(os.tmpdir(), "bytune-sync-light-"));
+  const userData = fs.mkdtempSync(path.join(os.tmpdir(), "ritmo-sync-light-"));
   vm.runInNewContext(outputFiles[0].text, {
     module, exports: module.exports, disk, Buffer, console,
     setTimeout: (fn, ms) => { const id = nextId++; timers.set(id, { id, fn, ms }); return id; },

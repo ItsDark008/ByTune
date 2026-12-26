@@ -16,9 +16,9 @@ val tauriProperties = Properties().apply {
 
 android {
     compileSdk = 37
-    namespace = "com.bytune.music"
+    namespace = "com.ritmo.music"
     defaultConfig {
-        applicationId = "com.bytune.music"
+        applicationId = "com.ritmo.music"
         minSdk = 26
         targetSdk = 37
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
@@ -26,13 +26,13 @@ android {
     }
     // The release key, given by the CI (android.yml). Without it the APK gets the debug key: good for
     // trying it, and refused as an update by an app installed from a release.
-    val keystore = System.getenv("BYTUNE_ANDROID_KEYSTORE").orEmpty()
+    val keystore = System.getenv("RITMO_ANDROID_KEYSTORE").orEmpty()
     if (keystore.isNotEmpty()) {
         signingConfigs.create("release") {
             storeFile = file(keystore)
-            storePassword = System.getenv("BYTUNE_ANDROID_KEYSTORE_PASSWORD")
-            keyAlias = "bytune"
-            keyPassword = System.getenv("BYTUNE_ANDROID_KEYSTORE_PASSWORD")
+            storePassword = System.getenv("RITMO_ANDROID_KEYSTORE_PASSWORD")
+            keyAlias = "ritmo"
+            keyPassword = System.getenv("RITMO_ANDROID_KEYSTORE_PASSWORD")
         }
     }
     buildTypes {

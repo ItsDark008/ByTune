@@ -45,7 +45,7 @@ impl Default for FilesState {
 }
 
 /// Pure separator-safe prefix check (matches `isApprovedPath` in `electron/main.ts`):
-/// `...\ByTune` approves `...\ByTune` and `...\ByTune\sub`, never `...\ByTuneX`.
+/// `...\Ritmo` approves `...\Ritmo` and `...\Ritmo\sub`, never `...\RitmoX`.
 pub fn is_approved_path_under(candidate: &Path, approved_roots: &[PathBuf]) -> bool {
     for root in approved_roots {
         if candidate == root || candidate.starts_with(root) {
@@ -94,11 +94,11 @@ pub fn validate_png_bytes(bytes: &[u8]) -> Result<(), String> {
     Ok(())
 }
 
-/// Extracts known audio file paths from OS launch arguments (ignoring switches and `bytune://`).
+/// Extracts known audio file paths from OS launch arguments (ignoring switches and `ritmo://`).
 pub fn audio_files_in(args: &[String]) -> Vec<String> {
     let mut out = Vec::new();
     for raw in args {
-        if raw.is_empty() || raw.starts_with('-') || raw.to_ascii_lowercase().starts_with("bytune://") {
+        if raw.is_empty() || raw.starts_with('-') || raw.to_ascii_lowercase().starts_with("ritmo://") {
             continue;
         }
         let path_str = if raw.to_ascii_lowercase().starts_with("file://") {
@@ -138,7 +138,7 @@ pub fn handle_localart_request(
         .path()
         .data_dir()
         .unwrap_or_else(|_| std::env::temp_dir())
-        .join("ByTune")
+        .join("Ritmo")
         .join("local-art");
     let full = art_dir.join(&filename);
     match std::fs::read(&full) {
@@ -214,18 +214,18 @@ pub fn queue_open_files(app: &AppHandle, paths: Vec<String>) {
                 }
             }
             Err(err) => {
-                eprintln!("[bytune] opening files failed: {err}");
+                eprintln!("[ritmo] opening files failed: {err}");
             }
         }
     });
 }
 
-/// Where files another Android app opened with ByTune are copied (`importOpened` in ByTuneFilesPlugin.kt).
+/// Where files another Android app opened with Ritmo are copied (`importOpened` in RitmoFilesPlugin.kt).
 fn opened_dir(app: &AppHandle) -> PathBuf {
     crate::mobile_bridge::app_user_data_dir(app).join("opened")
 }
 
-/// Keeps the addresses of audio files opened with ByTune until the page asks for them.
+/// Keeps the addresses of audio files opened with Ritmo until the page asks for them.
 #[cfg(target_os = "android")]
 pub fn queue_opened_urls(app: &AppHandle, urls: Vec<url::Url>) {
     let files: Vec<String> = urls
@@ -242,7 +242,7 @@ pub fn queue_opened_urls(app: &AppHandle, urls: Vec<url::Url>) {
     let _ = app.emit_to("main", "files:opened", ());
 }
 
-/// The files opened with ByTune since the last call, as paths of the app's own copies.
+/// The files opened with Ritmo since the last call, as paths of the app's own copies.
 #[tauri::command]
 pub async fn mobile_opened_take(
     #[cfg_attr(not(target_os = "android"), allow(unused_variables))] app: AppHandle,
@@ -255,7 +255,7 @@ pub async fn mobile_opened_take(
     if !pending.is_empty() {
         let dir = opened_dir(&app).to_string_lossy().into_owned();
         return app
-            .state::<tauri_plugin_bytune_files::ByTuneFiles<tauri::Wry>>()
+            .state::<tauri_plugin_ritmo_files::RitmoFiles<tauri::Wry>>()
             .import_opened(pending, dir)
             .await;
     }
@@ -292,7 +292,7 @@ async fn chosen_name(
     #[cfg(target_os = "android")]
     if let tauri_plugin_fs::FilePath::Url(url) = file {
         let name = app
-            .state::<tauri_plugin_bytune_files::ByTuneFiles<tauri::Wry>>()
+            .state::<tauri_plugin_ritmo_files::RitmoFiles<tauri::Wry>>()
             .display_name(url.to_string())
             .await;
         if let Ok(Some(name)) = name {
@@ -374,7 +374,7 @@ pub async fn app_pick_folder(
     }
     #[cfg(any(target_os = "android", target_os = "ios"))]
     {
-        // On iOS/iPadOS `tauri-bridge.ts` calls `plugin:bytune-files|pick_folder`
+        // On iOS/iPadOS `tauri-bridge.ts` calls `plugin:ritmo-files|pick_folder`
         // (`UIDocumentPickerViewController` + security-scoped bookmarks) directly.
         Ok(None)
     }
@@ -467,7 +467,7 @@ pub async fn playlist_export(
             .set_title("Export playlist")
             .set_file_name(format!("{safe}.m3u8"))
             .add_filter("Playlist (M3U8)", &["m3u8"])
-            .add_filter("ByTune playlist (JSON)", &["json"]);
+            .add_filter("Ritmo playlist (JSON)", &["json"]);
         if has_csv {
             dialog = dialog.add_filter("Playlist (CSV)", &["csv"]);
         }
@@ -569,7 +569,7 @@ pub async fn replay_save_image(
         .map_err(|_| "Invalid image".to_string())?;
     validate_png_bytes(&bytes)?;
 
-    let safe = sanitize_filename(&name, "ByTune Replay");
+    let safe = sanitize_filename(&name, "Ritmo Replay");
     let chosen = tokio::task::spawn_blocking(move || {
         app.dialog()
             .file()
@@ -671,7 +671,7 @@ mod tests {
 
     #[test]
     fn forgetting_opened_files_deletes_only_their_copies() {
-        let root = std::env::temp_dir().join(format!("bytune-opened-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("ritmo-opened-{}", std::process::id()));
         let opened = root.join("opened");
         let copy = opened.join("0123456789abcdef").join("song.mp3");
         let outside = root.join("0123456789abcdef").join("song.mp3");
@@ -694,12 +694,12 @@ mod tests {
 
     #[test]
     fn approved_dirs_enforce_path_boundary() {
-        let roots = vec![PathBuf::from("/home/user/ByTune"), PathBuf::from("/music/lib")];
-        assert!(is_approved_path_under(Path::new("/home/user/ByTune"), &roots));
-        assert!(is_approved_path_under(Path::new("/home/user/ByTune/downloads/song.m4a"), &roots));
+        let roots = vec![PathBuf::from("/home/user/Ritmo"), PathBuf::from("/music/lib")];
+        assert!(is_approved_path_under(Path::new("/home/user/Ritmo"), &roots));
+        assert!(is_approved_path_under(Path::new("/home/user/Ritmo/downloads/song.m4a"), &roots));
         assert!(is_approved_path_under(Path::new("/music/lib/album/track.flac"), &roots));
         // Sibling prefix must NOT be approved!
-        assert!(!is_approved_path_under(Path::new("/home/user/ByTuneX/secret.txt"), &roots));
+        assert!(!is_approved_path_under(Path::new("/home/user/RitmoX/secret.txt"), &roots));
         assert!(!is_approved_path_under(Path::new("/music/library/track.mp3"), &roots));
     }
 
@@ -730,7 +730,7 @@ mod tests {
     fn extracts_only_audio_files_from_launch_args() {
         let args = vec![
             "--flag".to_string(),
-            "bytune://room/ABC123".to_string(),
+            "ritmo://room/ABC123".to_string(),
             "/tmp/song.mp3".to_string(),
             "/tmp/cover.jpg".to_string(),
             "/tmp/album.flac".to_string(),

@@ -135,8 +135,8 @@ index d580130..3b0f640 100644
              (f: any) => f?.has_audio && !f?.has_video
            );
            console.log(
--            `[bytune] stream ${client}: playability=${String((info as any)?.playability_status?.status ?? "?")} audio=${audioOnly.length} plainUrl=${audioOnly.filter((f: any) => typeof f.url === "string").length} sig=${audioOnly.filter((f: any) => typeof f.signature_cipher === "string" || typeof f.cipher === "string").length} hls=${sd?.hls_manifest_url ? "y" : "n"}`
-+            `[bytune] stream ${client}: playability=${String((info as any)?.playability_status?.status ?? "?")} audio=${audioOnly.length} plainUrl=${audioOnly.filter((f: any) => typeof f.url === "string").length} sig=${audioOnly.filter((f: any) => typeof f.signature_cipher === "string" || typeof f.cipher === "string").length} hls=${sd?.hls_manifest_url ? "y" : "n"} video=${(sd?.adaptive_formats ?? []).filter((f: any) => f?.has_video && !f?.has_audio).length} plainVideo=${(sd?.adaptive_formats ?? []).filter((f: any) => f?.has_video && !f?.has_audio && typeof f.url === "string").length}`
+-            `[ritmo] stream ${client}: playability=${String((info as any)?.playability_status?.status ?? "?")} audio=${audioOnly.length} plainUrl=${audioOnly.filter((f: any) => typeof f.url === "string").length} sig=${audioOnly.filter((f: any) => typeof f.signature_cipher === "string" || typeof f.cipher === "string").length} hls=${sd?.hls_manifest_url ? "y" : "n"}`
++            `[ritmo] stream ${client}: playability=${String((info as any)?.playability_status?.status ?? "?")} audio=${audioOnly.length} plainUrl=${audioOnly.filter((f: any) => typeof f.url === "string").length} sig=${audioOnly.filter((f: any) => typeof f.signature_cipher === "string" || typeof f.cipher === "string").length} hls=${sd?.hls_manifest_url ? "y" : "n"} video=${(sd?.adaptive_formats ?? []).filter((f: any) => f?.has_video && !f?.has_audio).length} plainVideo=${(sd?.adaptive_formats ?? []).filter((f: any) => f?.has_video && !f?.has_audio && typeof f.url === "string").length}`
            );
            const picked = await pickAudio(info, yt, maxKbps, mp4Only, pin);
            if (!picked) throw new Error(`no audio format for client ${client}`);
@@ -190,7 +190,7 @@ index d05a3c9..962a993 100644
  
      // Self-heal: a URL that just went bad gets one more resolution.
      if (upstream.status === 403 && trackId) {
-       console.warn(`[bytune] proxy upstream 403 for ${trackId}, re-resolving`);
+       console.warn(`[ritmo] proxy upstream 403 for ${trackId}, re-resolving`);
        stream = await resolveStream(trackId, true, maxKbps);
 +      target = wantVideo ? stream.video : stream;
 +      if (!target) {
@@ -237,7 +237,7 @@ index ce0d49a..c52d518 100644
 + * the same title once "(Official Video)" and "ft." credits are gone (or
 + * "Artist - Title"), the same first artist, and a plausible length — videos
 + * often run longer, with an intro or a skit. YouTube Music links the two
-+ * versions only for signed-in listeners, which ByTune never is.
++ * versions only for signed-in listeners, which Ritmo never is.
 + */
 +export function pickMusicVideo(song: Track, rows: SearchRow[]): Track | null {
 +  const name = normalizeTitle(song.title);
@@ -311,7 +311,7 @@ index dc30f1b..4719366 100644
 +  const quality = useSettings((s) => s.streamingQuality);
 +  useEffect(() => {
 +    let alive = true;
-+    void window.bytune
++    void window.ritmo
 +      ?.getStreamUrl(track.id, false, quality)
 +      .then((url) => {
 +        if (alive && url) setSrc(`${url}&v=1`);
@@ -387,7 +387,7 @@ index dc30f1b..4719366 100644
 +    setVideoVersion(null);
 +    if (!videoOn || !track || songBack || videoState !== "none") return;
 +    let alive = true;
-+    void window.bytune
++    void window.ritmo
 +      ?.videoVersion(track)
 +      .then((v) => {
 +        if (alive) setVideoVersion(v);

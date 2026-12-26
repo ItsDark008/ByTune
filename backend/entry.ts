@@ -1,5 +1,5 @@
 /**
- * ByTune Sidecar Core — Node.js backend service (Option B1).
+ * Ritmo Sidecar Core — Node.js backend service (Option B1).
  *
  * Speaks NDJSON-RPC over stdin/stdout with the Tauri Rust shell (`sidecar.rs`):
  *   Rust → Sidecar request:  { "id": number, "method": string, "params": unknown[] }
@@ -21,7 +21,7 @@ import { callHost, configureHost, emitEvent, getHostPath, type HostConfig } from
 
 // Route all console.* logs to stderr before importing services so stdout stays
 // clean NDJSON for Rust (skipped when loaded in unit-test harness).
-if (process.env.BYTUNE_SIDECAR_TEST !== "1") {
+if (process.env.RITMO_SIDECAR_TEST !== "1") {
   const writeStderr = (...args: unknown[]): void => {
     try {
       process.stderr.write(util.format(...args) + "\n");
@@ -47,10 +47,10 @@ if (process.env.BYTUNE_SIDECAR_TEST !== "1") {
   );
 
   process.on("uncaughtException", (err) => {
-    console.error("[bytune-sidecar] uncaught exception:", err);
+    console.error("[ritmo-sidecar] uncaught exception:", err);
   });
   process.on("unhandledRejection", (reason) => {
-    console.error("[bytune-sidecar] unhandled rejection:", reason);
+    console.error("[ritmo-sidecar] unhandled rejection:", reason);
   });
 }
 
@@ -91,7 +91,7 @@ function sendLine(msg: Record<string, unknown>): void {
   try {
     process.stdout.write(JSON.stringify(msg) + "\n");
   } catch (err) {
-    console.error("[bytune-sidecar] failed writing stdout:", err);
+    console.error("[ritmo-sidecar] failed writing stdout:", err);
   }
 }
 
@@ -227,11 +227,11 @@ async function shareProfileWithRooms(
   if (!opts?.strict && /column .* does not exist|schema cache/i.test(error.message)) {
     if (!name) return;
     const { error: fallbackErr } = await account.client.from("display_names").upsert({ user_id: account.userId, name: cleanName });
-    if (fallbackErr) console.warn("[bytune-sidecar] rooms name:", fallbackErr.message);
+    if (fallbackErr) console.warn("[ritmo-sidecar] rooms name:", fallbackErr.message);
     return;
   }
   if (opts?.strict) throw new Error(error.message);
-  console.warn("[bytune-sidecar] rooms profile:", error.message);
+  console.warn("[ritmo-sidecar] rooms profile:", error.message);
 }
 
 async function roomsAccountNow(): Promise<rooms.RoomsAccount> {
@@ -287,7 +287,7 @@ async function catchUpWithServer(): Promise<void> {
 }
 
 function useDevGoogle(isPackaged: boolean): void {
-  const base = isPackaged ? "" : (process.env.BYTUNE_DEV_GOOGLE ?? "");
+  const base = isPackaged ? "" : (process.env.RITMO_DEV_GOOGLE ?? "");
   if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(base)) return;
   const approve = async (url: string): Promise<void> => {
     await new Promise((r) => setTimeout(r, 2500));
@@ -300,7 +300,7 @@ function useDevGoogle(isPackaged: boolean): void {
   };
   google.configureForTest({
     endpoints: { auth: `${base}/o/oauth2/v2/auth`, token: `${base}/token` },
-    clientId: "bytune-dev.apps.googleusercontent.com",
+    clientId: "ritmo-dev.apps.googleusercontent.com",
     clientSecret: "dev",
     open: approve,
   });
@@ -362,7 +362,7 @@ async function initSidecar(cfg: Partial<HostConfig>): Promise<{ ready: true }> {
       if (changed) emitEvent("auth:changed", auth.sessionInfo());
     });
     const rec = rooms.recover().catch(() => undefined);
-    void catchUpWithServer().catch((err) => console.warn("[bytune-sidecar] legacy catchup:", err instanceof Error ? err.message : err));
+    void catchUpWithServer().catch((err) => console.warn("[ritmo-sidecar] legacy catchup:", err instanceof Error ? err.message : err));
     setTimeout(() => void locallib.upgradeArtCache().catch(() => undefined), 8000).unref();
     return rec;
   });
@@ -454,7 +454,7 @@ const signInFlow = (authenticate: () => Promise<auth.SessionInfo>) =>
     }
     await auth.syncDisplayName();
     await sync.syncNowExclusive().catch((err) => {
-      console.error("[bytune-sidecar] login sync failed:", err instanceof Error ? err.message : err);
+      console.error("[ritmo-sidecar] login sync failed:", err instanceof Error ? err.message : err);
       sync.noteSyncFailure(err);
     });
     void callHost("host:reloadMain").catch(() => undefined);
@@ -950,7 +950,7 @@ export async function dispatch(method: string, params: unknown[]): Promise<unkno
         const info = await auth.signInGoogle();
         if (info.isNewAccount) {
           await auth.signOut();
-          throw new Error("No ByTune account uses that Google account. Go back and choose Continue with Google.");
+          throw new Error("No Ritmo account uses that Google account. Go back and choose Continue with Google.");
         }
         return info;
       });
@@ -981,13 +981,13 @@ export async function dispatch(method: string, params: unknown[]): Promise<unkno
           await appleMusic.moveAppleMusic("guest", userId);
         }
         await sync.syncNowExclusive().catch((err) => {
-          console.error("[bytune-sidecar] first Drive sync failed:", err instanceof Error ? err.message : err);
+          console.error("[ritmo-sidecar] first Drive sync failed:", err instanceof Error ? err.message : err);
           sync.noteSyncFailure(err);
         });
         if (name && !inDrive) await cloud.setName(name).catch(() => undefined);
         if (accountsOpen()) {
           await auth.setOldAccount({ lookForOld: true });
-          await bringOldGoogleLibrary().catch((err) => console.warn("[bytune-sidecar] old library:", err instanceof Error ? err.message : err));
+          await bringOldGoogleLibrary().catch((err) => console.warn("[ritmo-sidecar] old library:", err instanceof Error ? err.message : err));
         }
         void callHost("host:reloadMain").catch(() => undefined);
         return sessionView();
@@ -995,10 +995,10 @@ export async function dispatch(method: string, params: unknown[]): Promise<unkno
     case "auth:moveToDrive":
       return transition.serializeData(async () => {
         const before = auth.sessionInfo();
-        if (before.mode !== "account" || before.kind !== "supabase") throw new Error("There's no ByTune account to move.");
+        if (before.mode !== "account" || before.kind !== "supabase") throw new Error("There's no Ritmo account to move.");
         await persist.drainWrites();
         await rooms.leaveRoom().catch(() => undefined);
-        await sync.syncNowExclusive().catch((err) => console.warn("[bytune-sidecar] last sync before move:", err instanceof Error ? err.message : err));
+        await sync.syncNowExclusive().catch((err) => console.warn("[ritmo-sidecar] last sync before move:", err instanceof Error ? err.message : err));
         const server = auth.legacyAccount();
         const hint = auth.legacyEmail();
         const { identity } = await google.signIn(hint ? { loginHint: hint } : {});
@@ -1019,7 +1019,7 @@ export async function dispatch(method: string, params: unknown[]): Promise<unkno
         await sync.syncNowExclusive().then(
           () => (upInDrive = true),
           (err) => {
-            console.error("[bytune-sidecar] first Drive sync failed:", err instanceof Error ? err.message : err);
+            console.error("[ritmo-sidecar] first Drive sync failed:", err instanceof Error ? err.message : err);
             sync.noteSyncFailure(err);
           }
         );
@@ -1031,7 +1031,7 @@ export async function dispatch(method: string, params: unknown[]): Promise<unkno
               if (brought.length > 0) await sync.syncNowExclusive();
               await sync.dropLegacyCopy(server.client, server.userId);
             })
-            .catch((err) => console.warn("[bytune-sidecar] server copy kept:", err instanceof Error ? err.message : err));
+            .catch((err) => console.warn("[ritmo-sidecar] server copy kept:", err instanceof Error ? err.message : err));
         }
         void callHost("host:reloadMain").catch(() => undefined);
         return sessionView();
@@ -1096,7 +1096,7 @@ export async function dispatch(method: string, params: unknown[]): Promise<unkno
       return transition.serializeData(async () => {
         await persist.drainWrites();
         await sync.syncNowExclusive().catch((err) => {
-          console.error("[bytune-sidecar] logout backup failed:", err instanceof Error ? err.message : err);
+          console.error("[ritmo-sidecar] logout backup failed:", err instanceof Error ? err.message : err);
           sync.noteSyncFailure(err);
         });
         await rooms.leaveRoom().catch(() => undefined);
@@ -1135,7 +1135,7 @@ export async function dispatch(method: string, params: unknown[]): Promise<unkno
 /* Main stdin loop + automatic exit on stdin EOF/close                */
 /* ------------------------------------------------------------------ */
 
-if (process.env.BYTUNE_SIDECAR_TEST !== "1") {
+if (process.env.RITMO_SIDECAR_TEST !== "1") {
   const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
 
   rl.on("line", (line) => {
@@ -1145,7 +1145,7 @@ if (process.env.BYTUNE_SIDECAR_TEST !== "1") {
     try {
       msg = JSON.parse(trimmed) as Record<string, unknown>;
     } catch {
-      console.warn("[bytune-sidecar] invalid JSON line ignored");
+      console.warn("[ritmo-sidecar] invalid JSON line ignored");
       return;
     }
 

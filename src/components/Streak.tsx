@@ -68,7 +68,7 @@ function useStreak(): { current: number; best: number } | null {
 
   useEffect(() => {
     let alive = true;
-    window.bytune
+    window.ritmo
       ?.statsSummary("all")
       .then((res) => {
         if (alive) setDays((res as { days: { date: string; ms: number }[] }).days);

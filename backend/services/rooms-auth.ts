@@ -1,7 +1,7 @@
 /**
- * Rooms for Google Drive accounts. Rooms still run on ByTune's server, so a Drive account signs in
+ * Rooms for Google Drive accounts. Rooms still run on Ritmo's server, so a Drive account signs in
  * there with its Google sign-in, in the background (Supabase signInWithIdToken): a Google account
- * that had a ByTune account lands in that same account, anyone else gets one made quietly. No
+ * that had a Ritmo account lands in that same account, anyone else gets one made quietly. No
  * password and no second sign-up. It only happens when Rooms (or the one-time move of an old
  * library) needs it. The session is sealed on disk like the others and tied to the Google account.
  */
@@ -45,9 +45,9 @@ function signInProblem(err: unknown): string {
   const e = (err ?? {}) as { message?: unknown; name?: unknown };
   const msg = typeof e.message === "string" ? e.message : "";
   if (/unacceptable audience|provider .*(not enabled|disabled|could not be found)/i.test(msg)) {
-    return "Rooms aren't set up for this app's Google sign-in on ByTune's server yet.";
+    return "Rooms aren't set up for this app's Google sign-in on Ritmo's server yet.";
   }
-  if (e.name === "AuthRetryableFetchError") return "Couldn't reach ByTune's Rooms server. Check your connection and try again.";
+  if (e.name === "AuthRetryableFetchError") return "Couldn't reach Ritmo's Rooms server. Check your connection and try again.";
   return "Rooms couldn't sign in with your Google account right now. Please try again later.";
 }
 
@@ -68,7 +68,7 @@ export function onRoomsAuthSignedOut(cb: () => void): void {
 function supabase(): SupabaseClient {
   if (client) return client;
   const url = normalizeSupabaseUrl(SUPABASE_URL);
-  if (!url || !SUPABASE_ANON_KEY) throw new Error("Rooms aren't available in this build of ByTune.");
+  if (!url || !SUPABASE_ANON_KEY) throw new Error("Rooms aren't available in this build of Ritmo.");
   client = createClient(url, SUPABASE_ANON_KEY, {
     auth: { autoRefreshToken: true, persistSession: false, detectSessionInUrl: false },
   });
@@ -116,7 +116,7 @@ async function restore(): Promise<void> {
       session = data.session;
       restored = true;
     } else if (error) {
-      console.warn("[bytune] rooms session restore failed:", formatSafeSupabaseError(error));
+      console.warn("[ritmo] rooms session restore failed:", formatSafeSupabaseError(error));
     }
   } catch {
     /* transient offline/network error: allow retry on next roomsAccount() call */
@@ -141,7 +141,7 @@ export async function roomsAccount(googleId: string): Promise<{ client: Supabase
         err && typeof err === "object" && "problem" in err && typeof (err as { problem?: unknown }).problem === "string"
           ? (err as { problem: string }).problem
           : "unknown";
-      console.warn("[bytune] rooms id_token failed:", `problem=${problem}`, formatSafeSupabaseError(err));
+      console.warn("[ritmo] rooms id_token failed:", `problem=${problem}`, formatSafeSupabaseError(err));
       throw err;
     }
     let { data, error } = await supabase().auth.signInWithIdToken({ provider: "google", token });
@@ -158,11 +158,11 @@ export async function roomsAccount(googleId: string): Promise<{ client: Supabase
           typeof (retryErr as { problem?: unknown }).problem === "string"
             ? (retryErr as { problem: string }).problem
             : "unknown";
-        console.warn("[bytune] rooms id_token retry failed:", `problem=${problem}`, formatSafeSupabaseError(retryErr));
+        console.warn("[ritmo] rooms id_token retry failed:", `problem=${problem}`, formatSafeSupabaseError(retryErr));
       }
     }
     if (error || !data.session) {
-      console.warn("[bytune] rooms sign-in failed:", formatSafeSupabaseError(error));
+      console.warn("[ritmo] rooms sign-in failed:", formatSafeSupabaseError(error));
       throw new Error(signInProblem(error));
     }
     owner = googleId;

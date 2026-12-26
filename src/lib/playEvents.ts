@@ -27,7 +27,7 @@ export function emitPlayEvent(
   deltaMs = 0
 ): void {
   try {
-    window.bytune?.playbackEvent?.({
+    window.ritmo?.playbackEvent?.({
       type,
       track: track ?? undefined,
       positionSec,

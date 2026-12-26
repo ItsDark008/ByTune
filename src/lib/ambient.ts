@@ -104,7 +104,7 @@ export async function loadArtworkImage(
   const local = url.startsWith("localart://");
   if (local || NO_CORS_HOST.test(url)) {
     try {
-      const bytes = (await (local ? window.bytune?.localArtBytes(url) : window.bytune?.remoteArtBytes(url))) as unknown;
+      const bytes = (await (local ? window.ritmo?.localArtBytes(url) : window.ritmo?.remoteArtBytes(url))) as unknown;
       const u8 =
         bytes instanceof Uint8Array
           ? bytes

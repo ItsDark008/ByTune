@@ -7,7 +7,7 @@ import { askCrop } from "../components/ImageCrop";
 
 /** Bigger files than this are refused before decoding (a photo straight off a camera is far under it). */
 const MAX_BYTES = 25 * 1024 * 1024;
-const UNREADABLE = "ByTune couldn't open that image. Try a PNG, JPEG or WebP file.";
+const UNREADABLE = "Ritmo couldn't open that image. Try a PNG, JPEG or WebP file.";
 
 /**
  * null when the picker or the frame was closed without a choice. Throws a message fit for a toast

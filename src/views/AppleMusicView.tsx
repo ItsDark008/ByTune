@@ -30,7 +30,7 @@ export function AppleMusicView() {
         webUrl: appleMusicUrl,
         pitch: APPLE_MUSIC_CONNECT
           ? "Sign in to Apple Music in a window of its own, and your library's playlists show up here, played from YouTube Music."
-          : "Add a shared Apple Music playlist with its link, and ByTune plays it from YouTube Music.",
+          : "Add a shared Apple Music playlist with its link, and Ritmo plays it from YouTube Music.",
         // Apple has no free plan, and shares a library only with a subscriber's sign-in.
         connectNote: APPLE_MUSIC_CONNECT ? "Connecting needs a paid Apple Music plan. Adding a shared playlist with its link works without one." : undefined,
       }}

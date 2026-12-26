@@ -80,7 +80,7 @@ export function CollectionHero({
   /** the page's buttons */
   children: ReactNode;
 }) {
-  useSmoothCovers((s) => s.version); // ByTune's own sleeves on the wall, once smooth (upgradeArtwork)
+  useSmoothCovers((s) => s.version); // Ritmo's own sleeves on the wall, once smooth (upgradeArtwork)
   const tiles = wallCovers(covers, ROWS * PER_ROW);
   const lightRgb = light ? hexRgb(light) : null;
   const glow: GlowLight | undefined = lightRgb ? { color: lightRgb, alpha: 0.34, cx: 0.1, cy: 0.82, rx: 0.55, ry: 0.8, end: 0.72 } : undefined;

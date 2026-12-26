@@ -36,7 +36,7 @@ export function useVisualSnapshot<T>(subscribe: (notify: () => void) => () => vo
  * in the desktop shell. Page visibility still vetoes decoration, but Cocoa occlusion must
  * not freeze functional content in a natively visible window. */
 export function initializeVisualActivity(): () => void {
-  const bridge = window.bytune;
+  const bridge = window.ritmo;
   let native: WindowActivity | null = null;
   let hiddenTrimTimer: number | null = null;
   const clearHiddenTrim = (): void => {

@@ -2,13 +2,13 @@
  * First-run onboarding. Two ways in: Google through the default browser, whose library syncs
  * through the person's own Google Drive (backend/services/google-auth.ts, cloud-drive.ts), or guest mode
  * (fully offline; the library stays in this computer's app-data folder and survives an uninstall).
- * Until ByTune accounts close (config.ts ACCOUNTS_CLOSE), someone signed out of one can sign in
+ * Until Ritmo accounts close (config.ts ACCOUNTS_CLOSE), someone signed out of one can sign in
  * with it once to get their library back; the app then offers to move it to Drive. It also asks a
  * reinstalled guest whether to carry on.
  *
- * Composition: ByTune's own look, a page lit by the music. On the right, a drum of covers in 3D
+ * Composition: Ritmo's own look, a page lit by the music. On the right, a drum of covers in 3D
  * (components/CoverDrum) that turns and can be spun or rolled; the cover in focus lights the page.
- * On the left, on the dark side, the brand and one step at a time. The first step says what ByTune
+ * On the left, on the dark side, the brand and one step at a time. The first step says what Ritmo
  * is and lists the ways in, each saying what it means and lighting up with the cover in focus as
  * the pointer reaches it. A step swaps in place (keyed, direction-aware) and turns the drum a notch.
  *
@@ -37,8 +37,8 @@ import {
   USERNAME_MIN,
   type UsernameAvailability,
 } from "../lib/account-validators";
-import brandLogo from "../assets/brand/bytune-logo.svg";
-import brandText from "../assets/brand/bytune-Text.svg";
+import brandLogo from "../assets/brand/ritmo-logo.svg";
+import brandText from "../assets/brand/ritmo-Text.svg";
 
 type Screen = "choose" | "signin" | "resume" | "restoring" | "pickusername" | "guestname";
 
@@ -46,7 +46,7 @@ type Screen = "choose" | "signin" | "resume" | "restoring" | "pickusername" | "g
 function friendlyError(err: unknown): string {
   const msg = ipcMessage(err, String(err)).replace(/^\[.*?\]\s*/, "");
   // Google sign-in and Drive say what happened in words meant for people (backend/services/google-auth.ts).
-  if (/^(Google|Sign-in was cancelled|ByTune needs your OK|ByTune couldn't (open|start)|Your Google|Couldn't reach Google|No ByTune account)/.test(msg)) return msg;
+  if (/^(Google|Sign-in was cancelled|Ritmo needs your OK|Ritmo couldn't (open|start)|Your Google|Couldn't reach Google|No Ritmo account)/.test(msg)) return msg;
   if (/failed to fetch|fetch failed|networkerror|network error|timeout|timed out/i.test(msg)) {
     return "Couldn't connect right now. Check your connection and try again.";
   }
@@ -196,7 +196,7 @@ function useUsernameAvailability(username: string, active: boolean): UsernameAva
     setState("checking");
     const t = setTimeout(async () => {
       try {
-        const res = (await window.bytune?.authUsernameAvailable(username.trim())) as
+        const res = (await window.ritmo?.authUsernameAvailable(username.trim())) as
           | { available: boolean | null; reason?: string }
           | undefined;
         if (!stale) setState(availabilityState(res?.available));
@@ -283,13 +283,13 @@ function startingName(): string {
 }
 
 /* ------------------------------------------------------------------ */
-/* Step: an old ByTune account, once (until accounts close)            */
+/* Step: an old Ritmo account, once (until accounts close)            */
 /* ------------------------------------------------------------------ */
 
 /**
- * Someone signed out of a ByTune account (a reinstall, a new computer) signs in with it once to get
+ * Someone signed out of a Ritmo account (a reinstall, a new computer) signs in with it once to get
  * their library back; the app then offers to move it to their Google Drive (MoveToDrive). No new
- * ByTune accounts are made here: a Google sign-in that doesn't have one is turned away (main.ts).
+ * Ritmo accounts are made here: a Google sign-in that doesn't have one is turned away (main.ts).
  */
 function OldAccountContent({ onBack, navigate }: { onBack: () => void; navigate: (s: Screen) => void }) {
   const [username, setUsername] = useState("");
@@ -303,10 +303,10 @@ function OldAccountContent({ onBack, navigate }: { onBack: () => void; navigate:
     setBusy(how);
     setError(null);
     try {
-      await (how === "password" ? window.bytune?.authSignIn(username.trim(), password) : window.bytune?.authSignInGoogle());
-      // Real work: the library comes down from ByTune's server before entry.
+      await (how === "password" ? window.ritmo?.authSignIn(username.trim(), password) : window.ritmo?.authSignInGoogle());
+      // Real work: the library comes down from Ritmo's server before entry.
       navigate("restoring");
-      await window.bytune?.syncNow().catch(() => undefined);
+      await window.ritmo?.syncNow().catch(() => undefined);
       await useSession.getState().refresh();
     } catch (err) {
       setError(friendlyError(err));
@@ -323,7 +323,7 @@ function OldAccountContent({ onBack, navigate }: { onBack: () => void; navigate:
     >
       <BackLink onClick={onBack} disabled={busy !== "none"} />
       <Title lede="Sign in with it one last time. Your library comes back, and then you can move it to your Google Drive.">
-        Bring back your ByTune library
+        Bring back your Ritmo library
       </Title>
       <div className="ob-fields">
         <Field
@@ -360,7 +360,7 @@ function OldAccountContent({ onBack, navigate }: { onBack: () => void; navigate:
           {busy === "google" ? <Spinner /> : <GoogleG className="w-[18px] h-[18px]" />} My account uses Google
         </button>
       </div>
-      <p className="ob-switch">New to ByTune? Go back and choose Continue with Google.</p>
+      <p className="ob-switch">New to Ritmo? Go back and choose Continue with Google.</p>
     </form>
   );
 }
@@ -386,7 +386,7 @@ function Way({
   icon: ReactNode;
   title: string;
   note: string;
-  /** The way ByTune suggests: its tile is the one white thing in the list. */
+  /** The way Ritmo suggests: its tile is the one white thing in the list. */
   main?: boolean;
   /** This way is under way: it stays bright while the others wait. */
   busy?: boolean;
@@ -431,7 +431,7 @@ function ChooseContent({ navigate }: { navigate: (s: Screen) => void }) {
     setError(null);
     try {
       // Resolves once the browser round trip is done and the library is in place (the window then reloads).
-      await window.bytune?.authSignInDrive();
+      await window.ritmo?.authSignInDrive();
       await useSession.getState().refresh();
     } catch (err) {
       setError(friendlyError(err));
@@ -478,14 +478,14 @@ function ChooseContent({ navigate }: { navigate: (s: Screen) => void }) {
         <ErrorNote msg={error} />
         {busy ? (
           <div className="ob-foot">
-            <button type="button" className={btnText} onClick={() => void window.bytune?.authCancelGoogle()}>
+            <button type="button" className={btnText} onClick={() => void window.ritmo?.authCancelGoogle()}>
               Cancel
             </button>
           </div>
         ) : (
           accountsOpen() && (
             <p className="ob-switch">
-              Had a ByTune account?{" "}
+              Had a Ritmo account?{" "}
               <button type="button" onClick={() => navigate("signin")} className="ob-link">
                 Bring your library
               </button>
@@ -512,7 +512,7 @@ function GuestNameContent({ onBack }: { onBack: () => void }) {
     setBusy(withName ? "name" : "skip");
     setError(null);
     try {
-      await window.bytune?.authContinueGuest(withName ? name : undefined);
+      await window.ritmo?.authContinueGuest(withName ? name : undefined);
       await useSession.getState().refresh();
     } catch (err) {
       setError(friendlyError(err));
@@ -531,7 +531,7 @@ function GuestNameContent({ onBack }: { onBack: () => void }) {
       <Title lede={`Everything stays on ${isMobile ? "this device" : "this computer"}. It isn't backed up.`}>
         What should we call you?
       </Title>
-      <DisplayNameField value={name} onChange={setName} hint="Shown around ByTune" autoFocus disabled={busy !== "none"} />
+      <DisplayNameField value={name} onChange={setName} hint="Shown around Ritmo" autoFocus disabled={busy !== "none"} />
       <ErrorNote msg={error} />
       <div className="ob-actions">
         <button type="submit" disabled={busy !== "none" || !!problem} className={btnPrimary}>
@@ -579,7 +579,7 @@ function ResumeContent({ onSignInInstead }: { onSignInInstead: () => void }) {
             setBusy(true);
             setError(null);
             try {
-              await window.bytune?.authContinueGuest();
+              await window.ritmo?.authContinueGuest();
               await useSession.getState().refresh();
             } catch (err) {
               setError(friendlyError(err));
@@ -641,9 +641,9 @@ function PickUsernameContent() {
     setBusy(true);
     setError(null);
     try {
-      await window.bytune?.authSetUsername(username.trim(), displayName);
+      await window.ritmo?.authSetUsername(username.trim(), displayName);
       // Username claimed: now pull/merge the account and enter.
-      await window.bytune?.syncNow().catch(() => undefined);
+      await window.ritmo?.syncNow().catch(() => undefined);
       await useSession.getState().refresh();
     } catch (err) {
       setError(friendlyError(err));
@@ -658,8 +658,8 @@ function PickUsernameContent() {
     setBusy(true);
     setError(null);
     try {
-      await window.bytune?.authSkipUsername(displayName);
-      await window.bytune?.syncNow().catch(() => undefined);
+      await window.ritmo?.authSkipUsername(displayName);
+      await window.ritmo?.syncNow().catch(() => undefined);
       await useSession.getState().refresh();
     } catch (err) {
       setError(friendlyError(err));
@@ -747,7 +747,7 @@ export function Onboarding({ initial }: { initial: Screen }) {
         <div className="ob-side">
           <h1 className="ob-brand" data-intro-target>
             <img src={brandLogo} alt="" aria-hidden className="ob-brand-mark" />
-            <img src={brandText} alt="ByTune" className="ob-brand-word" />
+            <img src={brandText} alt="Ritmo" className="ob-brand-word" />
           </h1>
           <main className="ob-column">
             <div

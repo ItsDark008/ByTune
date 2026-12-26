@@ -1,8 +1,8 @@
-//! Deep link handling for `bytune://` (cold launch + warm launch).
+//! Deep link handling for `ritmo://` (cold launch + warm launch).
 //!
 //! Supported links:
-//! - `bytune://room/CODE` -> stores pending room invite + emits `room:invite` to `main`.
-//! - `bytune://oauth/callback?code=...` -> validates strictly and forwards to sidecar `auth:oauthCallback`.
+//! - `ritmo://room/CODE` -> stores pending room invite + emits `room:invite` to `main`.
+//! - `ritmo://oauth/callback?code=...` -> validates strictly and forwards to sidecar `auth:oauthCallback`.
 
 use std::sync::Mutex;
 
@@ -36,16 +36,16 @@ impl DeepLinkState {
     }
 }
 
-/// Extracts a valid room code from a `bytune://room/CODE` URL (matching `src/lib/roomSync.ts`).
+/// Extracts a valid room code from a `ritmo://room/CODE` URL (matching `src/lib/roomSync.ts`).
 /// Room codes are 6 uppercase alphanumeric chars (excluding confusable I/O/0/1 in generation,
 /// accepting 4..=16 ASCII alphanumerics or hyphens for forward compatibility).
 pub fn parse_room_invite(raw: &str) -> Option<String> {
     let trimmed = raw.trim();
-    if !trimmed.to_ascii_lowercase().starts_with("bytune://room/") {
+    if !trimmed.to_ascii_lowercase().starts_with("ritmo://room/") {
         return None;
     }
     let parsed = Url::parse(trimmed).ok()?;
-    if parsed.scheme() != "bytune" {
+    if parsed.scheme() != "ritmo" {
         return None;
     }
     if parsed.host_str().map(|h| h.to_ascii_lowercase()).as_deref() != Some("room") {
@@ -67,8 +67,8 @@ pub fn parse_room_invite(raw: &str) -> Option<String> {
     }
 }
 
-/// Validates a `bytune://oauth/callback?code=...` URL before forwarding to Supabase auth.
-/// Enforces exact scheme (`bytune`), host (`oauth`), path (`/callback`), no URL fragment,
+/// Validates a `ritmo://oauth/callback?code=...` URL before forwarding to Supabase auth.
+/// Enforces exact scheme (`ritmo`), host (`oauth`), path (`/callback`), no URL fragment,
 /// and a non-empty `code` (or `error`) query parameter.
 pub fn validate_oauth_callback_url(raw: &str) -> Option<String> {
     let trimmed = raw.trim();
@@ -76,7 +76,7 @@ pub fn validate_oauth_callback_url(raw: &str) -> Option<String> {
         return None;
     }
     let parsed = Url::parse(trimmed).ok()?;
-    if parsed.scheme() != "bytune" {
+    if parsed.scheme() != "ritmo" {
         return None;
     }
     if parsed.host_str().map(|h| h.to_ascii_lowercase()).as_deref() != Some("oauth") {
@@ -97,7 +97,7 @@ pub fn validate_oauth_callback_url(raw: &str) -> Option<String> {
     Some(trimmed.to_string())
 }
 
-/// Processes any incoming `bytune://` deep link URL (from cold launch, warm launch, or macOS open-url).
+/// Processes any incoming `ritmo://` deep link URL (from cold launch, warm launch, or macOS open-url).
 pub fn handle_deep_link_url(app: &AppHandle, url: &str) {
     if let Some(code) = parse_room_invite(url) {
         let state = app.state::<AppState>();
@@ -117,7 +117,7 @@ pub fn handle_deep_link_url(app: &AppHandle, url: &str) {
                     .call("auth:oauthCallback", vec![Value::String(valid_oauth)])
                     .await
                 {
-                    eprintln!("[bytune] oauth callback failed: {err}");
+                    eprintln!("[ritmo] oauth callback failed: {err}");
                 }
             });
         }
@@ -140,22 +140,22 @@ mod tests {
 
     #[test]
     fn parses_valid_room_invite_urls() {
-        assert_eq!(parse_room_invite("bytune://room/ab3d9k"), Some("AB3D9K".to_string()));
-        assert_eq!(parse_room_invite("BYTUNE://room/XYZ-123/"), Some("XYZ123".to_string()));
-        assert_eq!(parse_room_invite("bytune://room/"), None);
-        assert_eq!(parse_room_invite("bytune://room/a/b"), None);
-        assert_eq!(parse_room_invite("https://bytune.space/room/AB3D9K"), None);
+        assert_eq!(parse_room_invite("ritmo://room/ab3d9k"), Some("AB3D9K".to_string()));
+        assert_eq!(parse_room_invite("RITMO://room/XYZ-123/"), Some("XYZ123".to_string()));
+        assert_eq!(parse_room_invite("ritmo://room/"), None);
+        assert_eq!(parse_room_invite("ritmo://room/a/b"), None);
+        assert_eq!(parse_room_invite("https://ritmo.space/room/AB3D9K"), None);
     }
 
     #[test]
     fn validates_oauth_callback_strictly() {
-        assert!(validate_oauth_callback_url("bytune://oauth/callback?code=abc123").is_some());
-        assert!(validate_oauth_callback_url("bytune://oauth/callback?error=access_denied").is_some());
+        assert!(validate_oauth_callback_url("ritmo://oauth/callback?code=abc123").is_some());
+        assert!(validate_oauth_callback_url("ritmo://oauth/callback?error=access_denied").is_some());
         // Reject fragments, wrong host/path, missing code, or foreign schemes
-        assert!(validate_oauth_callback_url("bytune://oauth/callback?code=abc#token=evil").is_none());
-        assert!(validate_oauth_callback_url("bytune://oauth/other?code=abc").is_none());
-        assert!(validate_oauth_callback_url("bytune://evil/callback?code=abc").is_none());
-        assert!(validate_oauth_callback_url("bytune://oauth/callback").is_none());
+        assert!(validate_oauth_callback_url("ritmo://oauth/callback?code=abc#token=evil").is_none());
+        assert!(validate_oauth_callback_url("ritmo://oauth/other?code=abc").is_none());
+        assert!(validate_oauth_callback_url("ritmo://evil/callback?code=abc").is_none());
+        assert!(validate_oauth_callback_url("ritmo://oauth/callback").is_none());
         assert!(validate_oauth_callback_url("https://oauth/callback?code=abc").is_none());
     }
 }

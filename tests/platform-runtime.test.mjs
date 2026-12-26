@@ -8,7 +8,7 @@ import { resolvePlatformInfo } from "../.test-build/platform.mjs";
 describe("Node PlatformRuntime", () => {
   it("handles sync and async filesystem operations", async () => {
     const rt = createNodeRuntime();
-    const dir = path.join(os.tmpdir(), `bytune-rt-test-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+    const dir = path.join(os.tmpdir(), `ritmo-rt-test-${Date.now()}-${Math.random().toString(36).slice(2)}`);
     const fileA = path.join(dir, "a.json");
     const fileB = path.join(dir, "b.json");
     try {
@@ -40,7 +40,7 @@ describe("Node PlatformRuntime", () => {
     const key = rt.crypto.randomBytes(32);
     assert.equal(key.length, 32);
 
-    const sha1 = rt.crypto.sha1Hex("bytune");
+    const sha1 = rt.crypto.sha1Hex("ritmo");
     assert.equal(sha1.length, 40);
     assert.match(sha1, /^[0-9a-f]{40}$/);
 
@@ -75,7 +75,7 @@ describe("Node PlatformRuntime", () => {
 
   it("supports sync and async gzip/gunzip roundtrip with maxOutputLength guard", async () => {
     const rt = createNodeRuntime();
-    const input = new TextEncoder().encode("ByTune cross-platform runtime test payload ".repeat(20));
+    const input = new TextEncoder().encode("Ritmo cross-platform runtime test payload ".repeat(20));
 
     const gzSync = rt.compression.gzipSync(input);
     const outSync = rt.compression.gunzipSync(gzSync);

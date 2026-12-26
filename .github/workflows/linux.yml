@@ -64,19 +64,19 @@ jobs:
       - name: Verify release secrets
         if: inputs.release
         env:
-          BYTUNE_DISCORD_CLIENT_ID: ${{ secrets.BYTUNE_DISCORD_CLIENT_ID }}
+          RITMO_DISCORD_CLIENT_ID: ${{ secrets.RITMO_DISCORD_CLIENT_ID }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
         run: |
-          [[ "$BYTUNE_DISCORD_CLIENT_ID" =~ ^[0-9]{17,20}$ ]] || { echo "Missing or invalid BYTUNE_DISCORD_CLIENT_ID"; exit 1; }
+          [[ "$RITMO_DISCORD_CLIENT_ID" =~ ^[0-9]{17,20}$ ]] || { echo "Missing or invalid RITMO_DISCORD_CLIENT_ID"; exit 1; }
           [ -n "$TAURI_SIGNING_PRIVATE_KEY" ] || { echo "Missing TAURI_SIGNING_PRIVATE_KEY"; exit 1; }
 
       - name: Build Node 24 SEA sidecar
         env:
-          BYTUNE_SUPABASE_URL: ${{ secrets.BYTUNE_SUPABASE_URL }}
-          BYTUNE_SUPABASE_KEY: ${{ secrets.BYTUNE_SUPABASE_KEY }}
-          BYTUNE_GOOGLE_CLIENT_ID: ${{ secrets.BYTUNE_GOOGLE_CLIENT_ID }}
-          BYTUNE_GOOGLE_CLIENT_SECRET: ${{ secrets.BYTUNE_GOOGLE_CLIENT_SECRET }}
-          BYTUNE_RELEASE: ${{ inputs.release && '1' || '' }}
+          RITMO_SUPABASE_URL: ${{ secrets.RITMO_SUPABASE_URL }}
+          RITMO_SUPABASE_KEY: ${{ secrets.RITMO_SUPABASE_KEY }}
+          RITMO_GOOGLE_CLIENT_ID: ${{ secrets.RITMO_GOOGLE_CLIENT_ID }}
+          RITMO_GOOGLE_CLIENT_SECRET: ${{ secrets.RITMO_GOOGLE_CLIENT_SECRET }}
+          RITMO_RELEASE: ${{ inputs.release && '1' || '' }}
         run: node scripts/build-sidecar.mjs
 
       - name: Rust tests
@@ -86,7 +86,7 @@ jobs:
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ inputs.release && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ inputs.release && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
-          BYTUNE_DISCORD_CLIENT_ID: ${{ secrets.BYTUNE_DISCORD_CLIENT_ID }}
+          RITMO_DISCORD_CLIENT_ID: ${{ secrets.RITMO_DISCORD_CLIENT_ID }}
         run: npx tauri build ${{ inputs.release && ' ' || '--no-sign' }}
 
       - name: Collect packages
@@ -136,8 +136,8 @@ jobs:
           # -d: the dependencies are pacman's to check, when it installs the package.
           (cd pkg && runuser -u tester -- makepkg -d)
           pacman -U --noconfirm --disable-sandbox pkg/*.pkg.tar.zst
-          pacman -Qi bytune-bin
-          ldd /usr/bin/bytune | grep "not found" && exit 1 || true
+          pacman -Qi ritmo-bin
+          ldd /usr/bin/ritmo | grep "not found" && exit 1 || true
 
       - name: Start it
         run: |
@@ -150,10 +150,10 @@ jobs:
             [ "${PIPESTATUS[0]}" = 0 ] || { failed=1; tail -n 60 "smoke-$1.txt" "smoke/$1/app.log"; }
             echo "::endgroup::"
           }
-          run package-kwin-mp3 kwin mp3 bytune
-          run package-kwin-opus kwin opus bytune
-          run package-kwin-m4a kwin m4a bytune
-          run package-x11 x11 flac bytune
+          run package-kwin-mp3 kwin mp3 ritmo
+          run package-kwin-opus kwin opus ritmo
+          run package-kwin-m4a kwin m4a ritmo
+          run package-x11 x11 flac ritmo
           run appimage-kwin kwin m4a "$PWD"/packages/*.AppImage
           run appimage-x11 x11 opus "$PWD"/packages/*.AppImage
           exit $failed
@@ -211,7 +211,7 @@ jobs:
           mkdir -p smoke && chown tester smoke
           failed=0
           for mode in x11 wayland; do
-            runuser -u tester -- env SMOKE_FORMAT=opus scripts/linux-smoke.sh $mode smoke/$mode bytune 2>&1 | tee smoke-$mode.txt | grep -E "^(ok|FAIL)"
+            runuser -u tester -- env SMOKE_FORMAT=opus scripts/linux-smoke.sh $mode smoke/$mode ritmo 2>&1 | tee smoke-$mode.txt | grep -E "^(ok|FAIL)"
             [ "${PIPESTATUS[0]}" = 0 ] || { failed=1; tail -n 60 smoke-$mode.txt smoke/$mode/app.log; }
           done
           exit $failed

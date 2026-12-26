@@ -18,7 +18,7 @@ import { build } from "esbuild";
 const require = createRequire(import.meta.url);
 
 async function loadLocalLibrary({ parseFile, countReads = false } = {}) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bytune-lib-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ritmo-lib-"));
   const store = new Map();
   let reads = 0;
   const persistMock = {
@@ -51,7 +51,7 @@ async function loadLocalLibrary({ parseFile, countReads = false } = {}) {
   globalThis.__electronStub = electronStub;
   globalThis.__persistStub = persistMock;
   globalThis.__parseStub = { parseFile: parseFile ?? (async () => ({ common: {}, format: { duration: 120 } })) };
-  const outfile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "bytune-lib-bundle-")), "local-library.cjs");
+  const outfile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "ritmo-lib-bundle-")), "local-library.cjs");
   fs.writeFileSync(outfile, outputFiles[0].text);
   const api = require(outfile);
   return {

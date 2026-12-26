@@ -1,6 +1,6 @@
 /**
  * Spotify's icon, exactly as Spotify's own embed page draws it, marking what comes from a
- * connected Spotify account. Drawn in Spotify's green on ByTune's dark surfaces, unaltered.
+ * connected Spotify account. Drawn in Spotify's green on Ritmo's dark surfaces, unaltered.
  */
 export const SPOTIFY_GREEN = "#1ED760";
 

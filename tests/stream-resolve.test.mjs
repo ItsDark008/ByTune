@@ -187,7 +187,7 @@ test("retryStream forgets every variant of that song and nothing of the others",
 
 test("a download always resolves a fresh URL, even when an earlier download cached one", async () => {
   const { downloads, s } = await load();
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bytune-dl-fresh-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ritmo-dl-fresh-"));
   try {
     const done = [];
     downloads.addDownloadListener((e) => {
@@ -230,7 +230,7 @@ async function settled(events, ms = 8000) {
 
 test("a download cut off mid-file resumes from its bytes on disk, on a fresh URL", async () => {
   const { downloads, s } = await load({ offered: [140] });
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bytune-dl-resume-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ritmo-dl-resume-"));
   try {
     const events = [];
     downloads.addDownloadListener((e) => events.push(e));
@@ -249,7 +249,7 @@ test("a download cut off mid-file resumes from its bytes on disk, on a fresh URL
 
 test("cancelling a running download deletes its partial file", async () => {
   const { downloads, s } = await load({ offered: [140] });
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bytune-dl-cancel-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ritmo-dl-cancel-"));
   try {
     const events = [];
     downloads.addDownloadListener((e) => events.push(e));

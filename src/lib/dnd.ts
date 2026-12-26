@@ -14,10 +14,10 @@ import { useEffect, useRef, useState } from "react";
 import type { Album, Track } from "../types";
 import { upgradeArtwork } from "./artwork";
 
-export const TRACK_MIME = "application/x-bytune-track";
-export const PLAYLIST_MIME = "application/x-bytune-playlist";
-export const ARTIST_MIME = "application/x-bytune-artist";
-export const ALBUM_MIME = "application/x-bytune-album";
+export const TRACK_MIME = "application/x-ritmo-track";
+export const PLAYLIST_MIME = "application/x-ritmo-playlist";
+export const ARTIST_MIME = "application/x-ritmo-artist";
+export const ALBUM_MIME = "application/x-ritmo-album";
 
 export interface PlaylistPayload {
   /** YouTube playlist id (VL prefix optional) */
@@ -324,7 +324,7 @@ export function useDrag(
   useEffect(
     () => () => {
       if (suppressTimer.current !== null) window.clearTimeout(suppressTimer.current);
-      if (active.current) document.body.classList.remove("bytune-dragging");
+      if (active.current) document.body.classList.remove("ritmo-dragging");
     },
     [],
   );
@@ -335,7 +335,7 @@ export function useDrag(
       window.clearTimeout(suppressTimer.current);
       suppressTimer.current = null;
     }
-    document.body.classList.remove("bytune-dragging");
+    document.body.classList.remove("ritmo-dragging");
   };
 
   return {
@@ -369,7 +369,7 @@ export function useDrag(
         fromPlaylist = ("track" in payload && payload.fromPlaylist) || null;
         suppressClick.current = true;
         active.current = true;
-        document.body.classList.add("bytune-dragging");
+        document.body.classList.add("ritmo-dragging");
         setDragging(true);
       },
       onDragEnd: () => {
@@ -383,7 +383,7 @@ export function useDrag(
         // deliberate click is never eaten.
         if (suppressTimer.current !== null) window.clearTimeout(suppressTimer.current);
         suppressTimer.current = window.setTimeout(clearSuppress, 250);
-        document.body.classList.remove("bytune-dragging");
+        document.body.classList.remove("ritmo-dragging");
       },
       onClickCapture: (e) => {
         if (!suppressClick.current) return;

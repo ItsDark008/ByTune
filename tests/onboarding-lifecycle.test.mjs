@@ -38,7 +38,7 @@ async function mount(initial, api, session = {}) {
   globalThis.window = dom.window;
   globalThis.document = dom.window.document;
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-  window.bytune = api;
+  window.ritmo = api;
   let refreshes = 0;
   globalThis.__refresh = async () => { refreshes++; };
   const root = createRoot(document.getElementById("root"));
@@ -114,9 +114,9 @@ test("the first screen lists every way in, each named by its title and saying wh
       assert.ok(h.button(name), `${name} is there`);
       assert.match(h.description(name), says, `${name} says what it means`);
     }
-    assert.equal(h.button("Create an account"), undefined, "no new ByTune accounts");
+    assert.equal(h.button("Create an account"), undefined, "no new Ritmo accounts");
     await h.click("Bring your library");
-    assert.match(document.querySelector("h2")?.textContent ?? "", /Bring back your ByTune library/);
+    assert.match(document.querySelector("h2")?.textContent ?? "", /Bring back your Ritmo library/);
     assert.ok(h.button("Back"), "a form step leads back to the ways in");
     await h.click("Back");
     assert.ok(h.button("Continue with Google"), "and it does");
@@ -144,7 +144,7 @@ test("Continue with Google waits for the browser, can be cancelled, and says wha
   } finally { await h.close(); }
 });
 
-test("an old ByTune account signs in once with its username, and its library comes back", async () => {
+test("an old Ritmo account signs in once with its username, and its library comes back", async () => {
   const events = [];
   const h = await mount("signin", {
     authSignIn: async (...args) => { events.push(["signIn", ...args]); },
@@ -162,11 +162,11 @@ test("an old ByTune account signs in once with its username, and its library com
 
 test("an old account that signs in with Google: one that doesn't exist is turned away with main's words", async () => {
   const h = await mount("signin", {
-    authSignInGoogle: async () => { throw new Error("Error invoking remote method 'auth:signInGoogle': Error: No ByTune account uses that Google account. Go back and choose Continue with Google."); },
+    authSignInGoogle: async () => { throw new Error("Error invoking remote method 'auth:signInGoogle': Error: No Ritmo account uses that Google account. Go back and choose Continue with Google."); },
   });
   try {
     await h.click("My account uses Google");
-    assert.equal(document.querySelector("[role=alert]")?.textContent, "No ByTune account uses that Google account. Go back and choose Continue with Google.");
+    assert.equal(document.querySelector("[role=alert]")?.textContent, "No Ritmo account uses that Google account. Go back and choose Continue with Google.");
     assert.equal(h.button("My account uses Google").disabled, false);
   } finally { await h.close(); }
 });

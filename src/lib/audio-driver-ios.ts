@@ -1,6 +1,6 @@
 /**
  * iOS / iPadOS / Android `AudioDeckDriver` bridging `src/lib/audio.ts` to the native
- * Tauri v2 plugin `tauri-plugin-bytune-audio` (`AVAudioEngine`, `AudioFileStream`,
+ * Tauri v2 plugin `tauri-plugin-ritmo-audio` (`AVAudioEngine`, `AudioFileStream`,
  * `AVAudioUnitEQ`, `MPNowPlayingInfoCenter`, `MPRemoteCommandCenter`, `AVRoutePickerView`).
  *
  * Also appends `&pcm=1` for local `.ogg` / `.opus` / `.webm` tracks routed through
@@ -29,7 +29,7 @@ import type {
   QueueWindowItem,
 } from "./audio-driver";
 
-const PLUGIN_PREFIX = "plugin:bytune-audio|";
+const PLUGIN_PREFIX = "plugin:ritmo-audio|";
 const PCM_FALLBACK_EXTS = /\.(ogg|oga|opus|webm)(\?|&|$)/i;
 
 /** Commands reach the plugin side by side: sent one at a time, a play can't overtake the load before it. */
@@ -47,7 +47,7 @@ function invokeAudio<T = unknown>(cmd: string, args?: Record<string, unknown>): 
  */
 export function normalizeIosStreamUrl(url: string, localExtHint?: string): string {
   if (!url) return "";
-  if (url.includes("pcm=1") || window.__BYTUNE_RUNTIME__?.platform === "android") return url;
+  if (url.includes("pcm=1") || window.__RITMO_RUNTIME__?.platform === "android") return url;
   const isLocalProxy = /[?&]lid=/.test(url);
   if (!isLocalProxy) return url;
   const needsPcm =
@@ -253,7 +253,7 @@ export function createIosAudioDeckDriver(): AudioDeckDriver {
 
   trackUnlisten(
     listen<{ deck: number; currentTime: number; duration: number; bufferedFraction?: number }>(
-      "bytune-audio://timeupdate",
+      "ritmo-audio://timeupdate",
       ({ payload }) => {
         if (!payload) return;
         const m = getMirror(payload.deck);
@@ -297,7 +297,7 @@ export function createIosAudioDeckDriver(): AudioDeckDriver {
 
   trackUnlisten(
     listen<{ deck: number; state: "playing" | "waiting" | "stalled" | "paused" | "ended" | "ready" }>(
-      "bytune-audio://state",
+      "ritmo-audio://state",
       ({ payload }) => {
         if (!payload) return;
         const m = getMirror(payload.deck);
@@ -342,7 +342,7 @@ export function createIosAudioDeckDriver(): AudioDeckDriver {
   );
 
   trackUnlisten(
-    listen<{ deck: number; code?: number; message?: string }>("bytune-audio://error", ({ payload }) => {
+    listen<{ deck: number; code?: number; message?: string }>("ritmo-audio://error", ({ payload }) => {
       if (!payload) return;
       console.warn(
         `[audio-driver-ios] deck ${payload.deck} error (code=${payload.code ?? 2}): ${payload.message ?? "unknown"}`
@@ -357,7 +357,7 @@ export function createIosAudioDeckDriver(): AudioDeckDriver {
 
   trackUnlisten(
     listen<{ action: NativeMediaAction["action"]; seekTime?: number }>(
-      "bytune-audio://remote-command",
+      "ritmo-audio://remote-command",
       ({ payload }) => {
         if (!payload?.action) return;
         const ev: NativeMediaAction = { action: payload.action, seekTime: payload.seekTime };
@@ -367,14 +367,14 @@ export function createIosAudioDeckDriver(): AudioDeckDriver {
   );
 
   trackUnlisten(
-    listen("bytune-audio://route-unplug", () => {
+    listen("ritmo-audio://route-unplug", () => {
       const ev: NativeMediaAction = { action: "route-unplug" };
       for (const cb of [...actionListeners]) cb(ev);
     })
   );
 
   trackUnlisten(
-    listen<{ phase: "began" | "ended"; shouldResume?: boolean }>("bytune-audio://interruption", ({ payload }) => {
+    listen<{ phase: "began" | "ended"; shouldResume?: boolean }>("ritmo-audio://interruption", ({ payload }) => {
       if (!payload) return;
       const ev: NativeMediaAction =
         payload.phase === "began"
@@ -385,7 +385,7 @@ export function createIosAudioDeckDriver(): AudioDeckDriver {
   );
 
   trackUnlisten(
-    listen<BackgroundAdvancedEvent>("bytune-audio://background-advanced", ({ payload }) => {
+    listen<BackgroundAdvancedEvent>("ritmo-audio://background-advanced", ({ payload }) => {
       if (!payload?.trackId) return;
       for (const cb of [...bgAdvanceListeners]) cb(payload);
     })

@@ -40,7 +40,7 @@ test("the tray menu: open, Play or Pause as it stands, next, previous, quit, eac
   };
   const paused = buildTrayMenu({ playing: false, shuffle: false, repeat: "off" }, wiring);
   const items = paused.filter((i) => i.type !== "separator");
-  assert.deepEqual(items.map((i) => i.label), ["Open ByTune", "Play", "Next", "Previous", "Quit ByTune"]);
+  assert.deepEqual(items.map((i) => i.label), ["Open Ritmo", "Play", "Next", "Previous", "Quit Ritmo"]);
   assert.equal(buildTrayMenu({ playing: true, shuffle: false, repeat: "off" }, wiring)[2].label, "Pause");
   for (const item of items) item.click();
   assert.deepEqual(calls, ["show", "command:play-pause", "command:next", "command:previous", "quit"]);

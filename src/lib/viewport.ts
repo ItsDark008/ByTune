@@ -1,5 +1,5 @@
 /**
- * Responsive viewport classification for ByTune's adaptive shell:
+ * Responsive viewport classification for Ritmo's adaptive shell:
  *   - `compact`  (< 700px): iPhone Portrait, iPad Slide Over (320px), Split View 1/3
  *   - `medium`   (700..expandedMin-1): iPad Portrait, iPad Mini, Split View 1/2, iPhone Landscape
  *   - `expanded` (>= expandedMin): Desktop Windows (>= 1000px), iPad Landscape (>= 1080px)

@@ -1,19 +1,19 @@
 /** Typed access to the preload bridge, with a friendly error in plain-browser dev. */
-import type { ByTuneApi } from "../shared/api";
+import type { RitmoApi } from "../shared/api";
 
 declare global {
   interface Window {
-    bytune?: ByTuneApi;
+    ritmo?: RitmoApi;
   }
 }
 
 export function hasBridge(): boolean {
-  return typeof window !== "undefined" && !!window.bytune;
+  return typeof window !== "undefined" && !!window.ritmo;
 }
 
-export function requireBridge(): ByTuneApi {
-  if (typeof window === "undefined" || !window.bytune) {
-    throw new Error("Not running inside the ByTune desktop shell.");
+export function requireBridge(): RitmoApi {
+  if (typeof window === "undefined" || !window.ritmo) {
+    throw new Error("Not running inside the Ritmo desktop shell.");
   }
-  return window.bytune;
+  return window.ritmo;
 }

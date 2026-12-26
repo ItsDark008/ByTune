@@ -214,7 +214,7 @@ export function ArtistView({ artistId }: { artistId: string }) {
     if (!name) return;
     let cancelled = false;
     const resolve = async () => {
-      const result = await window.bytune?.getArtistArtwork?.(name, animate);
+      const result = await window.ritmo?.getArtistArtwork?.(name, animate);
       if (!result || cancelled) return null;
       const [still, wordmark] = await Promise.all([decodeArtwork(result.still), decodeArtwork(result.wordmark)]);
       return { still, wordmark, motion: still ? result.motion : null };
@@ -229,7 +229,7 @@ export function ArtistView({ artistId }: { artistId: string }) {
     let cancelled = false;
     setState(null);
     setError(null);
-    window.bytune
+    window.ritmo
       ?.getArtist(artistId, true)
       .then((res) => {
         if (!cancelled) setState(res as ArtistPageData);

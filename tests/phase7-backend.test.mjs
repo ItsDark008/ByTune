@@ -19,7 +19,7 @@ const row = (store_name, payload) => ({ store_name, payload, updated_at: "2026-0
 // Actual main IPC handlers, auth, transition, persistence, validation and sync.
 // Only Electron, the SDK transport, and unrelated main-process services are replaced.
 function fixture() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bytune-phase7-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ritmo-phase7-"));
   const handlers = new Map(), modules = new Map(), events = [], calls = [], uploads = [], spotifyCalls = [], roomCalls = [], names = new Map();
   let rows = [], user = "A", expired = false, authChanged, failUpload, failWrite, statsNotify = () => {};
   const sdk = {
@@ -92,7 +92,7 @@ function fixture() {
       module, exports: module.exports, console, Buffer, URL, setTimeout, clearTimeout,
       crypto: globalThis.crypto, TextEncoder, TextDecoder,
       // A stand-in Supabase project (config.ts reads it from the build): the SDK is stubbed above.
-      process: { env: { BYTUNE_SUPABASE_URL: "https://bytune-test.invalid", BYTUNE_SUPABASE_KEY: "sb_publishable_test", BYTUNE_SIDECAR_TEST: "1" }, on() {}, version: process.version, pid: process.pid, stderr: process.stderr, stdout: process.stdout, stdin: process.stdin },
+      process: { env: { RITMO_SUPABASE_URL: "https://ritmo-test.invalid", RITMO_SUPABASE_KEY: "sb_publishable_test", RITMO_SIDECAR_TEST: "1" }, on() {}, version: process.version, pid: process.pid, stderr: process.stderr, stdout: process.stdout, stdin: process.stdin },
       require(name) {
         if (name === "../host" || name === "./host") return host;
         if (name === "fs" || name === "node:fs") return fakeFs;
@@ -247,7 +247,7 @@ test("liked songs from this computer never upload; Liked Songs syncs without the
     assert.deepEqual(uploaded.map((t) => t.id), ["yt1", "yt2"], "the song from this computer stays here");
 
     // The account's copy replaces the library (a restore): another device liked yt9, and an older
-    // ByTune on another computer uploaded one of that computer's songs.
+    // Ritmo on another computer uploaded one of that computer's songs.
     const remote = library("remote");
     remote.state.liked = [track("yt9"), track("yt1"), track("local:elsewhere"), track("yt2")];
     h.rows([row("library", remote)]);

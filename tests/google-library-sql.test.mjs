@@ -1,7 +1,7 @@
 /**
  * supabase/migrations/0007-google-account-has-library.sql on real Postgres (PGlite), after the base
  * schema, with stand-ins for what Supabase provides (the anon/authenticated roles, auth.users and
- * auth.identities). Asked as a signed-out request, the way ByTune asks it before any sign-in.
+ * auth.identities). Asked as a signed-out request, the way Ritmo asks it before any sign-in.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -43,7 +43,7 @@ async function database() {
   await user(WITH_LIBRARY, "google", "1001", ["library", "settings"]);
   await user(EMPTY, "google", "1002", []);
   await user(BY_PASSWORD, "email", "1003", ["library"]);
-  /** A signed-out request (the anon role), as ByTune makes it before signing in. */
+  /** A signed-out request (the anon role), as Ritmo makes it before signing in. */
   const signedOut = async (sql, params = []) => {
     await db.exec("set role anon");
     try {

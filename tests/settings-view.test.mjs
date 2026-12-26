@@ -19,7 +19,7 @@ import React, { act } from "react";
 const environment = new JSDOM("<div></div>", { url: "http://localhost" });
 globalThis.window = environment.window;
 globalThis.document = environment.window.document;
-globalThis.bytune = { readData: async () => null, writeData: async () => undefined };
+globalThis.ritmo = { readData: async () => null, writeData: async () => undefined };
 const { createRoot } = await import("react-dom/client");
 
 const require = createRequire(import.meta.url);
@@ -57,9 +57,9 @@ async function mount(session = ACCOUNT, view = { name: "settings" }, panelRead) 
   globalThis.window = dom.window;
   globalThis.document = dom.window.document;
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-  window.bytune = {
-    ...globalThis.bytune,
-    readData: (name) => name === "panel-layout" && panelRead ? panelRead : globalThis.bytune.readData(name),
+  window.ritmo = {
+    ...globalThis.ritmo,
+    readData: (name) => name === "panel-layout" && panelRead ? panelRead : globalThis.ritmo.readData(name),
     syncStatus: async () => ({ lastSyncAt: Date.UTC(2026, 10, 4, 18, 7), state: "idle", lastError: null }),
     localLibrary: async () => ({ folders: [] }),
     versions: { app: "1.0.1", electron: "", chrome: "" },
@@ -343,7 +343,7 @@ const EVERY_SETTING = [
   "Synced lyrics", "Blur unfocused lyrics", "Romanized lyrics", "Lyrics timing",
   "Reduce animation", "Reduce dynamic blur", "Liquid glass", "Full-screen cover art", "Animated cover art", "Legacy mesh gradient", "Hide volume bar",
   "Local music folders", "Add a folder", "Rescan library", "Filter non-music audio", "Download folder", "Download quality", "Export compatible downloads",
-  "Replay", "Export data", "Import data", "Reset app data", "ByTune on GitHub",
+  "Replay", "Export data", "Import data", "Reset app data", "Ritmo on GitHub",
 ];
 
 test("the search finds every setting by its name, in whichever category it lives", async () => {
@@ -411,7 +411,7 @@ test("no button anywhere in Settings trails off in dots; About shows the brand, 
       for (const b of h.$$(".st-btn, .st-chip")) assert.ok(!/(…|\.\.\.)$/.test(b.textContent.trim()), `${label}: "${b.textContent}"`);
     }
     const about = h.$(".st-about");
-    assert.ok(about.querySelector("img[alt='ByTune']"), "the wordmark");
+    assert.ok(about.querySelector("img[alt='Ritmo']"), "the wordmark");
     assert.equal(about.querySelector(".st-about-version").textContent, "Version 1.0.1");
     assert.match(about.querySelector(".st-about-meta").textContent, /Free and open source under GPL-3\.0/);
   } finally {
@@ -450,7 +450,7 @@ test("a Drive account's card shows its Google address, and Sync offers a sync no
   }
 });
 
-test("an account still on ByTune's server is offered the move, with the day accounts close", async () => {
+test("an account still on Ritmo's server is offered the move, with the day accounts close", async () => {
   const h = await mount({ mode: "account", kind: "supabase", moveBy: "2027-02-15", username: "rishi", displayName: "Rishi", loaded: true });
   try {
     const row = h.$$("[data-setting-row]").find((r) => r.querySelector(".st-row-title")?.textContent === "Move to Google Drive");
@@ -481,11 +481,11 @@ test("the move card shows main's own words, without Electron's wrapper or the er
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
   let attempts = 0;
   let closed = 0;
-  window.bytune = {
-    ...globalThis.bytune,
+  window.ritmo = {
+    ...globalThis.ritmo,
     authMoveToDrive: async () => {
       attempts++;
-      throw new Error("Error invoking remote method 'auth:moveToDrive': GoogleAuthError: Google sign-in isn't set up in this build of ByTune.");
+      throw new Error("Error invoking remote method 'auth:moveToDrive': GoogleAuthError: Google sign-in isn't set up in this build of Ritmo.");
     },
   };
   useSession.setState({ mode: "account", kind: "supabase", moveBy: "2027-02-15", email: null, username: "rishi", displayName: "Rishi", loaded: true });
@@ -496,7 +496,7 @@ test("the move card shows main's own words, without Electron's wrapper or the er
     assert.match(document.getElementById("mv-lede").textContent, /retiring usernames and passwords/);
     await act(async () => { button("Continue with Google").click(); await new Promise((r) => setTimeout(r, 10)); });
     assert.equal(attempts, 1);
-    assert.equal(document.querySelector("[role=alert]")?.textContent, "Google sign-in isn't set up in this build of ByTune.");
+    assert.equal(document.querySelector("[role=alert]")?.textContent, "Google sign-in isn't set up in this build of Ritmo.");
     assert.equal(button("Continue with Google").disabled, false, "it can be tried again");
     await act(async () => button("Not now").click());
     assert.equal(closed, 1);
@@ -509,7 +509,7 @@ test("the move card shows main's own words, without Electron's wrapper or the er
 test("a Settings action that fails says main's own words", async () => {
   const h = await mount({ mode: "account", kind: "drive", userId: "google:1001", email: "alice@example.com", username: null, displayName: "Alice", googleSignInNeeded: false, moveBy: undefined, loaded: true });
   try {
-    window.bytune.syncNow = async () => {
+    window.ritmo.syncNow = async () => {
       throw new Error("Error invoking remote method 'sync:now': GoogleAuthError: Your Google sign-in has expired. Sign in again to keep syncing.");
     };
     await h.press(h.$$(".st-btn").find((b) => b.textContent === "Sync now"));

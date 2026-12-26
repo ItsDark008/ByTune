@@ -99,13 +99,13 @@ async function fetchChallengeFromHomepage(): Promise<ChallengeData | undefined> 
 
     const attMatch = pageHtml.match(/window\.ytAtN\(\s*({[\s\S]*?})\s*\)/);
     if (!attMatch) {
-      console.warn("[bytune] homepage challenge: no ytAtN payload");
+      console.warn("[ritmo] homepage challenge: no ytAtN payload");
       return undefined;
     }
     const attData: any = (parseLooseJSON as any)(attMatch[1]);
     const bgChallenge = attData?.R?.bgChallenge;
     if (!bgChallenge?.program || !bgChallenge?.globalName) {
-      console.warn("[bytune] homepage challenge: missing program/globalName");
+      console.warn("[ritmo] homepage challenge: missing program/globalName");
       return undefined;
     }
 
@@ -115,7 +115,7 @@ async function fetchChallengeFromHomepage(): Promise<ChallengeData | undefined> 
       bgChallenge?.interpreterJavascript?.privateDoNotAccessOrElseSafeScriptWrappedValue;
     if (!interpreterJS) {
       if (!interpreterUrlWrapped) {
-        console.warn("[bytune] homepage challenge: no interpreter available");
+        console.warn("[ritmo] homepage challenge: no interpreter available");
         return undefined;
       }
       const jsRes = await fetch(`https:${interpreterUrlWrapped}`, {
@@ -132,7 +132,7 @@ async function fetchChallengeFromHomepage(): Promise<ChallengeData | undefined> 
       ytcfg,
     };
   } catch (err) {
-    console.warn("[bytune] homepage challenge fetch failed:", err instanceof Error ? err.message : err);
+    console.warn("[ritmo] homepage challenge fetch failed:", err instanceof Error ? err.message : err);
     return undefined;
   }
 }
@@ -173,7 +173,7 @@ async function fetchChallengeFromAttGet(): Promise<ChallengeData | undefined> {
       ytcfg: null,
     };
   } catch (err) {
-    console.warn("[bytune] att/get challenge failed:", err instanceof Error ? err.message : err);
+    console.warn("[ritmo] att/get challenge failed:", err instanceof Error ? err.message : err);
     return undefined;
   }
 }
@@ -203,7 +203,7 @@ async function mintWithChallenge(challenge: ChallengeData, visitorData: string):
     const webPoSignalOutput: any[] = [];
     const botguardResponse = await botguard.snapshot({ webPoSignalOutput } as any, 20000);
     console.log(
-      `[bytune] BotGuard snapshot: len=${String(botguardResponse ?? "").length} head=${String(botguardResponse ?? "").slice(0, 200)}`
+      `[ritmo] BotGuard snapshot: len=${String(botguardResponse ?? "").length} head=${String(botguardResponse ?? "").slice(0, 200)}`
     );
     if (!botguardResponse) throw new Error("BotGuard snapshot returned nothing");
 
@@ -264,7 +264,7 @@ export async function mintPoTokenPlatform(visitorData: string): Promise<string |
   } catch (err) {
     if (challenge.ytcfg) {
       console.warn(
-        "[bytune] homepage-challenge mint failed, retrying with att/get:",
+        "[ritmo] homepage-challenge mint failed, retrying with att/get:",
         err instanceof Error ? err.message : err
       );
       const fallback = await fetchChallengeFromAttGet();

@@ -82,7 +82,7 @@ if (typeof globalThis.localStorage === "undefined") {
   };
 }
 let streamCalls = [];
-globalThis.window.bytune = {
+globalThis.window.ritmo = {
   getStreamUrl: async (id, forceRotate) => {
     streamCalls.push({ id, forceRotate });
     return `http://127.0.0.1:45678/?id=${id}${forceRotate ? "&retry=1" : ""}`;

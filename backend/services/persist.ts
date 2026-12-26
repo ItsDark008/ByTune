@@ -299,6 +299,6 @@ export function migrateLegacyData(): void {
       return;
     }
   } catch (err) {
-    console.warn("[bytune] legacy data migration failed:", err);
+    console.warn("[ritmo] legacy data migration failed:", err);
   }
 }

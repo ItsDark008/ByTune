@@ -22,7 +22,7 @@ globalThis.ResizeObserver = class {
   observe() { observers.add(this); }
   disconnect() { observers.delete(this); }
 };
-window.bytune = { readData: async () => null, writeData: async () => {} };
+window.ritmo = { readData: async () => null, writeData: async () => {} };
 // jsdom has no pointer capture; the shell only needs it to exist.
 const captures = new Set();
 window.HTMLElement.prototype.setPointerCapture = (id) => captures.add(id);
@@ -50,7 +50,7 @@ async function mount({ widths = { library: 400, nowPlaying: 400 }, width = 1904,
   let finishRead;
   const ready = new Promise((resolve) => { finishRead = resolve; });
   if (!delayed) finishRead();
-  window.bytune = {
+  window.ritmo = {
     readData: async () => { await ready; return { state: { widths }, version: 0 }; },
     writeData: async () => { writes++; },
   };

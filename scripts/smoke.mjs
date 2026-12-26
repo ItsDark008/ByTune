@@ -5,7 +5,7 @@
  *     more seconds with no main-process exception.
  *   - FAIL: a main-process error/module-resolution failure, or no marker
  *     within the timeout.
- * BYTUNE_ALLOW_MULTI=1 so a running ByTune instance never blocks the run.
+ * RITMO_ALLOW_MULTI=1 so a running Ritmo instance never blocks the run.
  * The process tree is killed afterwards (taskkill /T on Windows).
  */
 import { spawn } from "node:child_process";
@@ -26,15 +26,15 @@ if (!existsSync(electronBin)) {
 }
 
 // Run against a throwaway profile — the smoke test must never touch the
-// developer's or user's real ByTune data (same isolation as gui-launcher).
-const profile = mkdtempSync(path.join(os.tmpdir(), "bytune-smoke-"));
+// developer's or user's real Ritmo data (same isolation as gui-launcher).
+const profile = mkdtempSync(path.join(os.tmpdir(), "ritmo-smoke-"));
 const child = spawn(electronBin, [path.join("scripts", "gui-launcher.cjs")], {
   cwd: root,
   env: {
     ...process.env,
-    BYTUNE_ALLOW_MULTI: "1",
+    RITMO_ALLOW_MULTI: "1",
     ELECTRON_ENABLE_LOGGING: "1",
-    BYTUNE_GUI_PROFILE: profile,
+    RITMO_GUI_PROFILE: profile,
   },
   stdio: ["ignore", "pipe", "pipe"],
 });
@@ -45,12 +45,12 @@ child.stdout.on("data", (d) => (out += d.toString()));
 child.stderr.on("data", (d) => (out += d.toString()));
 child.on("exit", (code) => (exited = code ?? -1));
 
-const MARKER = "[bytune] stream proxy on 127.0.0.1:";
+const MARKER = "[ritmo] stream proxy on 127.0.0.1:";
 const FAILURE_MARKERS = [
   "Cannot find module",
   "A JavaScript error occurred in the main process",
-  "[bytune] uncaught exception",
-  "[bytune] unhandled rejection",
+  "[ritmo] uncaught exception",
+  "[ritmo] unhandled rejection",
 ];
 
 const tail = (lines) => out.split(/\r?\n/).slice(-lines).join("\n");

@@ -29,7 +29,7 @@ async function loadRpcChannels() {
   const module = { exports: {} };
   vm.runInNewContext(code, {
     module, exports: module.exports, console, URL, Buffer, __dirname: root,
-    process: { env: { BYTUNE_SIDECAR_TEST: "1" }, on() {}, platform: "win32", version: process.version, pid: process.pid, stderr: process.stderr, stdout: process.stdout, stdin: process.stdin },
+    process: { env: { RITMO_SIDECAR_TEST: "1" }, on() {}, platform: "win32", version: process.version, pid: process.pid, stderr: process.stderr, stdout: process.stdout, stdin: process.stdin },
     require(name) {
       if (name === "./host") return {
         getHostPath: () => path.join(root, "userdata"),
