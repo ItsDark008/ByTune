@@ -144,7 +144,7 @@ mod tests {
         assert_eq!(parse_room_invite("RITMO://room/XYZ-123/"), Some("XYZ123".to_string()));
         assert_eq!(parse_room_invite("ritmo://room/"), None);
         assert_eq!(parse_room_invite("ritmo://room/a/b"), None);
-        assert_eq!(parse_room_invite("https://ritmo.space/room/AB3D9K"), None);
+        assert_eq!(parse_room_invite("https://example.com/room/AB3D9K"), None);
     }
 
     #[test]

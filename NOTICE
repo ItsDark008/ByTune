@@ -1,16 +1,21 @@
-ByTune
-Copyright (C) 2026 Rishiteja Thabeti
+Ritmo
+Copyright (C) 2026 TaxPhobiaDevs and contributors
 
-ByTune is free software, licensed under the GNU General Public License,
+Ritmo is a modified version of ByTune
+(https://github.com/rishiteja21/ByTune), changed since December 2026.
+ByTune is Copyright (C) 2026 Rishiteja Thabeti.
+
+Ritmo is free software, licensed under the GNU General Public License,
 version 3 (see LICENSE). The GPL covers the code, not the ByTune name or
-logo: forks and ports must use their own name and logo.
+logo: forks and ports must use their own name and logo. Ritmo has its own,
+and is not affiliated with or endorsed by ByTune.
 
 
 Third-party code
 ----------------
 
-ByTune includes code adapted from the projects below, under their licenses.
-ByTune's versions of it have been changed since 2026-09-18.
+Ritmo includes code adapted from the projects below, under their licenses.
+Its versions of that code have been changed since 2026-09-18.
 
 BitChord (Android music player), GNU General Public License, version 3
   Copyright the BitChord authors.

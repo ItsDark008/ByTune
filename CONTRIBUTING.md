@@ -40,7 +40,7 @@ The Windows and macOS editions share one codebase: platform-specific behavior li
 
 ## Releasing
 
-The installed app checks GitHub's latest release for a newer version (`electron/updater.ts`). Windows installs it in the app; a Mac sends people to ritmo.space, because macOS only installs updates to apps signed with an Apple Developer ID.
+The installed app checks GitHub's latest release for a newer version (`electron/updater.ts`). Windows installs it in the app; a Mac sends people to the GitHub releases page, because macOS only installs updates to apps signed with an Apple Developer ID.
 
 1. Set `version` in `package.json`. The app, its About page and the update check all read it from there.
    Official builds need Ritmo's Supabase project in `.env` (`RITMO_SUPABASE_URL`, `RITMO_SUPABASE_KEY`); the macOS workflow reads the same two from the repository's secrets. `npm run dist*` stops if they're missing, so no release ships without accounts.

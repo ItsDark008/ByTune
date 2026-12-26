@@ -6,7 +6,7 @@
 //! - Emits `updates:changed` with the exact `UpdateState` JSON contract.
 //! - Notifies once per version via `tauri-plugin-notification`.
 //! - Installs via `tauri-plugin-updater` when configured, falling back to opening `page`
-//!   (`https://ritmo.space` or GitHub releases on Linux) on macOS, dev builds, or error.
+//!   ([`DOWNLOAD_PAGE`] or GitHub releases on Linux) on macOS, dev builds, or error.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -109,7 +109,7 @@ async fn latest_tag(url: &str, current: &str) -> Result<String, String> {
     tag_from_location(loc).ok_or_else(|| format!("GitHub answered {}", res.status().as_u16()))
 }
 
-/// Where to download manually: `https://ritmo.space`, except on Linux where GitHub releases
+/// Where to download manually: [`DOWNLOAD_PAGE`], except on Linux where GitHub releases
 /// hosts AppImage/deb/rpm directly.
 pub fn download_page(platform: &str) -> String {
     if platform == "linux" {
@@ -544,14 +544,6 @@ mod tests {
         assert_eq!(tag("/old/releases/latest").await, Ok("v1.7.2".to_string()));
         assert_eq!(tag("/loop").await, Err("GitHub answered 302".to_string()));
         assert_eq!(tag("/gone").await, Err("GitHub answered 404".to_string()));
-    }
-
-    /// Asks the real GitHub for the address the repository had before it moved.
-    #[tokio::test]
-    #[ignore = "needs the network"]
-    async fn finds_the_latest_tag_from_the_old_github_address() {
-        let tag = latest_tag("https://github.com/ItsDark008/Ritmo/releases/latest", "1.7.1").await;
-        assert!(tag.as_deref().is_ok_and(|t| t.starts_with('v')), "{tag:?}");
     }
 
     #[test]

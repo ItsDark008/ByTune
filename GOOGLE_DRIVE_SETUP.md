@@ -27,9 +27,10 @@ Do the steps below once. They take about 15 minutes.
    - `https://www.googleapis.com/auth/drive.appdata` ("See, create, and delete its own
      configuration data in your Google Drive"; Google lists it as non-sensitive, so no app
      verification is required)
-5. **Google Auth Platform → Branding:** home page `https://ritmo.space`, privacy policy
-   `https://ritmo.space/privacy`, terms `https://ritmo.space/terms`, authorised domain
-   `ritmo.space`, **Save**. Publishing needs these. Leave the logo out: uploading one means
+5. **Google Auth Platform → Branding:** home page `https://github.com/TaxPhobiaDevs/Ritmo`, privacy policy
+   `https://github.com/TaxPhobiaDevs/Ritmo/blob/main/PRIVACY.md`, terms
+   `https://github.com/TaxPhobiaDevs/Ritmo/blob/main/LICENSE`, authorised domain
+   `github.com`, **Save**. Publishing needs these. Leave the logo out: uploading one means
    submitting the app for Google's verification.
 6. **Google Auth Platform → Audience → Publish app → Confirm**, so the status reads
    **In production**. While it says "Testing", only test users you add can sign in, and their
