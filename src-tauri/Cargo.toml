@@ -1,6 +1,6 @@
 [package]
 name = "ritmo"
-version = "1.7.1"
+version = "2.0.0"
 description = "Ritmo — Tauri v2 cross-platform music player"
 authors = ["Ritmo"]
 homepage = "https://github.com/TaxPhobiaDevs/Ritmo"
