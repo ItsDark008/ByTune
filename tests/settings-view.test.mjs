@@ -466,7 +466,7 @@ test("a server account whose saved sign-in can't be read says it's paused, not b
   const h = await mount({ mode: "account", kind: "supabase", moveBy: "2027-02-15", username: "rishi", displayName: "Rishi", signInNeeded: true, loaded: true });
   try {
     const text = document.body.textContent;
-    assert.match(text, /Paused: move to Google Drive to sync again/);
+    assert.match(text, /Paused: sign out and in again to sync/);
     assert.doesNotMatch(text, /Changes upload within seconds|backing up automatically/);
     const button = (name) => h.$$(".st-btn").find((b) => b.textContent === name);
     assert.equal(button("Back up now").disabled, true);

@@ -550,7 +550,7 @@ function AccountPane() {
     : signedIn && session.googleSignInNeeded
       ? { text: "Paused: sign in to Google again", tone: "bad" }
     : signedIn && session.signInNeeded
-      ? { text: "Paused: move to Google Drive to sync again", tone: "bad" }
+      ? { text: "Paused: sign out and in again to sync", tone: "bad" }
     : signedIn
       ? status?.state === "syncing"
         ? { text: "Syncing…", tone: "busy" }

@@ -11,11 +11,12 @@ Do the steps below once. They take about 15 minutes.
 
 ## 1. Google Cloud: the sign-in
 
-1. Open <https://console.cloud.google.com> and use Ritmo's own project, named **Ritmo** (create
-   it under **New project** if it doesn't exist). Keep every Ritmo sign-in client in this one
-   project: Drive's hidden app folder belongs to the project, so a later phone or TV app must use
-   it too. The web client behind Supabase's older Google sign-in may sit in another project; leave
-   it there until accounts close.
+1. Open <https://console.cloud.google.com> and use the project that already holds the
+   released desktop client; it may still show the app's former name. **Never move to a new
+   project:** Drive's hidden app folder belongs to the project, so everyone's library would seem to
+   disappear. Keep every sign-in client in it, phone and TV apps too. Only a separate installation
+   with no users yet starts from **New project**. The web client behind Supabase's older
+   Google sign-in may sit in another project; leave it there until accounts close.
 2. **APIs & Services → Library → Google Drive API → Enable.**
 3. **Google Auth Platform → Get started:** app name `Ritmo`, your support email, audience
    **External**, your contact email, agree to the Google API Services User Data Policy, **Create**.
