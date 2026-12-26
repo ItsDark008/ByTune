@@ -462,6 +462,20 @@ test("an account still on Ritmo's server is offered the move, with the day accou
   }
 });
 
+test("a server account whose saved sign-in can't be read says it's paused, not backing up", async () => {
+  const h = await mount({ mode: "account", kind: "supabase", moveBy: "2027-02-15", username: "rishi", displayName: "Rishi", signInNeeded: true, loaded: true });
+  try {
+    const text = document.body.textContent;
+    assert.match(text, /Paused: move to Google Drive to sync again/);
+    assert.doesNotMatch(text, /Changes upload within seconds|backing up automatically/);
+    const button = (name) => h.$$(".st-btn").find((b) => b.textContent === name);
+    assert.equal(button("Back up now").disabled, true);
+    assert.equal(button("Move").disabled, false);
+  } finally {
+    await h.close();
+  }
+});
+
 test("Google wanting a fresh sign-in: the card says sync is paused and offers to sign in", async () => {
   const h = await mount({ mode: "account", kind: "drive", userId: "google:1001", email: "alice@example.com", username: null, displayName: "Alice", googleSignInNeeded: true, loaded: true });
   try {

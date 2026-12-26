@@ -549,6 +549,8 @@ function AccountPane() {
     ? { text: "…", tone: "local" }
     : signedIn && session.googleSignInNeeded
       ? { text: "Paused: sign in to Google again", tone: "bad" }
+    : signedIn && session.signInNeeded
+      ? { text: "Paused: move to Google Drive to sync again", tone: "bad" }
     : signedIn
       ? status?.state === "syncing"
         ? { text: "Syncing…", tone: "busy" }
@@ -619,9 +621,9 @@ function AccountPane() {
           <Row
             icon={CloudUpload}
             title="Cloud backup"
-            note="On. Changes upload within seconds"
+            note={session.signInNeeded ? "Paused. Your library is safe on this device" : "On. Changes upload within seconds"}
             control={
-              <Button disabled={busy} onClick={() => void run(async () => { await window.ritmo?.syncBackupNow(); }, "Backup complete")}>
+              <Button disabled={busy || session.signInNeeded} onClick={() => void run(async () => { await window.ritmo?.syncBackupNow(); }, "Backup complete")}>
                 Back up now
               </Button>
             }
@@ -631,7 +633,7 @@ function AccountPane() {
             title="Restore from the cloud"
             note="Replaces this device's copy with the cloud's. A local backup is kept first"
             control={
-              <Button disabled={busy} onClick={() => void run(async () => { await window.ritmo?.syncRestoreNow(); }, "Restored from cloud")}>
+              <Button disabled={busy || session.signInNeeded} onClick={() => void run(async () => { await window.ritmo?.syncRestoreNow(); }, "Restored from cloud")}>
                 Restore
               </Button>
             }

@@ -9,6 +9,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import * as fs from "node:fs";
 import os from "node:os";
+import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import path from "node:path";
 import vm from "node:vm";
 import { createRequire } from "node:module";
@@ -125,14 +126,31 @@ function serverStandIn() {
   return { db, client };
 }
 
-/** One computer running Ritmo's main process. */
-function computer(google, server, label) {
+/** The computer's credential store, sealing with `key` (32 bytes). */
+const keyring = (key) => ({
+  isEncryptionAvailable: () => true,
+  encryptString(text) {
+    const iv = randomBytes(12);
+    const c = createCipheriv("aes-256-gcm", key, iv);
+    return Buffer.concat([iv, c.update(text, "utf8"), c.final(), c.getAuthTag()]);
+  },
+  decryptString(bytes) {
+    const b = Buffer.from(bytes);
+    const d = createDecipheriv("aes-256-gcm", key, b.subarray(0, 12));
+    d.setAuthTag(b.subarray(-16));
+    return Buffer.concat([d.update(b.subarray(12, -16)), d.final()]).toString("utf8");
+  },
+});
+
+/** One computer running Ritmo's main process; `from` starts it on a copy of another one's data folder. */
+function computer(google, server, label, { key, from } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), `ritmo-drive-sync-${label}-`));
+  if (from) fs.cpSync(from, dir, { recursive: true });
   const handlers = new Map(), modules = new Map(), events = [], spotify = [];
   let account = "alice";
   const host = {
     hostApp: { getPath: () => dir, isPackaged: true },
-    hostSafeStorage: { isEncryptionAvailable: () => false },
+    hostSafeStorage: key ? keyring(key) : { isEncryptionAvailable: () => false },
     hostShell: { openExternal: (url) => google.approve(url, { account }) },
     getHostPath: () => dir,
     callHost: async () => undefined,
@@ -181,6 +199,7 @@ function computer(google, server, label) {
   const sync = load(path.join(root, "backend", "services", "sync.ts"));
   const gauth = load(path.join(root, "backend", "services", "google-auth.ts"));
   const drive = load(path.join(root, "backend", "services", "drive.ts"));
+  const roomsAuth = load(path.join(root, "backend", "services", "rooms-auth.ts"));
   gauth.configureForTest({ endpoints: { auth: `${google.base}/o/oauth2/v2/auth`, token: `${google.base}/token` }, clientId: google.clientId, clientSecret: google.clientSecret });
   drive.configureForTest({ api: `${google.base}/drive/v3`, upload: `${google.base}/upload/drive/v3`, wait: async () => {} });
   transition.initializeOwner();
@@ -191,7 +210,7 @@ function computer(google, server, label) {
   sync.bindRestoredNotifier((stores) => events.push([...stores]));
   const invoke = (name, ...args) => main.dispatch(name, args);
   return {
-    dir, disk, auth, sync, transition, gauth, main, events, spotify, invoke,
+    dir, disk, auth, sync, transition, gauth, roomsAuth, main, events, spotify, invoke,
     as(next) { account = next; },
     async write(store, value) { await invoke("data:write", store, value, await invoke("data:scope")); },
     async read(store) { return invoke("data:read", store, await invoke("data:scope")); },
@@ -205,7 +224,7 @@ async function world() {
   const opened = [];
   return {
     google, server,
-    computer(label) { const c = computer(google, server, label); opened.push(c); return c; },
+    computer(label, opts) { const c = computer(google, server, label, opts); opened.push(c); return c; },
     driveLibrary() {
       const f = google.driveFiles().find((x) => x.name === "library.json.gz");
       return f ? JSON.parse(gunzipSync(f.content).toString()) : null;
@@ -474,5 +493,58 @@ test("signing out of a Drive account forgets the Google and Rooms sign-ins here"
     assert.equal(pc.disk.readData("rooms-auth"), null);
     assert.equal(pc.auth.sessionInfo().mode, null);
     assert.equal(pc.transition.currentOwner(), "guest");
+  } finally { await w.close(); }
+});
+
+const KEY_A = Buffer.alloc(32, 1), KEY_B = Buffer.alloc(32, 2);
+const stored = (pc, name) => fs.readFileSync(path.join(pc.dir, "data", `${name}.json`));
+
+test("a Drive account's data folder sealed with another key: starts, keeps the library, asks for Google", async () => {
+  const w = await world();
+  try {
+    const old = w.computer("old", { key: KEY_A });
+    await old.invoke("auth:signInDrive");
+    await old.roomsAuth.roomsAccount("google:1001");
+    await old.write("library", library("mine"));
+    await old.write("settings", { state: { volume: 0.4 }, version: 1 });
+    await old.sync.flushPending();
+    await old.disk.drainWrites();
+    for (const name of ["google-auth", "rooms-auth"]) assert.match(stored(old, name).toString(), /enc:/, `${name} is sealed`);
+
+    const pc = w.computer("new", { key: KEY_B, from: old.dir });
+    await pc.auth.initAuth();
+    assert.equal((await pc.invoke("auth:getSession")).googleSignInNeeded, true);
+    assert.equal((await pc.invoke("sync:status")).state, "error");
+    await assert.rejects(pc.roomsAuth.roomsAccount("google:1001"), "Rooms can't open without a sign-in");
+    for (const name of ["library", "settings"]) assert.deepEqual(stored(pc, name), stored(old, name), `${name} is untouched`);
+
+    await pc.invoke("auth:signInDrive");
+    await pc.roomsAuth.roomsAccount("google:1001");
+    await pc.disk.drainWrites();
+    assert.deepEqual(likedIds(pc.disk.readData("library")), ["mine"]);
+    const again = w.computer("again", { key: KEY_B, from: pc.dir });
+    assert.equal((await again.invoke("auth:getSession")).googleSignInNeeded, false, "the new sign-in is saved and readable");
+  } finally { await w.close(); }
+});
+
+test("a username account's data folder sealed with another key: says sync is paused, and can still move", async () => {
+  const w = await world();
+  try {
+    const old = w.computer("old", { key: KEY_A });
+    await old.invoke("auth:signIn", "alice", "pw");
+    await old.write("library", library("mine"));
+    await old.disk.drainWrites();
+    assert.equal(old.auth.sessionInfo().signInNeeded, undefined, "nothing to ask while signed in");
+
+    const same = w.computer("same", { key: KEY_A, from: old.dir });
+    assert.equal(same.auth.sessionInfo().signInNeeded, undefined, "a saved sign-in that can be read (still starting, or offline)");
+
+    const pc = w.computer("new", { key: KEY_B, from: old.dir });
+    await pc.auth.initAuth();
+    assert.equal((await pc.invoke("auth:getSession")).signInNeeded, true);
+    assert.deepEqual(stored(pc, "library"), stored(old, "library"));
+    const info = await pc.invoke("auth:moveToDrive");
+    assert.equal(info.kind, "drive");
+    assert.deepEqual(likedIds(w.driveLibrary()), ["mine"]);
   } finally { await w.close(); }
 });

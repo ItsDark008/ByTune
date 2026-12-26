@@ -69,6 +69,8 @@ export interface SessionInfo {
   email?: string | null;
   /** A Ritmo-server account still open: the last day it can move to Google Drive (YYYY-MM-DD). */
   moveBy?: string;
+  /** A Ritmo-server account whose saved sign-in is gone or can't be read: nothing syncs until it moves. */
+  signInNeeded?: boolean;
   username: string | null;
   displayName?: string | null;
   /** Offered as the display name: a guest's own as they create an account, or a new Google account's. */
@@ -207,6 +209,11 @@ async function writeProfile(patch: Partial<LocalProfile> & { mode: AuthMode }): 
   return next;
 }
 
+/** No sign-in here, live or saved. One that's saved but not live yet (starting up, offline) doesn't count. */
+function signInGone(): boolean {
+  return cloudConfigured() && !currentSession && !openSecret((persist.readData("auth") as { sealed?: string } | null)?.sealed);
+}
+
 export function sessionInfo(): SessionInfo {
   const profile = readProfile();
   if (!profile) {
@@ -240,7 +247,7 @@ export function sessionInfo(): SessionInfo {
     displayName: profile.displayName ?? null,
     avatarUrl: normalizeRoomAvatarUrl(profile.avatarUrl) ?? metaAvatar ?? null,
     freshInstall,
-    ...(accountsOpen() ? { moveBy: ACCOUNTS_CLOSE } : {}),
+    ...(accountsOpen() ? { moveBy: ACCOUNTS_CLOSE, ...(signInGone() ? { signInNeeded: true } : {}) } : {}),
     needsUsername: profile.pendingUsername === true,
     ...(profile.pendingUsername && profile.suggestedDisplayName ? { suggestedDisplayName: profile.suggestedDisplayName } : {}),
   };

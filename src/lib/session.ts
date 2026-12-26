@@ -16,6 +16,8 @@ export interface SessionInfo {
   moveBy?: string;
   /** A Drive account whose Google sign-in lapsed: syncing waits for a fresh one. */
   googleSignInNeeded?: boolean;
+  /** A Ritmo-server account whose saved sign-in is gone or can't be read: nothing syncs until it moves. */
+  signInNeeded?: boolean;
   username: string | null;
   /** What people see (Rooms, the avatar). The username shows only in Settings. */
   displayName: string | null;
@@ -40,6 +42,7 @@ export const useSession = create<SessionState>((set) => ({
   email: null,
   moveBy: undefined,
   googleSignInNeeded: false,
+  signInNeeded: false,
   username: null,
   displayName: null,
   suggestedDisplayName: undefined,
@@ -57,6 +60,7 @@ export const useSession = create<SessionState>((set) => ({
         email: typeof info?.email === "string" ? info.email : null,
         moveBy: typeof info?.moveBy === "string" ? info.moveBy : undefined,
         googleSignInNeeded: info?.googleSignInNeeded === true,
+        signInNeeded: info?.signInNeeded === true,
         username: info?.username ?? null,
         displayName: typeof info?.displayName === "string" ? info.displayName : null,
         suggestedDisplayName: typeof info?.suggestedDisplayName === "string" ? info.suggestedDisplayName : undefined,
