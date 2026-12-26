@@ -1,10 +1,10 @@
 /**
- * Close to tray: what closing ByTune's main window does, and the menu of the Windows tray icon. Pure, so both
+ * Close to tray: what closing Ritmo's main window does, and the menu of the Windows tray icon. Pure, so both
  * are unit-tested without a desktop runtime; main.ts owns the window, the Tray and the wiring.
  *
  * Adapted from third-party code under the Apache License, Version 2.0 (see NOTICE), and changed:
  * http://www.apache.org/licenses/LICENSE-2.0
- * ByTune keeps running with its window closed. The window that comes back is the same one, its page still
+ * Ritmo keeps running with its window closed. The window that comes back is the same one, its page still
  * loaded, so the launch intro (index.html) only plays again after a real quit. Changed from the original: the tray
  * carries the transport, closing to it pauses the music, and Windows only hides while the tray icon is there
  * to bring it back.
@@ -19,9 +19,9 @@ export type CloseAction = "close" | "hide" | "tray" | "leave-fullscreen";
  * - A real quit (before-quit sets `quitting`) always closes.
  * - macOS hides the window and the music plays on, as Mac music players do (the Dock brings it back). In
  *   native fullscreen it leaves fullscreen instead: a window hidden there leaves its Space behind, black.
- * - Windows closes to the tray while Settings' "Close to tray" is on and the tray icon is there: ByTune keeps
+ * - Windows closes to the tray while Settings' "Close to tray" is on and the tray icon is there: Ritmo keeps
  *   running, quiet until you press play (the tray, the media keys or the miniplayer can). Without the icon
- *   nothing could bring the window back or quit, so it closes (and ByTune quits) as it always did.
+ *   nothing could bring the window back or quit, so it closes (and Ritmo quits) as it always did.
  */
 export function closeAction(o: {
   platform: string;
@@ -40,7 +40,7 @@ export interface TrayWiring {
   sendCommand(command: MenuCommand): void;
   /** Bring the main window back. */
   showMainWindow(): void;
-  /** Quit ByTune for real. */
+  /** Quit Ritmo for real. */
   quit(): void;
 }
 
@@ -48,12 +48,12 @@ export interface TrayWiring {
 export function buildTrayMenu(state: MenuPlaybackState, wiring: TrayWiring): MenuTemplate {
   const cmd = (command: MenuCommand) => (): void => wiring.sendCommand(command);
   return [
-    { label: "Open ByTune", click: (): void => wiring.showMainWindow() },
+    { label: "Open Ritmo", click: (): void => wiring.showMainWindow() },
     { type: "separator" },
     { label: state.playing ? "Pause" : "Play", click: cmd("play-pause") },
     { label: "Next", click: cmd("next") },
     { label: "Previous", click: cmd("previous") },
     { type: "separator" },
-    { label: "Quit ByTune", click: (): void => wiring.quit() },
+    { label: "Quit Ritmo", click: (): void => wiring.quit() },
   ];
 }

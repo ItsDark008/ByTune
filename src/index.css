@@ -3,7 +3,7 @@
 @tailwind utilities;
 
 /* ============================================================
-   ByTune — global styles & view-specific stylesheets
+   Ritmo — global styles & view-specific stylesheets
    Design tokens, surfaces, scrollbars, and motion live in
    src/styles/{tokens,surfaces,scrollbars,animations}.css.
    ============================================================ */
@@ -81,7 +81,7 @@ body {
 /* Ambient root and glass surfaces live in src/styles/surfaces.css */
 
 /* ---------- menus (components/ContextMenu, the Create menu, the search box's lists) ----------
-   ByTune's own: a solid dark sheet, no glass. One light glides under the rows to the one under the
+   Ritmo's own: a solid dark sheet, no glass. One light glides under the rows to the one under the
    pointer or the keyboard (red on a destructive row), the way the Settings rail and the song lists
    move theirs. Sentence-case captions, hairlines between groups, a check at the right of the chosen
    option. A menu about a song, a playlist, an album or an artist opens with it on top, lit by its
@@ -645,9 +645,9 @@ video {
 /* Draggable rows/cards keep their contextual cursor on hover (pointer for
    clickable tiles) — never a grab affordance. While an OS drag is actually
    in flight the app wears grabbing everywhere, driven by the
-   `bytune-dragging` body flag useDrag sets in onDragStart/onDragEnd. */
-body.bytune-dragging,
-body.bytune-dragging * {
+   `ritmo-dragging` body flag useDrag sets in onDragStart/onDragEnd. */
+body.ritmo-dragging,
+body.ritmo-dragging * {
   cursor: grabbing !important;
 }
 
@@ -811,7 +811,7 @@ body.bytune-dragging * {
 }
 
 /* ---------- collection pages (CollectionHero, CoverStack, the lit song list) ----------
-   ByTune's own pages, lit by the music: a wall of the collection's covers for a header,
+   Ritmo's own pages, lit by the music: a wall of the collection's covers for a header,
    playlists as stacks of their covers, and a light made of each song's cover following
    the pointer down a list. No colour of their own: every colour comes off the artwork. */
 .collection-hero {
@@ -2805,10 +2805,10 @@ select:focus-visible,
 }
 
 /* ---------- onboarding stage ----------
-   ByTune's own look: a page lit by the music. On the right, a drum of covers in 3D
+   Ritmo's own look: a page lit by the music. On the right, a drum of covers in 3D
    (components/CoverDrum), the collection walls' rows wrapped round into rings; the cover in
    focus lights the page behind it. The words sit on the dark side, the left: the brand, then
-   one step at a time. The first step says what ByTune is and lists the ways in as rows that
+   one step at a time. The first step says what Ritmo is and lists the ways in as rows that
    light up with that same cover. No colour of its own. */
 
 .ob-root {
@@ -3002,7 +3002,7 @@ select:focus-visible,
   box-shadow: inset 0 0 0 1px rgb(var(--ink-hi) / 0.06);
   color: rgb(var(--ink-hi) / 0.9);
 }
-/* The way ByTune suggests: its tile is the one white thing in the list. */
+/* The way Ritmo suggests: its tile is the one white thing in the list. */
 .ob-way-icon.is-main {
   background: rgb(var(--ink-hi));
   box-shadow: none;
@@ -5294,7 +5294,7 @@ html.reduce-motion .fit-text {
   }
 }
 
-/* A newer ByTune (TopBar UpdateChip): the app's white primary pill, only while there's one. */
+/* A newer Ritmo (TopBar UpdateChip): the app's white primary pill, only while there's one. */
 .update-chip {
   display: inline-flex;
   align-items: center;

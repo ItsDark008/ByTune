@@ -1,15 +1,15 @@
 /**
  * Linux package smoke test, run by CI (.github/workflows/build-linux.yml) on each package: starts
- * a packaged ByTune on a throwaway profile under a virtual display and passes when
+ * a packaged Ritmo on a throwaway profile under a virtual display and passes when
  *   - the main process is up (the stream proxy prints its port),
  *   - the window's page has loaded with the app's bridge, says it runs on Linux and has drawn the
  *     first screen (a fresh profile opens on the ways in), and
  *   - nothing crashed meanwhile.
  * Chromium's sandbox is left as the package sets it up: the AppImage's launcher keeps it on unless the
  * system refuses user namespaces; the deb relies on its AppArmor profile on Ubuntu 24.04 and newer.
- * With SMOKE_EXPECT_SANDBOX=1 the test also fails when ByTune runs without it.
+ * With SMOKE_EXPECT_SANDBOX=1 the test also fails when Ritmo runs without it.
  *
- *   xvfb-run -a node build/linux/smoke-test.mjs <ByTune binary or AppImage> [arguments…]
+ *   xvfb-run -a node build/linux/smoke-test.mjs <Ritmo binary or AppImage> [arguments…]
  */
 import { spawn } from "node:child_process";
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
@@ -26,14 +26,14 @@ const PORT = 9339;
 const WAIT_MS = 90_000;
 const FAILURES = [
   "A JavaScript error occurred in the main process",
-  "[bytune] uncaught exception",
-  "[bytune] unhandled rejection",
+  "[ritmo] uncaught exception",
+  "[ritmo] unhandled rejection",
   "Cannot find module",
   "The SUID sandbox helper binary was found, but is not configured correctly",
   "No usable sandbox",
 ];
 
-const profile = mkdtempSync(path.join(os.tmpdir(), "bytune-smoke-"));
+const profile = mkdtempSync(path.join(os.tmpdir(), "ritmo-smoke-"));
 const child = spawn(exe, [`--user-data-dir=${profile}`, `--remote-debugging-port=${PORT}`, ...extra], {
   env: { ...process.env, ELECTRON_ENABLE_LOGGING: "1" },
   stdio: ["ignore", "pipe", "pipe"],
@@ -51,7 +51,7 @@ const failure = () => FAILURES.find((f) => out.includes(f));
 
 function finish(code, why) {
   console.log(`[smoke] ${code === 0 ? "PASS" : "FAIL"}: ${why}`);
-  console.log(`[smoke] ByTune's output, last 60 lines:\n${out.split(/\r?\n/).slice(-60).join("\n")}`);
+  console.log(`[smoke] Ritmo's output, last 60 lines:\n${out.split(/\r?\n/).slice(-60).join("\n")}`);
   try {
     process.kill(-child.pid, "SIGTERM");
   } catch {
@@ -68,11 +68,11 @@ function finish(code, why) {
   }, 3000);
 }
 
-/** Polls `probe` until it returns something truthy; ByTune exiting or printing a failure ends the wait. */
+/** Polls `probe` until it returns something truthy; Ritmo exiting or printing a failure ends the wait. */
 async function waitFor(what, probe) {
   const until = Date.now() + WAIT_MS;
   while (Date.now() < until) {
-    if (exited !== null) throw new Error(`ByTune exited (${exited}) while waiting for ${what}`);
+    if (exited !== null) throw new Error(`Ritmo exited (${exited}) while waiting for ${what}`);
     if (failure()) throw new Error(`"${failure()}" while waiting for ${what}`);
     const value = await probe().catch(() => null);
     if (value) return value;
@@ -103,7 +103,7 @@ async function evaluate(socketUrl, expression) {
   }
 }
 
-/** The command lines of ByTune's processes (its process group). */
+/** The command lines of Ritmo's processes (its process group). */
 function commandLines() {
   const lines = [];
   for (const pid of readdirSync("/proc").filter((name) => /^\d+$/.test(name))) {
@@ -120,7 +120,7 @@ function commandLines() {
 }
 
 try {
-  await waitFor("main process", async () => out.includes("[bytune] stream proxy on 127.0.0.1:"));
+  await waitFor("main process", async () => out.includes("[ritmo] stream proxy on 127.0.0.1:"));
   const page = await waitFor("window", async () => {
     const targets = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json();
     return targets.find((t) => t.type === "page" && /\/dist\/index\.html/.test(t.url) && !/window=pip/.test(t.url));
@@ -128,19 +128,19 @@ try {
   const screen = await waitFor("first screen", async () => {
     const s = await evaluate(
       page.webSocketDebuggerUrl,
-      `({ bridge: !!window.bytune, platform: window.bytune?.platform, text: document.body?.innerText ?? "" })`
+      `({ bridge: !!window.ritmo, platform: window.ritmo?.platform, text: document.body?.innerText ?? "" })`
     );
     return s.bridge && /Continue with Google|Continue as guest/.test(s.text) ? s : null;
   });
   if (screen.platform !== "linux") throw new Error(`the app's bridge says it runs on ${screen.platform}`);
   await sleep(5000);
-  if (exited !== null) throw new Error(`ByTune exited (${exited}) after it started`);
+  if (exited !== null) throw new Error(`Ritmo exited (${exited}) after it started`);
   if (failure()) throw new Error(failure());
   const processes = commandLines();
   const sandboxed = processes.length > 0 && !processes.some((cmd) => cmd.includes("--no-sandbox"));
   console.log(`[smoke] ${processes.length} processes, Chromium's sandbox ${sandboxed ? "on" : "off"}`);
-  if (process.env.SMOKE_EXPECT_SANDBOX === "1" && !sandboxed) throw new Error("ByTune runs without Chromium's sandbox");
-  finish(0, "ByTune started on Linux and drew its first screen");
+  if (process.env.SMOKE_EXPECT_SANDBOX === "1" && !sandboxed) throw new Error("Ritmo runs without Chromium's sandbox");
+  finish(0, "Ritmo started on Linux and drew its first screen");
 } catch (err) {
   finish(1, err instanceof Error ? err.message : String(err));
 }

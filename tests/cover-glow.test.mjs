@@ -16,7 +16,7 @@ const environment = new JSDOM("<div></div>", { url: "http://localhost" });
 globalThis.window = environment.window;
 globalThis.document = environment.window.document;
 globalThis.Image = environment.window.Image;
-globalThis.bytune = { readData: async () => null, writeData: async () => undefined };
+globalThis.ritmo = { readData: async () => null, writeData: async () => undefined };
 const { createRoot } = await import("react-dom/client");
 
 const require = createRequire(import.meta.url);
@@ -44,7 +44,7 @@ async function mount() {
   globalThis.document = dom.window.document;
   globalThis.Image = dom.window.Image;
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-  window.bytune = globalThis.bytune;
+  window.ritmo = globalThis.ritmo;
   const root = createRoot(document.getElementById("root"));
   await act(async () => root.render(React.createElement(CoverGlow)));
   return {

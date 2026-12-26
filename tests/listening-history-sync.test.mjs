@@ -11,7 +11,7 @@ const require = createRequire(import.meta.url);
 
 /** Load the real stats module against a real persist layer. Reuses `dir` when given. */
 async function loadStats(dir) {
-  const root = dir ?? fs.mkdtempSync(path.join(os.tmpdir(), "bytune-history-"));
+  const root = dir ?? fs.mkdtempSync(path.join(os.tmpdir(), "ritmo-history-"));
   const { outputFiles } = await build({
     entryPoints: [fileURLToPath(new URL("../backend/services/stats.ts", import.meta.url))],
     bundle: true, platform: "node", format: "cjs", external: ["../host"], write: false,

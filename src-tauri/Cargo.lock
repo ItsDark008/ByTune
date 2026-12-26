@@ -450,50 +450,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "bytune"
-version = "1.7.1"
-dependencies = [
- "aes-gcm",
- "arboard",
- "base64 0.22.1",
- "bytes",
- "flate2",
- "futures-util",
- "getrandom 0.2.17",
- "hex",
- "http-body-util",
- "hyper",
- "hyper-util",
- "keyring",
- "libc",
- "lofty",
- "open",
- "png 0.17.16",
- "reqwest 0.12.28",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "symphonia",
- "tauri",
- "tauri-build",
- "tauri-plugin-bytune-audio",
- "tauri-plugin-bytune-auth",
- "tauri-plugin-bytune-files",
- "tauri-plugin-deep-link",
- "tauri-plugin-dialog",
- "tauri-plugin-fs",
- "tauri-plugin-notification",
- "tauri-plugin-opener",
- "tauri-plugin-shell",
- "tauri-plugin-single-instance",
- "tauri-plugin-updater",
- "tokio",
- "url",
- "window-vibrancy 0.6.0",
- "windows 0.58.0",
-]
-
-[[package]]
 name = "cairo-rs"
 version = "0.22.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3673,6 +3629,50 @@ dependencies = [
 ]
 
 [[package]]
+name = "ritmo"
+version = "1.7.1"
+dependencies = [
+ "aes-gcm",
+ "arboard",
+ "base64 0.22.1",
+ "bytes",
+ "flate2",
+ "futures-util",
+ "getrandom 0.2.17",
+ "hex",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "keyring",
+ "libc",
+ "lofty",
+ "open",
+ "png 0.17.16",
+ "reqwest 0.12.28",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "symphonia",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-deep-link",
+ "tauri-plugin-dialog",
+ "tauri-plugin-fs",
+ "tauri-plugin-notification",
+ "tauri-plugin-opener",
+ "tauri-plugin-ritmo-audio",
+ "tauri-plugin-ritmo-auth",
+ "tauri-plugin-ritmo-files",
+ "tauri-plugin-shell",
+ "tauri-plugin-single-instance",
+ "tauri-plugin-updater",
+ "tokio",
+ "url",
+ "window-vibrancy 0.6.0",
+ "windows 0.58.0",
+]
+
+[[package]]
 name = "rust-ini"
 version = "0.21.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4709,36 +4709,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "tauri-plugin-bytune-audio"
-version = "0.1.0"
-dependencies = [
- "serde",
- "serde_json",
- "tauri",
- "tauri-plugin",
-]
-
-[[package]]
-name = "tauri-plugin-bytune-auth"
-version = "0.1.0"
-dependencies = [
- "serde",
- "serde_json",
- "tauri",
- "tauri-plugin",
-]
-
-[[package]]
-name = "tauri-plugin-bytune-files"
-version = "0.1.0"
-dependencies = [
- "serde",
- "serde_json",
- "tauri",
- "tauri-plugin",
-]
-
-[[package]]
 name = "tauri-plugin-deep-link"
 version = "2.6.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4841,6 +4811,36 @@ dependencies = [
  "url",
  "windows 0.62.2",
  "zbus 5.19.0",
+]
+
+[[package]]
+name = "tauri-plugin-ritmo-audio"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-plugin",
+]
+
+[[package]]
+name = "tauri-plugin-ritmo-auth"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-plugin",
+]
+
+[[package]]
+name = "tauri-plugin-ritmo-files"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-plugin",
 ]
 
 [[package]]

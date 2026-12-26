@@ -16,7 +16,7 @@ import React, { act } from "react";
 const environment = new JSDOM("<div></div>", { url: "http://localhost" });
 globalThis.window = environment.window;
 globalThis.document = environment.window.document;
-globalThis.bytune = { readData: async () => null, writeData: async () => undefined };
+globalThis.ritmo = { readData: async () => null, writeData: async () => undefined };
 const { createRoot } = await import("react-dom/client");
 
 const require = createRequire(import.meta.url);
@@ -63,7 +63,7 @@ async function mount() {
   globalThis.window = dom.window;
   globalThis.document = dom.window.document;
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-  window.bytune = { ...globalThis.bytune, localLibrary: async () => ({ folders: [], scannedAt: 0, tracks: [] }) };
+  window.ritmo = { ...globalThis.ritmo, localLibrary: async () => ({ folders: [], scannedAt: 0, tracks: [] }) };
   const root = createRoot(document.getElementById("root"));
   await act(async () => root.render(React.createElement(LibraryView)));
   await act(async () => {

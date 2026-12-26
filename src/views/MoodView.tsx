@@ -16,9 +16,9 @@ import { MOOD_BROWSE_ID, moodByParams, tone, ToneBackdrop } from "./ExploreView"
 import { SoftShadow } from "../components/SoftShadow";
 
 /**
- * A mood or genre's own page (Explore → a card), ByTune's way. YouTube
+ * A mood or genre's own page (Explore → a card), Ritmo's way. YouTube
  * supplies the category's playlists and albums; the page is ours:
- * - a turntable header that plays the category's own ByTune mix (moodMix.ts:
+ * - a turntable header that plays the category's own Ritmo mix (moodMix.ts:
  *   songs from its top playlists in turns, one of each, no video uploads),
  *   its record spinning while the mix plays;
  * - the mix's first songs, as a tracklist;
@@ -50,7 +50,7 @@ async function loadPage(params: string): Promise<MoodPage | null> {
   }
 }
 
-/** The category's ByTune mix: its own songs first, then its top playlists' songs, in turns. */
+/** The category's Ritmo mix: its own songs first, then its top playlists' songs, in turns. */
 async function loadMix(params: string, songs: Track[], playlists: PlaylistCard[]): Promise<Track[]> {
   const hit = mixes.get(params);
   if (hit && Date.now() - hit.at < TTL_MS) return hit.tracks;
@@ -95,7 +95,7 @@ function Turntable({ title, section, color, cover, mix, mixing }: { title: strin
         {section && <span className="tt-eyebrow">{section}</span>}
         <h1 className="tt-title font-display">{title}</h1>
         <p className="tt-meta">
-          {mix.length > 0 ? `A ByTune mix from its top playlists · ${mix.length} songs` : mixing ? "Mixing its top playlists…" : ""}
+          {mix.length > 0 ? `A Ritmo mix from its top playlists · ${mix.length} songs` : mixing ? "Mixing its top playlists…" : ""}
         </p>
         {mix.length > 0 && (
           <div className="flex gap-2.5">

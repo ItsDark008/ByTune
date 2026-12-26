@@ -24,7 +24,7 @@ import { extractGeniusLyricsHtml } from "../.test-build/ios-genius-html.mjs";
 const toHex = (bytes) => Buffer.from(bytes).toString("hex");
 
 test("iso-crypto matches node:crypto for SHA-1, SHA-256, HMAC-SHA1, and HMAC-SHA256", () => {
-  const inputs = ["", "abc", "ByTune cross-platform audio 🎵", "x".repeat(1000)];
+  const inputs = ["", "abc", "Ritmo cross-platform audio 🎵", "x".repeat(1000)];
   for (const s of inputs) {
     assert.equal(sha1Hex(s), nodeCrypto.createHash("sha1").update(s).digest("hex"));
     assert.equal(sha256Hex(s), nodeCrypto.createHash("sha256").update(s).digest("hex"));
@@ -56,7 +56,7 @@ test("iso-aes-gcm is byte-for-byte cross-compatible with node-runtime AES-256-GC
   const key = nodeCrypto.randomBytes(32);
   const plaintexts = [
     "",
-    "hello-bytune-ios",
+    "hello-ritmo-ios",
     JSON.stringify({ sub: "google-123", refreshToken: "1//0g_test_token_🎵" }),
     "A".repeat(4096),
   ];
@@ -149,7 +149,7 @@ test("PlatformRuntimeIos bridges fetch, atomic store, gzip, and secrets with moc
   assert.equal(r204.status, 204);
 
   // Compression roundtrip + bomb guard
-  const sample = Buffer.from("ByTune cloud data ".repeat(100));
+  const sample = Buffer.from("Ritmo cloud data ".repeat(100));
   const gz = rt.compression.gzipSync(sample);
   assert.ok(gz.byteLength < sample.byteLength);
   assert.deepEqual(Buffer.from(rt.compression.gunzipSync(gz, sample.byteLength + 16)), sample);
@@ -256,16 +256,16 @@ test("createIosBackendHost handles guest login, Google config error, and selecti
     write: false,
     logLevel: "silent",
     define: {
-      "process.env.BYTUNE_SUPABASE_URL": JSON.stringify(""),
-      "process.env.BYTUNE_SUPABASE_KEY": JSON.stringify(""),
-      "process.env.BYTUNE_GOOGLE_CLIENT_ID": JSON.stringify(""),
-      "process.env.BYTUNE_GOOGLE_CLIENT_SECRET": JSON.stringify(""),
-      "process.env.BYTUNE_GOOGLE_IOS_CLIENT_ID": JSON.stringify(""),
-      "process.env.BYTUNE_GOOGLE_IOS_REVERSED_CLIENT_ID": JSON.stringify(""),
-      __BYTUNE_SUPABASE_URL__: JSON.stringify(""),
-      __BYTUNE_SUPABASE_KEY__: JSON.stringify(""),
-      __BYTUNE_GOOGLE_IOS_CLIENT_ID__: JSON.stringify(""),
-      __BYTUNE_GOOGLE_IOS_REVERSED_CLIENT_ID__: JSON.stringify(""),
+      "process.env.RITMO_SUPABASE_URL": JSON.stringify(""),
+      "process.env.RITMO_SUPABASE_KEY": JSON.stringify(""),
+      "process.env.RITMO_GOOGLE_CLIENT_ID": JSON.stringify(""),
+      "process.env.RITMO_GOOGLE_CLIENT_SECRET": JSON.stringify(""),
+      "process.env.RITMO_GOOGLE_IOS_CLIENT_ID": JSON.stringify(""),
+      "process.env.RITMO_GOOGLE_IOS_REVERSED_CLIENT_ID": JSON.stringify(""),
+      __RITMO_SUPABASE_URL__: JSON.stringify(""),
+      __RITMO_SUPABASE_KEY__: JSON.stringify(""),
+      __RITMO_GOOGLE_IOS_CLIENT_ID__: JSON.stringify(""),
+      __RITMO_GOOGLE_IOS_REVERSED_CLIENT_ID__: JSON.stringify(""),
     },
   });
   const modUrl = `data:text/javascript;base64,${Buffer.from(result.outputFiles[0].text).toString("base64")}`;
@@ -334,7 +334,7 @@ test("createIosBackendHost handles guest login, Google config error, and selecti
     assert.ok(writes.some((w) => w.name === "profile"), "profile must be persisted via mobile_store_write_atomic");
     assert.ok(events.some((e) => e.ev === "auth:changed"), "auth:changed event must fire");
 
-    // Files opened with ByTune: newest first, what can't play is named, copies go with the entry
+    // Files opened with Ritmo: newest first, what can't play is named, copies go with the entry
     const song = "/data/opened/0123456789abcdef/a.mp3";
     const alac = "/data/opened/1123456789abcdef/b.m4a";
     const wma = "/data/opened/2123456789abcdef/c.wma";
@@ -352,7 +352,7 @@ test("createIosBackendHost handles guest login, Google config error, and selecti
     // Google Drive sign-in without Client ID returns clear GoogleAuthError message
     await assert.rejects(
       () => host.dispatch("auth:signInDrive", []),
-      /Google sign-in isn't set up in this build of ByTune/
+      /Google sign-in isn't set up in this build of Ritmo/
     );
 
     // Selective fetch routing: external -> Rust, loopback/tauri -> native
@@ -434,12 +434,12 @@ test("PlatformRuntimeIos preserves Request method, headers, body, redirect and i
   assert.equal(c2.headers.Origin, undefined, "non-YouTube hosts should not receive injected Origin");
 });
 
-test("config.ts and ios-backend readBuildEnv read __BYTUNE_*__ globals when process is undefined (WKWebView)", async () => {
+test("config.ts and ios-backend readBuildEnv read __RITMO_*__ globals when process is undefined (WKWebView)", async () => {
   const defineMap = {
-    __BYTUNE_SUPABASE_URL__: JSON.stringify("https://demo.supabase.co/"),
-    __BYTUNE_SUPABASE_KEY__: JSON.stringify("demo-anon-key"),
-    __BYTUNE_GOOGLE_IOS_CLIENT_ID__: JSON.stringify("12345.apps.googleusercontent.com"),
-    __BYTUNE_GOOGLE_IOS_REVERSED_CLIENT_ID__: JSON.stringify("com.googleusercontent.apps.12345"),
+    __RITMO_SUPABASE_URL__: JSON.stringify("https://demo.supabase.co/"),
+    __RITMO_SUPABASE_KEY__: JSON.stringify("demo-anon-key"),
+    __RITMO_GOOGLE_IOS_CLIENT_ID__: JSON.stringify("12345.apps.googleusercontent.com"),
+    __RITMO_GOOGLE_IOS_REVERSED_CLIENT_ID__: JSON.stringify("com.googleusercontent.apps.12345"),
   };
 
   const cfgBuild = await build({
@@ -470,10 +470,10 @@ test("config.ts and ios-backend readBuildEnv read __BYTUNE_*__ globals when proc
   const backendMod = { exports: {} };
   new Function("module", "exports", "process", backendBuild.outputFiles[0].text)(backendMod, backendMod.exports, undefined);
   const env = backendMod.exports.readBuildEnv();
-  assert.equal(env.BYTUNE_SUPABASE_URL, "https://demo.supabase.co/");
-  assert.equal(env.BYTUNE_SUPABASE_KEY, "demo-anon-key");
-  assert.equal(env.BYTUNE_GOOGLE_IOS_CLIENT_ID, "12345.apps.googleusercontent.com");
-  assert.equal(env.BYTUNE_GOOGLE_IOS_REVERSED_CLIENT_ID, "com.googleusercontent.apps.12345");
+  assert.equal(env.RITMO_SUPABASE_URL, "https://demo.supabase.co/");
+  assert.equal(env.RITMO_SUPABASE_KEY, "demo-anon-key");
+  assert.equal(env.RITMO_GOOGLE_IOS_CLIENT_ID, "12345.apps.googleusercontent.com");
+  assert.equal(env.RITMO_GOOGLE_IOS_REVERSED_CLIENT_ID, "com.googleusercontent.apps.12345");
 });
 
 test("oauth.cancel skips plugin IPC when no flow is active and fires only while in-flight", async () => {
@@ -482,7 +482,7 @@ test("oauth.cancel skips plugin IPC when no flow is active and fires only while 
   const rt = createIosRuntime({
     invoke: async (cmd, args) => {
       calls.push({ cmd, args });
-      if (cmd === "plugin:bytune-auth|oauth_authorize") {
+      if (cmd === "plugin:ritmo-auth|oauth_authorize") {
         return new Promise((resolve) => {
           releaseAuth = () => resolve({ error: "access_denied" });
         });
@@ -495,14 +495,14 @@ test("oauth.cancel skips plugin IPC when no flow is active and fires only while 
     version: "1.5.0",
     isPackaged: true,
     env: {
-      BYTUNE_GOOGLE_IOS_CLIENT_ID: "test.apps.googleusercontent.com",
-      BYTUNE_GOOGLE_IOS_REVERSED_CLIENT_ID: "com.googleusercontent.apps.test",
+      RITMO_GOOGLE_IOS_CLIENT_ID: "test.apps.googleusercontent.com",
+      RITMO_GOOGLE_IOS_REVERSED_CLIENT_ID: "com.googleusercontent.apps.test",
     },
   });
 
   // Before any authorize() call, cancel() must be a no-op (prevents racing a new authorize()).
   rt.oauth.cancel();
-  assert.equal(calls.filter((c) => c.cmd === "plugin:bytune-auth|oauth_cancel").length, 0);
+  assert.equal(calls.filter((c) => c.cmd === "plugin:ritmo-auth|oauth_cancel").length, 0);
 
   // While authorize() is in flight, cancel() invokes the native plugin command.
   const authPromise = rt.oauth.authorize({
@@ -511,13 +511,13 @@ test("oauth.cancel skips plugin IPC when no flow is active and fires only while 
   });
   await new Promise((r) => setTimeout(r, 10));
   rt.oauth.cancel();
-  assert.equal(calls.filter((c) => c.cmd === "plugin:bytune-auth|oauth_cancel").length, 1);
+  assert.equal(calls.filter((c) => c.cmd === "plugin:ritmo-auth|oauth_cancel").length, 1);
   releaseAuth();
   await assert.rejects(() => authPromise);
 
   // After settling, cancel() is a no-op again.
   rt.oauth.cancel();
-  assert.equal(calls.filter((c) => c.cmd === "plugin:bytune-auth|oauth_cancel").length, 1);
+  assert.equal(calls.filter((c) => c.cmd === "plugin:ritmo-auth|oauth_cancel").length, 1);
 });
 
 test("mobile getStreamUrl awaits stream:resolve (and stream:retry on forceRotate) before music_stream", async () => {
@@ -530,10 +530,10 @@ test("mobile getStreamUrl awaits stream:resolve (and stream:retry on forceRotate
     write: false,
     logLevel: "silent",
     define: {
-      __BYTUNE_SUPABASE_URL__: JSON.stringify(""),
-      __BYTUNE_SUPABASE_KEY__: JSON.stringify(""),
-      __BYTUNE_GOOGLE_IOS_CLIENT_ID__: JSON.stringify(""),
-      __BYTUNE_GOOGLE_IOS_REVERSED_CLIENT_ID__: JSON.stringify(""),
+      __RITMO_SUPABASE_URL__: JSON.stringify(""),
+      __RITMO_SUPABASE_KEY__: JSON.stringify(""),
+      __RITMO_GOOGLE_IOS_CLIENT_ID__: JSON.stringify(""),
+      __RITMO_GOOGLE_IOS_REVERSED_CLIENT_ID__: JSON.stringify(""),
     },
     plugins: [
       {
@@ -690,12 +690,12 @@ test("PlatformRuntimeIos supports flushPendingWrites, AbortSignal, timeoutMs, an
 
   // 5. FormData body serializes with multipart/form-data boundary Content-Type
   const fd = new FormData();
-  fd.append("field", "hello-bytune");
+  fd.append("field", "hello-ritmo");
   await rt.fetch("https://example.test/upload", { method: "POST", body: fd });
   const fdReq = capturedReqs[capturedReqs.length - 1];
   assert.match(fdReq.headers["Content-Type"], /^multipart\/form-data;\s*boundary=/i);
   const decoded = Buffer.from(fdReq.bodyBase64, "base64").toString("utf8");
-  assert.ok(decoded.includes("hello-bytune"), "FormData body must contain field value");
+  assert.ok(decoded.includes("hello-ritmo"), "FormData body must contain field value");
 });
 
 test("auth:signInDrive avoids serializeData deadlock (ok and sync-fail) and reboot binds DriveCloud", async () => {
@@ -707,16 +707,16 @@ test("auth:signInDrive avoids serializeData deadlock (ok and sync-fail) and rebo
     write: false,
     logLevel: "silent",
     define: {
-      "process.env.BYTUNE_SUPABASE_URL": JSON.stringify(""),
-      "process.env.BYTUNE_SUPABASE_KEY": JSON.stringify(""),
-      "process.env.BYTUNE_GOOGLE_CLIENT_ID": JSON.stringify(""),
-      "process.env.BYTUNE_GOOGLE_CLIENT_SECRET": JSON.stringify(""),
-      "process.env.BYTUNE_GOOGLE_IOS_CLIENT_ID": JSON.stringify("ios-test-client.apps.googleusercontent.com"),
-      "process.env.BYTUNE_GOOGLE_IOS_REVERSED_CLIENT_ID": JSON.stringify("com.googleusercontent.apps.ios-test-client"),
-      __BYTUNE_SUPABASE_URL__: JSON.stringify(""),
-      __BYTUNE_SUPABASE_KEY__: JSON.stringify(""),
-      __BYTUNE_GOOGLE_IOS_CLIENT_ID__: JSON.stringify("ios-test-client.apps.googleusercontent.com"),
-      __BYTUNE_GOOGLE_IOS_REVERSED_CLIENT_ID__: JSON.stringify("com.googleusercontent.apps.ios-test-client"),
+      "process.env.RITMO_SUPABASE_URL": JSON.stringify(""),
+      "process.env.RITMO_SUPABASE_KEY": JSON.stringify(""),
+      "process.env.RITMO_GOOGLE_CLIENT_ID": JSON.stringify(""),
+      "process.env.RITMO_GOOGLE_CLIENT_SECRET": JSON.stringify(""),
+      "process.env.RITMO_GOOGLE_IOS_CLIENT_ID": JSON.stringify("ios-test-client.apps.googleusercontent.com"),
+      "process.env.RITMO_GOOGLE_IOS_REVERSED_CLIENT_ID": JSON.stringify("com.googleusercontent.apps.ios-test-client"),
+      __RITMO_SUPABASE_URL__: JSON.stringify(""),
+      __RITMO_SUPABASE_KEY__: JSON.stringify(""),
+      __RITMO_GOOGLE_IOS_CLIENT_ID__: JSON.stringify("ios-test-client.apps.googleusercontent.com"),
+      __RITMO_GOOGLE_IOS_REVERSED_CLIENT_ID__: JSON.stringify("com.googleusercontent.apps.ios-test-client"),
     },
   });
   const modUrl = `data:text/javascript;base64,${Buffer.from(backendBuild.outputFiles[0].text).toString("base64")}`;
@@ -752,7 +752,7 @@ test("auth:signInDrive avoids serializeData deadlock (ok and sync-fail) and rebo
           disk.delete(`${args.name}.json`);
           return true;
         }
-        if (cmd === "plugin:bytune-auth|oauth_authorize") {
+        if (cmd === "plugin:ritmo-auth|oauth_authorize") {
           return { code: "auth-code-123", redirect: "com.googleusercontent.apps.ios-test-client:/oauth2redirect" };
         }
         if (cmd === "mobile_net_fetch") {
@@ -871,7 +871,7 @@ test("auth:signInDrive avoids serializeData deadlock (ok and sync-fail) and rebo
           savedDisk.delete(`${args.name}.json`);
           return true;
         }
-        if (cmd === "plugin:bytune-auth|oauth_authorize") {
+        if (cmd === "plugin:ritmo-auth|oauth_authorize") {
           return { code: "auth-code-reboot", redirect: "com.googleusercontent.apps.ios-test-client:/oauth2redirect" };
         }
         if (cmd === "mobile_net_fetch") {
@@ -952,16 +952,16 @@ test("Rooms Google sign-in persists rooms-auth, upserts display_names, cleans up
     write: false,
     logLevel: "silent",
     define: {
-      "process.env.BYTUNE_SUPABASE_URL": JSON.stringify(SUPABASE_URL),
-      "process.env.BYTUNE_SUPABASE_KEY": JSON.stringify(SUPABASE_KEY),
-      "process.env.BYTUNE_GOOGLE_CLIENT_ID": JSON.stringify(""),
-      "process.env.BYTUNE_GOOGLE_CLIENT_SECRET": JSON.stringify(""),
-      "process.env.BYTUNE_GOOGLE_IOS_CLIENT_ID": JSON.stringify(IOS_CLIENT),
-      "process.env.BYTUNE_GOOGLE_IOS_REVERSED_CLIENT_ID": JSON.stringify(IOS_REVERSED),
-      __BYTUNE_SUPABASE_URL__: JSON.stringify(SUPABASE_URL),
-      __BYTUNE_SUPABASE_KEY__: JSON.stringify(SUPABASE_KEY),
-      __BYTUNE_GOOGLE_IOS_CLIENT_ID__: JSON.stringify(IOS_CLIENT),
-      __BYTUNE_GOOGLE_IOS_REVERSED_CLIENT_ID__: JSON.stringify(IOS_REVERSED),
+      "process.env.RITMO_SUPABASE_URL": JSON.stringify(SUPABASE_URL),
+      "process.env.RITMO_SUPABASE_KEY": JSON.stringify(SUPABASE_KEY),
+      "process.env.RITMO_GOOGLE_CLIENT_ID": JSON.stringify(""),
+      "process.env.RITMO_GOOGLE_CLIENT_SECRET": JSON.stringify(""),
+      "process.env.RITMO_GOOGLE_IOS_CLIENT_ID": JSON.stringify(IOS_CLIENT),
+      "process.env.RITMO_GOOGLE_IOS_REVERSED_CLIENT_ID": JSON.stringify(IOS_REVERSED),
+      __RITMO_SUPABASE_URL__: JSON.stringify(SUPABASE_URL),
+      __RITMO_SUPABASE_KEY__: JSON.stringify(SUPABASE_KEY),
+      __RITMO_GOOGLE_IOS_CLIENT_ID__: JSON.stringify(IOS_CLIENT),
+      __RITMO_GOOGLE_IOS_REVERSED_CLIENT_ID__: JSON.stringify(IOS_REVERSED),
     },
   });
   const modUrl = `data:text/javascript;base64,${Buffer.from(backendBuild.outputFiles[0].text).toString("base64")}`;
@@ -1018,7 +1018,7 @@ test("Rooms Google sign-in persists rooms-auth, upserts display_names, cleans up
           disk.clear();
           return true;
         }
-        if (cmd === "plugin:bytune-auth|oauth_authorize") {
+        if (cmd === "plugin:ritmo-auth|oauth_authorize") {
           return { code: "auth-code-rooms", redirect: `${IOS_REVERSED}:/oauth2redirect` };
         }
         if (cmd === "mobile_net_fetch") {
@@ -1160,9 +1160,9 @@ test("Rooms Google sign-in persists rooms-auth, upserts display_names, cleans up
         await h.host.dispatch("auth:signInDrive", []);
         await assert.rejects(
           () => h.host.dispatch("room:create", []),
-          /Rooms aren't set up for this app's Google sign-in on ByTune's server yet\./
+          /Rooms aren't set up for this app's Google sign-in on Ritmo's server yet\./
         );
-        const signInWarn = h.warnings.find((w) => w.includes("[bytune] rooms sign-in failed:"));
+        const signInWarn = h.warnings.find((w) => w.includes("[ritmo] rooms sign-in failed:"));
         assert.ok(signInWarn, `expected safe rooms sign-in warning, got: ${JSON.stringify(h.warnings)}`);
         assert.match(signInWarn, /status=400/);
         assert.match(signInWarn, /Unacceptable audience/);

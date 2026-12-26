@@ -8,7 +8,7 @@
  *   - `audio-driver-web.ts`  — dual `HTMLAudioElement` + Web Audio 10-band EQ
  *                              (Desktop Windows / PC live preview / tests).
  *   - `audio-driver-ios.ts`  — Tauri v2 Swift `AVAudioEngine` plugin
- *                              (`plugin:bytune-audio|*`) on iOS / iPadOS.
+ *                              (`plugin:ritmo-audio|*`) on iOS / iPadOS.
  *   - `MockAudioDeckDriver`  — in-memory fake driver in `tests/audio-driver.test.mjs`.
  */
 

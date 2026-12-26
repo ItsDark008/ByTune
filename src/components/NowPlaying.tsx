@@ -412,7 +412,7 @@ export function NowPlaying() {
       setMounted(true);
       setExiting(false);
       enteredFsRef.current = !useUI.getState().osFullscreen;
-      void window.bytune?.setFullScreen(true);
+      void window.ritmo?.setFullScreen(true);
       return undefined;
     }
     if (!mountedRef.current) return undefined;
@@ -420,7 +420,7 @@ export function NowPlaying() {
     // view entered it; an F11 fullscreen predating the view stays.
     if (enteredFsRef.current) {
       enteredFsRef.current = false;
-      void window.bytune?.setFullScreen(false);
+      void window.ritmo?.setFullScreen(false);
     }
     if (
       document.documentElement.classList.contains("reduce-motion") ||

@@ -108,7 +108,7 @@ async function load() {
     getClient: () => server.client,
     sessionInfo: () => ({ mode: "account", userId: ME }),
   };
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bytune-rooms-main-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ritmo-rooms-main-"));
   const file = path.join(dir, "rooms.cjs");
   fs.writeFileSync(file, await bundle);
   const rooms = require(file);

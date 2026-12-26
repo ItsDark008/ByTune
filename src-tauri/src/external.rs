@@ -70,7 +70,7 @@ fn launch(target: String) {
     std::thread::spawn(move || {
         for mut cmd in open::commands(&target) {
             use_host_env(&mut cmd);
-            // Not the AppImage's mount, which would keep it busy after ByTune quits.
+            // Not the AppImage's mount, which would keep it busy after Ritmo quits.
             cmd.current_dir("/")
                 .stdin(Stdio::null())
                 .stdout(Stdio::null())
@@ -83,7 +83,7 @@ fn launch(target: String) {
     });
 }
 
-/// Makes the `bytune://` desktop entry an AppImage wrote for itself the default one. The deep-link
+/// Makes the `ritmo://` desktop entry an AppImage wrote for itself the default one. The deep-link
 /// plugin runs these too, but with the AppImage's libraries, which the host's tools can't start with.
 #[cfg(target_os = "linux")]
 pub fn use_own_link_handler(app: &AppHandle) {
@@ -97,7 +97,7 @@ pub fn use_own_link_handler(app: &AppHandle) {
     let mut update = Command::new("update-desktop-database");
     update.arg(data.join("applications"));
     let mut default = Command::new("xdg-mime");
-    default.args(["default", &entry, "x-scheme-handler/bytune"]);
+    default.args(["default", &entry, "x-scheme-handler/ritmo"]);
     for mut cmd in [update, default] {
         use_host_env(&mut cmd);
         let done = cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status();
@@ -150,14 +150,14 @@ mod tests {
     fn takes_the_appimage_out_of_a_child_environment() {
         let out = edits(
             &[
-                ("LD_LIBRARY_PATH", "/tmp/.mount_ByTuneX/usr/lib/:/tmp/.mount_ByTuneX/lib/:"),
-                ("PATH", "/tmp/.mount_ByTuneX/usr/bin/:/usr/local/bin:/usr/bin"),
-                ("GIO_MODULE_DIR", "/tmp/.mount_ByTuneX//usr/lib/gio/modules"),
+                ("LD_LIBRARY_PATH", "/tmp/.mount_RitmoX/usr/lib/:/tmp/.mount_RitmoX/lib/:"),
+                ("PATH", "/tmp/.mount_RitmoX/usr/bin/:/usr/local/bin:/usr/bin"),
+                ("GIO_MODULE_DIR", "/tmp/.mount_RitmoX//usr/lib/gio/modules"),
                 ("GTK_THEME", "Adwaita:light"),
                 ("HOME", "/home/u"),
-                ("OTHER", "/tmp/.mount_ByTuneXY/keep"),
+                ("OTHER", "/tmp/.mount_RitmoXY/keep"),
             ],
-            "/tmp/.mount_ByTuneX",
+            "/tmp/.mount_RitmoX",
         );
         assert_eq!(
             out,

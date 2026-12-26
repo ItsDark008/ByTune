@@ -6,7 +6,7 @@
  * address on this computer (http://127.0.0.1:<random port>). PKCE (S256) ties the code to this
  * sign-in and a random `state` ties the answer to this request, so no other app can use either.
  *
- * ByTune asks for the person's name and email (openid email profile) and drive.appdata: its own
+ * Ritmo asks for the person's name and email (openid email profile) and drive.appdata: its own
  * hidden folder in their Drive, nothing else in it. The refresh token is sealed on disk
  * (secrets.ts); access and ID tokens live in memory only.
  */
@@ -146,7 +146,7 @@ export function readIdToken(token: string): GoogleIdentity & { exp: number } {
   try {
     claims = JSON.parse(base64UrlToUtf8(part ?? "")) as Record<string, unknown>;
   } catch {
-    throw new GoogleAuthError("Google sent back a sign-in ByTune couldn't read.", "failed");
+    throw new GoogleAuthError("Google sent back a sign-in Ritmo couldn't read.", "failed");
   }
   const iss = claims.iss;
   const aud = claims.aud;
@@ -233,11 +233,11 @@ const keepIdToken = (body: Record<string, unknown>): GoogleIdentity | null => {
 };
 
 /**
- * Signs in through the browser. Resolves with the Google account (and its ID token, for ByTune's
- * Rooms server) once the person allowed both their profile and ByTune's Drive folder.
+ * Signs in through the browser. Resolves with the Google account (and its ID token, for Ritmo's
+ * Rooms server) once the person allowed both their profile and Ritmo's Drive folder.
  */
 export async function signIn(opts: { loginHint?: string } = {}): Promise<{ identity: GoogleIdentity; idToken: string }> {
-  if (!configured()) throw new GoogleAuthError("Google sign-in isn't set up in this build of ByTune.", "config");
+  if (!configured()) throw new GoogleAuthError("Google sign-in isn't set up in this build of Ritmo.", "config");
   cancelSignIn(); // one sign-in at a time: a newer click wins
   const { verifier, challenge } = pkcePair();
   const state = bytesToBase64Url(randomBytes(16));
@@ -263,7 +263,7 @@ export async function signIn(opts: { loginHint?: string } = {}): Promise<{ ident
   const refreshToken = typeof body.refresh_token === "string" ? body.refresh_token : "";
   if (!granted.includes(DRIVE_SCOPE)) {
     // Google lets people untick a permission. Without the folder there's nowhere to keep the library.
-    throw new GoogleAuthError("ByTune needs your OK to keep your library in your Google Drive. Sign in again and leave that box ticked.", "scope");
+    throw new GoogleAuthError("Ritmo needs your OK to keep your library in your Google Drive. Sign in again and leave that box ticked.", "scope");
   }
   if (!refreshToken || typeof body.id_token !== "string") throw new GoogleAuthError("Google sign-in didn't finish. Please try again.", "failed");
   const who = readIdToken(body.id_token);
@@ -323,7 +323,7 @@ export function forgetIdToken(): void {
   idToken = null;
 }
 
-/** A Google ID token good for at least another minute (Rooms signs in to ByTune's server with it). */
+/** A Google ID token good for at least another minute (Rooms signs in to Ritmo's server with it). */
 export async function currentIdToken(): Promise<string> {
   if (!idToken || idToken.expiresAt - EARLY_MS <= Date.now()) await refresh();
   if (!idToken) throw new GoogleAuthError("Sign in with Google again to use Rooms.", "expired");
@@ -331,7 +331,7 @@ export async function currentIdToken(): Promise<string> {
 }
 
 /**
- * Signs out on this computer: the tokens are forgotten here. ByTune's access isn't revoked at
+ * Signs out on this computer: the tokens are forgotten here. Ritmo's access isn't revoked at
  * Google, since that would sign the person out on their other computers too; they can remove it in
  * their Google Account (Security → third-party connections) whenever they like.
  */

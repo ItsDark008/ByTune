@@ -110,10 +110,10 @@ let lastHaptic = 0;
 export function triggerLightHaptic(): void {
   if (performance.now() - lastHaptic < 80) return;
   if (typeof window === "undefined" || !("__TAURI_INTERNALS__" in window)) return;
-  const plat = window.bytune?.platform || window.__BYTUNE_RUNTIME__?.platform || "";
+  const plat = window.ritmo?.platform || window.__RITMO_RUNTIME__?.platform || "";
   if (plat !== "ios" && plat !== "ipados" && plat !== "android") return;
   lastHaptic = performance.now();
-  void rawInvoke("plugin:bytune-files|trigger_haptic", { style: "light" }).catch(() => undefined);
+  void rawInvoke("plugin:ritmo-files|trigger_haptic", { style: "light" }).catch(() => undefined);
 }
 
 export interface AttachEdgeSwipeBackOptions {

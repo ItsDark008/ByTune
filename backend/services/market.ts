@@ -6,7 +6,7 @@
  * deterministic function of its inputs so it can be unit-tested directly.
  *
  * Priority (strongest signal first):
- *   1. development-only override (BYTUNE_MARKET) — dev/test builds ONLY,
+ *   1. development-only override (RITMO_MARKET) — dev/test builds ONLY,
  *      never honoured in a packaged app
  *   2. OS region code — on Windows `app.getLocaleCountryCode()` reads the
  *      user's regional *format* setting, i.e. their country. This is the
@@ -27,7 +27,7 @@ export interface MarketSignals {
   osRegion?: string | null;
   /** IANA timezone ("Asia/Kolkata"), or null. */
   timeZone?: string | null;
-  /** Development override value (BYTUNE_MARKET). Ignored unless isDev. */
+  /** Development override value (RITMO_MARKET). Ignored unless isDev. */
   override?: string | null;
   /** True in unpackaged/dev runs only. */
   isDev?: boolean;
@@ -60,7 +60,7 @@ export function normalizeCountry(value: string | null | undefined): string | nul
 }
 
 /**
- * IANA timezone → ISO-3166 alpha-2 for the zones ByTune can name confidently.
+ * IANA timezone → ISO-3166 alpha-2 for the zones Ritmo can name confidently.
  * Deliberately NOT exhaustive: an unmapped zone yields null and the caller
  * falls back to the provider default rather than guessing a wrong country.
  * (Zone → country pairs follow the tz database's zone.tab.)

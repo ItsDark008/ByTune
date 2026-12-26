@@ -10,7 +10,7 @@ import { build } from "esbuild";
 const require = createRequire(import.meta.url);
 
 test("production stats timer stays cleared after the real five-second deadline", async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bytune-stats-real-timer-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ritmo-stats-real-timer-"));
   let stats;
   try {
     const { outputFiles } = await build({
@@ -39,7 +39,7 @@ test("production stats timer stays cleared after the real five-second deadline",
 });
 
 test("reset cancels stats flush and clears cached buckets and play-credit state", async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bytune-stats-reset-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ritmo-stats-reset-"));
   try {
     const { outputFiles } = await build({
       entryPoints: [fileURLToPath(new URL("../backend/services/stats.ts", import.meta.url))],

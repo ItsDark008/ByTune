@@ -89,7 +89,7 @@ interface SettingsState {
   /* Miscellaneous */
   dontRepeatSuggestions: boolean;
   hideVolumeBar: boolean;
-  /** Windows: closing the window hides ByTune in the tray, music paused (src-tauri/src/window.rs). This device's own. */
+  /** Windows: closing the window hides Ritmo in the tray, music paused (src-tauri/src/window.rs). This device's own. */
   closeToTray: boolean;
   /** Your own profile picture: a small square JPEG data URL (lib/imagePick), "" for the coloured letter.
       Settings switch with the account and sync with it, so the photo does too. */

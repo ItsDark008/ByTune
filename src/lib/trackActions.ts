@@ -166,7 +166,7 @@ export function trackMenuItems(track: Track): MenuItem[] {
 }
 
 function requireReveal(path: string): void {
-  if (window.bytune) window.bytune.revealPath(path);
+  if (window.ritmo) window.ritmo.revealPath(path);
 }
 
 export function playlistMenuItems(playlist: Playlist, track: Track): MenuItem[] {

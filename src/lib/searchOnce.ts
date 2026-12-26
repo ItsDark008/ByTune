@@ -3,17 +3,17 @@
  * the top bar's typeahead: typing on the Search page asks both for the same
  * page. A failed search is forgotten, so the next ask tries again.
  */
-import type { ByTuneApi } from "../shared/api";
+import type { RitmoApi } from "../shared/api";
 
-type Page = Awaited<ReturnType<ByTuneApi["searchPage"]>>;
+type Page = Awaited<ReturnType<RitmoApi["searchPage"]>>;
 
 const KEEP_MS = 60_000;
 const KEEP_MAX = 40;
 const recent = new Map<string, { at: number; page: Promise<Page> }>();
 
 export function searchPageOnce(query: string, filter: string): Promise<Page> {
-  const api = window.bytune;
-  if (!api) return Promise.reject(new Error("ByTune bridge unavailable"));
+  const api = window.ritmo;
+  if (!api) return Promise.reject(new Error("Ritmo bridge unavailable"));
   const key = `${filter}:${query.toLowerCase()}`;
   const hit = recent.get(key);
   if (hit && Date.now() - hit.at < KEEP_MS) return hit.page;

@@ -1,5 +1,5 @@
 /**
- * ByTune's menus: every right-click and "…" menu, the pickers in Settings and the player bar, and the
+ * Ritmo's menus: every right-click and "…" menu, the pickers in Settings and the player bar, and the
  * Create menu. One surface for all of them: a dark sheet with a single light that glides to the row
  * under the pointer or the keyboard, red on a destructive row. A menu about a song, a playlist, an
  * album or an artist opens with it at the top, lit by its cover. A chosen option carries a check at

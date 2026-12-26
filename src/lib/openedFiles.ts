@@ -1,5 +1,5 @@
 /**
- * Audio files opened with ByTune (Open with, a double-click, a second launch,
+ * Audio files opened with Ritmo (Open with, a double-click, a second launch,
  * or dropped on the window) play at once: the first right away, the others
  * after it, then the queue as it was.
  */
@@ -8,10 +8,10 @@ import { useUI } from "../stores/ui";
 import { localToTrack } from "./localTrack";
 
 /** Local Music listens for this to refresh its Opened files list. */
-export const OPENED_FILES_EVENT = "bytune:opened-files-updated";
+export const OPENED_FILES_EVENT = "ritmo:opened-files-updated";
 
 export function listenForOpenedFiles(): () => void {
-  const bridge = window.bytune;
+  const bridge = window.ritmo;
   if (!bridge?.takeOpenedFiles) return () => undefined;
   const take = async (): Promise<void> => {
     for (const { tracks, unplayable } of await bridge.takeOpenedFiles()) {
@@ -28,7 +28,7 @@ export function listenForOpenedFiles(): () => void {
         window.dispatchEvent(new Event(OPENED_FILES_EVENT));
       }
       if (unplayable.length) {
-        useUI.getState().toast(`ByTune can't play ${[...new Set(unplayable)].join(" or ")} files`, "warning");
+        useUI.getState().toast(`Ritmo can't play ${[...new Set(unplayable)].join(" or ")} files`, "warning");
       }
     }
   };

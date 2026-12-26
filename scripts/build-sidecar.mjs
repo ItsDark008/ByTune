@@ -1,9 +1,9 @@
 /**
- * Builds the ByTune Node sidecar (Option B1):
+ * Builds the Ritmo Node sidecar (Option B1):
  *   - `--bundle-only` (dev mode): bundles `backend/entry.ts` into `dist-sidecar/sidecar.cjs`
  *     in <1s so Tauri dev runs it directly with `node`.
  *   - default / `--sea` (production): produces a Node 24 Single Executable Application
- *     at `src-tauri/binaries/bytune-sidecar-<target-triple>[.exe]`, inlining jsdom's internal
+ *     at `src-tauri/binaries/ritmo-sidecar-<target-triple>[.exe]`, inlining jsdom's internal
  *     assets (`default-stylesheet.css`) and stubbing `xhr-sync-worker.js` so `youtubei.js`,
  *     `jsdom` and `bgutils-js` run cleanly inside the standalone executable.
  */
@@ -25,21 +25,21 @@ try {
 const normalizeSupabaseUrl = (raw) =>
   String(raw ?? "").trim().replace(/\/+$/, "").replace(/\/rest\/v1$/i, "").replace(/\/+$/, "");
 
-const supabaseUrl = normalizeSupabaseUrl(process.env.BYTUNE_SUPABASE_URL);
-const supabaseKey = (process.env.BYTUNE_SUPABASE_KEY ?? "").trim();
-const googleId = (process.env.BYTUNE_GOOGLE_CLIENT_ID ?? "").trim();
-const googleSecret = (process.env.BYTUNE_GOOGLE_CLIENT_SECRET ?? "").trim();
+const supabaseUrl = normalizeSupabaseUrl(process.env.RITMO_SUPABASE_URL);
+const supabaseKey = (process.env.RITMO_SUPABASE_KEY ?? "").trim();
+const googleId = (process.env.RITMO_GOOGLE_CLIENT_ID ?? "").trim();
+const googleSecret = (process.env.RITMO_GOOGLE_CLIENT_SECRET ?? "").trim();
 
 if (!supabaseUrl || !supabaseKey) {
-  if (process.env.BYTUNE_RELEASE === "1") {
-    console.error("Release build without BYTUNE_SUPABASE_URL / BYTUNE_SUPABASE_KEY.");
+  if (process.env.RITMO_RELEASE === "1") {
+    console.error("Release build without RITMO_SUPABASE_URL / RITMO_SUPABASE_KEY.");
     process.exit(1);
   }
   console.warn("[build-sidecar] No Supabase project set (.env): this build runs guest-only.");
 }
 if (!googleId || !googleSecret) {
-  if (process.env.BYTUNE_RELEASE === "1") {
-    console.error("Release build without BYTUNE_GOOGLE_CLIENT_ID / BYTUNE_GOOGLE_CLIENT_SECRET.");
+  if (process.env.RITMO_RELEASE === "1") {
+    console.error("Release build without RITMO_GOOGLE_CLIENT_ID / RITMO_GOOGLE_CLIENT_SECRET.");
     process.exit(1);
   }
   console.warn("[build-sidecar] No Google sign-in set (.env): Drive sync is off in this build.");
@@ -52,7 +52,7 @@ if (!googleId || !googleSecret) {
  *  3. Replaces jsdom's `require.resolve("./xhr-sync-worker.js")` so SEA never probes for worker files.
  */
 const sidecarPlugin = {
-  name: "bytune-sidecar-sea",
+  name: "ritmo-sidecar-sea",
   setup(b) {
     // Optional native canvas binding that jsdom probes dynamically.
     b.onResolve({ filter: /^canvas$/ }, () => ({ path: "canvas-stub", namespace: "stub" }));
@@ -116,10 +116,10 @@ await build({
   outfile: bundlePath,
   plugins: [sidecarPlugin],
   define: {
-    "process.env.BYTUNE_SUPABASE_URL": JSON.stringify(supabaseUrl),
-    "process.env.BYTUNE_SUPABASE_KEY": JSON.stringify(supabaseKey),
-    "process.env.BYTUNE_GOOGLE_CLIENT_ID": JSON.stringify(googleId),
-    "process.env.BYTUNE_GOOGLE_CLIENT_SECRET": JSON.stringify(googleSecret),
+    "process.env.RITMO_SUPABASE_URL": JSON.stringify(supabaseUrl),
+    "process.env.RITMO_SUPABASE_KEY": JSON.stringify(supabaseKey),
+    "process.env.RITMO_GOOGLE_CLIENT_ID": JSON.stringify(googleId),
+    "process.env.RITMO_GOOGLE_CLIENT_SECRET": JSON.stringify(googleSecret),
   },
   logLevel: "warning",
 });
@@ -159,7 +159,7 @@ const binariesDir = path.join(root, "src-tauri", "binaries");
 fs.mkdirSync(binariesDir, { recursive: true });
 const ext = process.platform === "win32" ? ".exe" : "";
 const triple = targetTriple();
-const targetExe = path.join(binariesDir, `bytune-sidecar-${triple}${ext}`);
+const targetExe = path.join(binariesDir, `ritmo-sidecar-${triple}${ext}`);
 
 fs.copyFileSync(process.execPath, targetExe);
 

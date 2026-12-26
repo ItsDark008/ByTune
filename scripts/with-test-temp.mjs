@@ -21,10 +21,10 @@ const [cmd, ...args] = process.argv.slice(2)
 // Tests bundle the sign-in code themselves and stub the network: a stand-in Supabase project,
 // never the real one (scripts/build-main.mjs bakes that into app builds only).
 const cloud = {
-  BYTUNE_SUPABASE_URL: 'https://bytune-test.invalid',
-  BYTUNE_SUPABASE_KEY: 'sb_publishable_test',
-  BYTUNE_GOOGLE_CLIENT_ID: 'bytune-test.apps.googleusercontent.com',
-  BYTUNE_GOOGLE_CLIENT_SECRET: 'test-secret',
+  RITMO_SUPABASE_URL: 'https://ritmo-test.invalid',
+  RITMO_SUPABASE_KEY: 'sb_publishable_test',
+  RITMO_GOOGLE_CLIENT_ID: 'ritmo-test.apps.googleusercontent.com',
+  RITMO_GOOGLE_CLIENT_SECRET: 'test-secret',
 }
 const r = spawnSync(cmd, args, { stdio: 'inherit', shell: true, env: { ...process.env, ...cloud, TEMP: dir, TMP: dir, TMPDIR: dir } })
 rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })

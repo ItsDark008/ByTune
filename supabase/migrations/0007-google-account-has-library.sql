@@ -5,7 +5,7 @@
 -- yes or no; no row of data is read out or changed by it.
 --
 -- Why: libraries now live in each person's own Google Drive. When someone signs in with Google,
--- ByTune first asks this: did this Google account make a ByTune account here (the old "Continue with
+-- Ritmo first asks this: did this Google account make a Ritmo account here (the old "Continue with
 -- Google") that still holds a library? Only on a yes does the app sign in to this server, bring that
 -- library into the person's Drive and delete it here (migration 0006). On a no, which is every new
 -- person, nothing here is touched: no account is made and no sign-in is counted.

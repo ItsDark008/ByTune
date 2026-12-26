@@ -1,5 +1,5 @@
 /**
- * ByTune design-system primitives.
+ * Ritmo design-system primitives.
  *
  * Every view composes from here so spacing, typography, states and surfaces
  * stay consistent across the entire application.

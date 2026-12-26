@@ -70,7 +70,7 @@ export function askToDisconnectAppleMusic(): void {
   const ui = useUI.getState();
   ui.openDialog({
     title: "Disconnect Apple Music?",
-    body: "ByTune forgets your Apple Music sign-in and its playlists here. Playlists you added to your library stay.",
+    body: "Ritmo forgets your Apple Music sign-in and its playlists here. Playlists you added to your library stay.",
     confirmLabel: "Disconnect",
     danger: true,
     onConfirm: () => void useAppleMusic.getState().disconnect().then(() => ui.toast("Apple Music disconnected")),

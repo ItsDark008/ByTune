@@ -3,7 +3,7 @@ use std::path::PathBuf;
 
 fn main() {
     if let Ok(target) = std::env::var("TARGET") {
-        println!("cargo:rustc-env=BYTUNE_TARGET_TRIPLE={target}");
+        println!("cargo:rustc-env=RITMO_TARGET_TRIPLE={target}");
 
         // In debug/dev builds, `sidecar.rs` runs `node dist-sidecar/sidecar.cjs`
         // directly so developers don't have to rebuild the 90MB SEA binary on every edit.
@@ -12,7 +12,7 @@ fn main() {
         // Release builds never create a placeholder and require the real SEA binary.
         if std::env::var("PROFILE").as_deref() == Ok("debug") {
             let ext = if target.contains("windows") { ".exe" } else { "" };
-            let bin = PathBuf::from("binaries").join(format!("bytune-sidecar-{target}{ext}"));
+            let bin = PathBuf::from("binaries").join(format!("ritmo-sidecar-{target}{ext}"));
             if !bin.exists() {
                 if let Some(parent) = bin.parent() {
                     let _ = fs::create_dir_all(parent);

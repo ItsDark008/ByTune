@@ -137,7 +137,7 @@ pub fn build_runtime_info(app: &tauri::AppHandle) -> RuntimeInfo {
 
 pub fn runtime_init_script(info: &RuntimeInfo) -> String {
     let serialized = serde_json::to_string(info).unwrap_or_else(|_| "{}".to_string());
-    format!("window.__BYTUNE_RUNTIME__ = {serialized};")
+    format!("window.__RITMO_RUNTIME__ = {serialized};")
 }
 
 #[tauri::command]
@@ -248,14 +248,14 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_notification::init())
-        .plugin(tauri_plugin_bytune_audio::init())
-        .plugin(tauri_plugin_bytune_auth::init())
-        .plugin(tauri_plugin_bytune_files::init())
+        .plugin(tauri_plugin_ritmo_audio::init())
+        .plugin(tauri_plugin_ritmo_auth::init())
+        .plugin(tauri_plugin_ritmo_files::init())
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
             window::show_main_window(app);
             for arg in &argv {
-                if arg.to_ascii_lowercase().starts_with("bytune://") {
+                if arg.to_ascii_lowercase().starts_with("ritmo://") {
                     deeplink::handle_deep_link_url(app, arg);
                 }
             }
@@ -350,7 +350,7 @@ pub fn run() {
                 Some(v) if !v.is_null() => match handle.plugin(tauri_plugin_updater::Builder::new().build()) {
                     Ok(()) => true,
                     Err(err) => {
-                        eprintln!("[bytune] updater plugin disabled: {err}");
+                        eprintln!("[ritmo] updater plugin disabled: {err}");
                         false
                     }
                 },
@@ -389,14 +389,14 @@ pub fn run() {
                 }
             });
 
-            // The deb, rpm and pacman packages install a desktop entry for bytune:// links; a bare
+            // The deb, rpm and pacman packages install a desktop entry for ritmo:// links; a bare
             // AppImage has none, so it registers itself.
             #[cfg(target_os = "linux")]
             if std::env::var_os("APPIMAGE").is_some_and(|v| !v.is_empty()) {
                 let reg_handle = handle.clone();
                 std::thread::spawn(move || {
                     if let Err(err) = reg_handle.deep_link().register_all() {
-                        linux_log::log_line("deeplink", &format!("bytune:// registration failed: {err}"));
+                        linux_log::log_line("deeplink", &format!("ritmo:// registration failed: {err}"));
                     }
                     external::use_own_link_handler(&reg_handle);
                 });
@@ -404,7 +404,7 @@ pub fn run() {
 
             let boot_args: Vec<String> = std::env::args().skip(1).collect();
             for arg in &boot_args {
-                if arg.to_ascii_lowercase().starts_with("bytune://") {
+                if arg.to_ascii_lowercase().starts_with("ritmo://") {
                     deeplink::handle_deep_link_url(&handle, arg);
                 }
             }
@@ -415,11 +415,11 @@ pub fn run() {
             tauri::async_runtime::spawn(async move {
                 let st = bg_handle.state::<AppState>();
                 if let Err(err) = st.sidecar.ensure_started().await {
-                    eprintln!("[bytune] sidecar startup deferred/failed: {err}");
+                    eprintln!("[ritmo] sidecar startup deferred/failed: {err}");
                     linux_log::log_line("sidecar", &format!("startup failed: {err}"));
                 }
                 if let Err(err) = st.ensure_proxy().await {
-                    eprintln!("[bytune] stream proxy startup failed: {err}");
+                    eprintln!("[ritmo] stream proxy startup failed: {err}");
                     linux_log::log_line("proxy", &format!("startup failed: {err}"));
                 }
             });
@@ -431,7 +431,7 @@ pub fn run() {
             Ok(())
         })
         .build(tauri::generate_context!())
-        .expect("error while building ByTune");
+        .expect("error while building Ritmo");
 
     app.run(|app_handle, event| match event {
         tauri::RunEvent::ExitRequested { .. } => {
@@ -464,9 +464,9 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_notification::init())
-        .plugin(tauri_plugin_bytune_audio::init())
-        .plugin(tauri_plugin_bytune_auth::init())
-        .plugin(tauri_plugin_bytune_files::init())
+        .plugin(tauri_plugin_ritmo_audio::init())
+        .plugin(tauri_plugin_ritmo_auth::init())
+        .plugin(tauri_plugin_ritmo_files::init())
         .register_uri_scheme_protocol("localart", |ctx, request| {
             files::handle_localart_request(ctx.app_handle(), request)
         })
@@ -527,7 +527,7 @@ pub fn run() {
             tauri::async_runtime::spawn(async move {
                 let st = bg_handle.state::<AppState>();
                 if let Err(err) = st.ensure_proxy().await {
-                    eprintln!("[bytune] mobile stream proxy startup failed: {err}");
+                    eprintln!("[ritmo] mobile stream proxy startup failed: {err}");
                 }
             });
 
@@ -544,10 +544,10 @@ pub fn run() {
             Ok(())
         })
         .build(tauri::generate_context!())
-        .expect("error while building ByTune Mobile");
+        .expect("error while building Ritmo Mobile");
 
     app.run(|_app_handle, _event| {
-        // "Open with ByTune". A bytune:// link comes here too, and the deep-link plugin already has it.
+        // "Open with Ritmo". A ritmo:// link comes here too, and the deep-link plugin already has it.
         #[cfg(target_os = "android")]
         if let tauri::RunEvent::Opened { urls } = _event {
             files::queue_opened_urls(_app_handle, urls);

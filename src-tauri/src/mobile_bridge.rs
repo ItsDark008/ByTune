@@ -1642,7 +1642,7 @@ impl MobileBridgeState {
         if guard.len() == 32 {
             return hex::encode(&*guard);
         }
-        // Cross-platform fallback file (iOS Keychain integration lands in Milestone 4 plugin `bytune-files`).
+        // Cross-platform fallback file (iOS Keychain integration lands in Milestone 4 plugin `ritmo-files`).
         let key_path = data_dir.join(".mobile-master.key");
         if let Ok(bytes) = fs::read(&key_path) {
             if bytes.len() == 32 {
@@ -1668,7 +1668,7 @@ pub(crate) fn app_user_data_dir(app: &AppHandle) -> PathBuf {
     app.path()
         .data_dir()
         .unwrap_or_else(|_| std::env::temp_dir())
-        .join("ByTune")
+        .join("Ritmo")
 }
 
 fn app_store_dir(app: &AppHandle) -> PathBuf {
@@ -1932,7 +1932,7 @@ mod tests {
 
     fn unique_tmp_dir(tag: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!(
-            "bytune-mobile-test-{tag}-{}",
+            "ritmo-mobile-test-{tag}-{}",
             SystemTime::now()
                 .duration_since(UNIX_EPOCH)
                 .unwrap()
@@ -1998,11 +1998,11 @@ mod tests {
     fn crypto_seal_and_open_matches_wire_format_and_rejects_tamper() {
         let key = [0x42u8; 32];
         let iv = [0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c];
-        let sealed = crypto_seal_with_iv(&key, "hello-bytune-ios", &iv).unwrap();
+        let sealed = crypto_seal_with_iv(&key, "hello-ritmo-ios", &iv).unwrap();
         assert_eq!(sealed[0], 1);
         assert_eq!(&sealed[1..13], &iv);
-        assert_eq!(sealed.len(), 1 + 12 + 16 + "hello-bytune-ios".len());
-        assert_eq!(crypto_open(&key, &sealed).unwrap(), "hello-bytune-ios");
+        assert_eq!(sealed.len(), 1 + 12 + 16 + "hello-ritmo-ios".len());
+        assert_eq!(crypto_open(&key, &sealed).unwrap(), "hello-ritmo-ios");
 
         let mut tampered = sealed.clone();
         tampered[29] ^= 0xFF;
@@ -2015,7 +2015,7 @@ mod tests {
 
     #[test]
     fn gzip_roundtrip_and_bomb_limit() {
-        let input = "ByTune cloud sync payload ".repeat(200);
+        let input = "Ritmo cloud sync payload ".repeat(200);
         let compressed = gzip_compress(input.as_bytes()).unwrap();
         assert!(compressed.len() < input.len());
         let restored = gzip_decompress(&compressed, input.len() + 64).unwrap();
@@ -2112,7 +2112,7 @@ mod tests {
                 .unwrap()
         })
         .await;
-        let dir = std::env::temp_dir().join(format!("bytune-pieces-{port}"));
+        let dir = std::env::temp_dir().join(format!("ritmo-pieces-{port}"));
         let dest = dir.join("song.bin");
         let res = start_download_to_file(
             &reqwest::Client::new(),

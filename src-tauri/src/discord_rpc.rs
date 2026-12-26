@@ -4,7 +4,7 @@
 //!   with `PeekNamedPipe`) and Unix domain sockets (`discord-ipc-0..9`, including
 //!   Linux Flatpak/Snap sandbox paths).
 //! - Runs on a dedicated OS worker thread so it never blocks UI or Tokio workers,
-//!   survives sidecar restarts, and continues updating while ByTune is minimized to tray.
+//!   survives sidecar restarts, and continues updating while Ritmo is minimized to tray.
 //! - Handles `READY`, `ACTIVITY_JOIN`, `ACTIVITY_JOIN_REQUEST`, `PING`/`PONG`,
 //!   exponential backoff (`2s -> 30s`), 5-second rate-limit with trailing flush,
 //!   and clean `SET_ACTIVITY(null)` + `CLOSE` on exit or disable.
@@ -30,7 +30,7 @@ pub const MAX_FRAME_BYTES: usize = 128 * 1024;
 const SET_ACTIVITY_FLOOR: Duration = Duration::from_secs(5);
 const BACKOFF_INITIAL: Duration = Duration::from_secs(2);
 const BACKOFF_MAX: Duration = Duration::from_secs(30);
-const COMPILE_TIME_CLIENT_ID: Option<&str> = option_env!("BYTUNE_DISCORD_CLIENT_ID");
+const COMPILE_TIME_CLIENT_ID: Option<&str> = option_env!("RITMO_DISCORD_CLIENT_ID");
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -137,9 +137,9 @@ pub fn is_valid_snowflake(s: &str) -> bool {
     (17..=20).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_digit())
 }
 
-/// Strictly validates `bytune-room:v1:XXXXXX` where `XXXXXX` is 6 uppercase alphanumeric chars.
+/// Strictly validates `ritmo-room:v1:XXXXXX` where `XXXXXX` is 6 uppercase alphanumeric chars.
 pub fn parse_room_join_secret(secret: &str) -> Option<String> {
-    let code = secret.strip_prefix("bytune-room:v1:")?;
+    let code = secret.strip_prefix("ritmo-room:v1:")?;
     if code.len() == 6 && code.bytes().all(|b| b.is_ascii_uppercase() || b.is_ascii_digit()) {
         Some(code.to_string())
     } else {
@@ -281,7 +281,7 @@ pub fn sanitize_activity(input: &DiscordActivityInput) -> Value {
         .secrets
         .as_ref()
         .and_then(|s| s.join.as_deref())
-        .and_then(|raw| parse_room_join_secret(raw).map(|code| format!("bytune-room:v1:{code}")));
+        .and_then(|raw| parse_room_join_secret(raw).map(|code| format!("ritmo-room:v1:{code}")));
 
     if let Some(join_secret) = valid_join {
         // Discord Desktop only enables chat "+ Invite" and "Ask to Join" buttons when
@@ -577,7 +577,7 @@ impl DiscordRpcManager {
         let pending_bg = Arc::clone(&pending_join);
         let done_bg = Arc::clone(&worker_done);
         let handle = std::thread::Builder::new()
-            .name("bytune-discord-rpc".to_string())
+            .name("ritmo-discord-rpc".to_string())
             .spawn(move || {
                 worker_loop(app, rx, status_bg, pending_bg);
                 done_bg.store(true, std::sync::atomic::Ordering::Release);
@@ -1003,7 +1003,7 @@ fn worker_loop(
                             }
                         } else if evt_str == "ERROR" {
                             let code = payload.get("data").and_then(|d| d.get("code")).and_then(|v| v.as_i64()).unwrap_or(0);
-                            eprintln!("[bytune] discord rpc error code {code}");
+                            eprintln!("[ritmo] discord rpc error code {code}");
                         }
                     }
                     Ok(Some(_)) => {}
@@ -1216,16 +1216,16 @@ mod tests {
         assert!(!is_valid_snowflake("12345"));
         assert!(!is_valid_snowflake("12345678901234567a"));
 
-        assert_eq!(parse_room_join_secret("bytune-room:v1:K7M2QX"), Some("K7M2QX".to_string()));
-        assert_eq!(parse_room_join_secret("bytune-room:v1:k7m2qx"), None);
-        assert_eq!(parse_room_join_secret("bytune-room:v1:K7M2QX;rm"), None);
+        assert_eq!(parse_room_join_secret("ritmo-room:v1:K7M2QX"), Some("K7M2QX".to_string()));
+        assert_eq!(parse_room_join_secret("ritmo-room:v1:k7m2qx"), None);
+        assert_eq!(parse_room_join_secret("ritmo-room:v1:K7M2QX;rm"), None);
         assert_eq!(parse_room_join_secret("other:v1:K7M2QX"), None);
 
         assert!(is_discord_cdn_avatar("https://cdn.discordapp.com/avatars/123/abc.png?size=64"));
         assert!(!is_discord_cdn_avatar("http://cdn.discordapp.com/avatars/123/abc.png"));
         assert!(!is_discord_cdn_avatar("https://evil.example/avatars/123/abc.png"));
 
-        // Build-time BYTUNE_DISCORD_CLIENT_ID resolution: valid (trimmed), missing/empty, malformed
+        // Build-time RITMO_DISCORD_CLIENT_ID resolution: valid (trimmed), missing/empty, malformed
         assert_eq!(resolve_client_id(Some("  123456789012345678 \n")), Some("123456789012345678".to_string()));
         assert_eq!(resolve_client_id(None), None);
         assert_eq!(resolve_client_id(Some("")), None);
@@ -1247,11 +1247,11 @@ mod tests {
                 large_text: Some("My Album".to_string()),
                 small_text: Some("Host · 3/10".to_string()),
             }),
-            party: Some(DiscordPartyInput { id: "bytune-party-1".to_string(), current: 15, max: 10 }), // clamped to 10/10
-            secrets: Some(DiscordSecretsInput { join: Some("bytune-room:v1:AB12CD".to_string()) }),
+            party: Some(DiscordPartyInput { id: "ritmo-party-1".to_string(), current: 15, max: 10 }), // clamped to 10/10
+            secrets: Some(DiscordSecretsInput { join: Some("ritmo-room:v1:AB12CD".to_string()) }),
             buttons: Some(vec![DiscordButtonInput {
-                label: "Get ByTune".to_string(),
-                url: "https://github.com/TaxPhobiaDevs/ByTune".to_string(),
+                label: "Get Ritmo".to_string(),
+                url: "https://github.com/TaxPhobiaDevs/Ritmo".to_string(),
             }]),
         };
 
@@ -1262,7 +1262,7 @@ mod tests {
         assert!(out["state"].as_str().unwrap().chars().count() >= 2);
         assert!(out["assets"].get("large_image").is_none(), "http:// image stripped");
         assert_eq!(out["party"]["size"], json!([10, 10]));
-        assert_eq!(out["secrets"]["join"], "bytune-room:v1:AB12CD");
+        assert_eq!(out["secrets"]["join"], "ritmo-room:v1:AB12CD");
         assert!(out.get("buttons").is_none(), "buttons omitted when secrets.join is present");
 
         // Without secrets, safe https buttons are kept and custom schemes are rejected
@@ -1279,8 +1279,8 @@ mod tests {
             party: None,
             secrets: None,
             buttons: Some(vec![
-                DiscordButtonInput { label: "Bad".to_string(), url: "bytune://room/AB12CD".to_string() },
-                DiscordButtonInput { label: "Get ByTune".to_string(), url: "https://github.com/TaxPhobiaDevs/ByTune".to_string() },
+                DiscordButtonInput { label: "Bad".to_string(), url: "ritmo://room/AB12CD".to_string() },
+                DiscordButtonInput { label: "Get Ritmo".to_string(), url: "https://github.com/TaxPhobiaDevs/Ritmo".to_string() },
             ]),
         };
         let solo_out = sanitize_activity(&solo);
@@ -1288,7 +1288,7 @@ mod tests {
         assert!(solo_out.get("instance").is_none());
         assert_eq!(solo_out["assets"]["large_image"], "https://i.ytimg.com/vi/abc/hqdefault.jpg");
         assert_eq!(solo_out["buttons"].as_array().unwrap().len(), 1);
-        assert_eq!(solo_out["buttons"][0]["label"], "Get ByTune");
+        assert_eq!(solo_out["buttons"][0]["label"], "Get Ritmo");
     }
 
     #[test]

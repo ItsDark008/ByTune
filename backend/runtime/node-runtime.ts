@@ -175,7 +175,7 @@ export function createNodeRuntime(): PlatformRuntime {
 export function defaultHostPaths(): RuntimePaths {
   const home = os.homedir();
   const appData = process.env.APPDATA || path.join(home, "AppData", "Roaming");
-  const userData = path.join(appData, "ByTune");
+  const userData = path.join(appData, "Ritmo");
   return {
     userData,
     appData,

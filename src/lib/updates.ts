@@ -12,8 +12,8 @@ export function useUpdates(): UpdateState | null {
   const [state, setState] = useState<UpdateState | null>(null);
   useEffect(() => {
     let live = true;
-    window.bytune?.updateState?.().then((s) => live && setState(s)).catch(() => undefined);
-    const off = window.bytune?.onUpdateState?.(setState);
+    window.ritmo?.updateState?.().then((s) => live && setState(s)).catch(() => undefined);
+    const off = window.ritmo?.onUpdateState?.(setState);
     return () => {
       live = false;
       off?.();
@@ -26,7 +26,7 @@ export function useUpdates(): UpdateState | null {
  * The pinned "update available" playlist that versions before the updater were sent through their
  * synced library. This version is that update, so it goes, and its deletion syncs like any other.
  */
-export const UPDATE_NOTICE_ID = "bytune-update-notice";
+export const UPDATE_NOTICE_ID = "ritmo-update-notice";
 
 export function watchUpdateNotice(): () => void {
   const drop = (s: ReturnType<typeof useLibrary.getState>): void => {

@@ -107,7 +107,7 @@ function useKeyboardShortcuts(): void {
         // underneath it.
         if (ui.contextMenu) return;
         if (ui.osFullscreen && !ui.nowPlayingOpen) {
-          void window.bytune?.setFullScreen(false);
+          void window.ritmo?.setFullScreen(false);
           return;
         }
       }
@@ -333,7 +333,7 @@ function CurrentView(): ReactNode {
 }
 
 export default function App() {
-  // ByTune's own sleeves as smooth pictures (their SVG gradients come out in rings).
+  // Ritmo's own sleeves as smooth pictures (their SVG gradients come out in rings).
   useEffect(() => prepareSmoothCovers(), []);
   const viewName = useUI((s) => s.view.name);
   const rightPanel = useUI((s) => s.rightPanel);
@@ -429,7 +429,7 @@ export default function App() {
     return unsubscribe;
   }, []);
 
-  // Audio files opened with ByTune or dropped on the window play at once.
+  // Audio files opened with Ritmo or dropped on the window play at once.
   useEffect(() => listenForOpenedFiles(), []);
   useEffect(() => watchSpotify(), []);
   useEffect(() => listenForRooms(), []);
@@ -457,7 +457,7 @@ export default function App() {
     // a shell-wide scale transform can linger or disrupt fixed overlays.
     if (isLinux) return;
     let clearTimer: number | null = null;
-    const off = window.bytune?.onMaximizeChange(() => {
+    const off = window.ritmo?.onMaximizeChange(() => {
       const el = shellRef.current;
       if (!el || document.documentElement.classList.contains("reduce-motion")) return;
       el.classList.remove("win-settle");
@@ -481,7 +481,7 @@ export default function App() {
   // lives inside fullscreen. (A self-driven NowPlaying exit flips the store
   // first, so the guard never re-triggers.)
   useEffect(() => {
-    const off = window.bytune?.onFullScreenChange((fs) => {
+    const off = window.ritmo?.onFullScreenChange((fs) => {
       const ui = useUI.getState();
       ui.setOsFullscreen(fs);
       if (!fs && ui.nowPlayingOpen) ui.toggleNowPlaying();
@@ -515,7 +515,7 @@ export default function App() {
   useEffect(() => {
     if (!session.loaded) return;
     const ready = (): void => {
-      window.dispatchEvent(new CustomEvent("bytune-startup-ready", { detail: { reduceMotion: useSettings.getState().reduceAnimation } }));
+      window.dispatchEvent(new CustomEvent("ritmo-startup-ready", { detail: { reduceMotion: useSettings.getState().reduceAnimation } }));
     };
     if (useSettings.persist.hasHydrated()) {
       ready();
@@ -528,7 +528,7 @@ export default function App() {
   useAmbient();
   useAppearance();
 
-  // Sync is moving to Google Drive: a ByTune account still on ByTune's server is asked once a launch
+  // Sync is moving to Google Drive: a Ritmo account still on Ritmo's server is asked once a launch
   // (Settings can ask again), and after a move the app says it's done.
   const moveOpen = useMoveCard((s) => s.open);
   useEffect(() => {
@@ -558,7 +558,7 @@ export default function App() {
       </>
     );
   }
-  // Usernames are retiring with ByTune accounts: an account that never picked one goes straight in (and is offered the move).
+  // Usernames are retiring with Ritmo accounts: an account that never picked one goes straight in (and is offered the move).
 
   const pagePaddingClass = isCompact
     ? "view-page animate-rise-in px-4 pt-3.5 pb-10"

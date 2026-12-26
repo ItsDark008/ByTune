@@ -38,7 +38,7 @@ function likeTrack(track: Track): void {
 /** A streamed song dropped on the folder page downloads straight into it. */
 function downloadIntoLocalFolder(track: Track, target?: string | null): void {
   void (async () => {
-    const lib = await window.bytune?.localLibrary();
+    const lib = await window.ritmo?.localLibrary();
     const entries = lib?.folders ?? [];
     // The open collection is the drop target; the overall fallback is the
     // first imported folder. Entries may still be legacy bare-string paths.
@@ -64,13 +64,13 @@ function downloadIntoLocalFolder(track: Track, target?: string | null): void {
     useUI.getState().toast(`Downloading "${shortTitle(track.title)}" into the folder`, "success");
     // Rescan when the file lands, then tell the open view to refresh. Cancel
     // counts as terminal too — the listener must not outlive its download.
-    const off = window.bytune?.onDownloadEvent?.((e) => {
+    const off = window.ritmo?.onDownloadEvent?.((e) => {
       if (e.type === "done" || e.type === "failed" || e.type === "cancelled") {
         off?.();
         if (e.type === "done") {
-          void window.bytune
+          void window.ritmo
             ?.scanLibrary(useSettings.getState().filterNonMusicAudio)
-            .then((res) => window.dispatchEvent(new CustomEvent("bytune:local-library-updated", { detail: res })));
+            .then((res) => window.dispatchEvent(new CustomEvent("ritmo:local-library-updated", { detail: res })));
         }
       }
     });

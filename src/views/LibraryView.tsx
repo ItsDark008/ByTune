@@ -111,7 +111,7 @@ export function LibraryView() {
   }, [view.name, view.param]);
   useEffect(() => {
     let live = true;
-    void window.bytune
+    void window.ritmo
       ?.localLibrary?.()
       .then((lib) => {
         if (live && lib) setLocal((lib as { tracks: LocalTrack[] }).tracks ?? []);

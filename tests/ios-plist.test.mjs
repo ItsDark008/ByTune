@@ -30,7 +30,7 @@ const SAMPLE_PLIST = `<?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0">
 <dict>
 \t<key>CFBundleDisplayName</key>
-\t<string>ByTune</string>
+\t<string>Ritmo</string>
 \t<key>CFBundleIdentifier</key>
 \t<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
 \t<key>UIRequiresFullScreen</key>
@@ -52,8 +52,8 @@ test("sanitizeGoogleReversedScheme rejects empty values, whitespace, and Xcode p
   assert.equal(sanitizeGoogleReversedScheme(undefined), null);
   assert.equal(sanitizeGoogleReversedScheme(""), null);
   assert.equal(sanitizeGoogleReversedScheme("   "), null);
-  assert.equal(sanitizeGoogleReversedScheme("$(BYTUNE_GOOGLE_IOS_REVERSED_CLIENT_ID)"), null);
-  assert.equal(sanitizeGoogleReversedScheme("${BYTUNE_GOOGLE_IOS_REVERSED_CLIENT_ID}"), null);
+  assert.equal(sanitizeGoogleReversedScheme("$(RITMO_GOOGLE_IOS_REVERSED_CLIENT_ID)"), null);
+  assert.equal(sanitizeGoogleReversedScheme("${RITMO_GOOGLE_IOS_REVERSED_CLIENT_ID}"), null);
   assert.equal(sanitizeGoogleReversedScheme("invalid scheme"), null);
   assert.equal(
     sanitizeGoogleReversedScheme("  com.googleusercontent.apps.123456-abc  "),
@@ -76,16 +76,16 @@ test("patchInfoPlistXml applies required iOS/iPadOS keys and omits Google scheme
   assert.match(withoutGoogle, /<key>NSLocalNetworkUsageDescription<\/key>/);
   assert.match(withoutGoogle, /<key>NSPhotoLibraryAddUsageDescription<\/key>/);
   assert.match(withoutGoogle, /<key>CFBundleDocumentTypes<\/key>/);
-  assert.match(withoutGoogle, /<string>bytune<\/string>/);
-  assert.ok(!withoutGoogle.includes("com.bytune.music.google-oauth"));
+  assert.match(withoutGoogle, /<string>ritmo<\/string>/);
+  assert.ok(!withoutGoogle.includes("com.ritmo.music.google-oauth"));
   assert.ok(!withoutGoogle.includes("<string></string>"));
   assert.ok(!withoutGoogle.includes("old-placeholder"));
 
   const withPlaceholder = patchInfoPlistXml(SAMPLE_PLIST, {
-    googleReversedClientId: "$(BYTUNE_GOOGLE_IOS_REVERSED_CLIENT_ID)",
+    googleReversedClientId: "$(RITMO_GOOGLE_IOS_REVERSED_CLIENT_ID)",
   });
-  assert.ok(!withPlaceholder.includes("com.bytune.music.google-oauth"));
-  assert.ok(!withPlaceholder.includes("$(BYTUNE_GOOGLE_IOS_REVERSED_CLIENT_ID)"));
+  assert.ok(!withPlaceholder.includes("com.ritmo.music.google-oauth"));
+  assert.ok(!withPlaceholder.includes("$(RITMO_GOOGLE_IOS_REVERSED_CLIENT_ID)"));
 });
 
 test("patchInfoPlistXml adds Google reversed Client ID when provided and is strictly idempotent", () => {
@@ -99,13 +99,13 @@ test("patchInfoPlistXml adds Google reversed Client ID when provided and is stri
   assert.equal((twice.match(/<key>CFBundleDocumentTypes<\/key>/g) ?? []).length, 1);
   assert.equal((twice.match(/<key>UIRequiresFullScreen<\/key>/g) ?? []).length, 1);
   assert.ok(twice.includes(`<string>${scheme}</string>`));
-  assert.ok(twice.includes("com.bytune.music.google-oauth"));
+  assert.ok(twice.includes("com.ritmo.music.google-oauth"));
 });
 
 test("configureIosProject patches Info.plist and writes dark #0a0a0a LaunchScreen.storyboard", () => {
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "bytune-ios-plist-"));
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "ritmo-ios-plist-"));
   try {
-    const appDir = path.join(tmpDir, "ByTune_iOS");
+    const appDir = path.join(tmpDir, "Ritmo_iOS");
     fs.mkdirSync(appDir, { recursive: true });
     const plistPath = path.join(appDir, "Info.plist");
     fs.writeFileSync(plistPath, SAMPLE_PLIST, "utf8");
@@ -119,7 +119,7 @@ test("configureIosProject patches Info.plist and writes dark #0a0a0a LaunchScree
 
     const storyboard = fs.readFileSync(res.storyboardPath, "utf8");
     assert.ok(storyboard.includes('red="0.039215686274509803"'), "LaunchScreen background should be #0a0a0a");
-    assert.ok(storyboard.includes('text="ByTune"'));
+    assert.ok(storyboard.includes('text="Ritmo"'));
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
@@ -145,7 +145,7 @@ test("ios-build.yml workflow satisfies pinned runner, caching, and unsigned IPA 
   assert.match(yml, /Bundle icon check:/);
   assert.match(yml, /Bundle Info\.plist icon keys present:/);
   assert.match(yml, /hasGoogleIosClientId:/);
-  assert.match(yml, /ByTune-iOS-unsigned\.ipa/);
+  assert.match(yml, /Ritmo-iOS-unsigned\.ipa/);
   assert.match(yml, /scripts\/configure-ios-plist\.mjs/);
   assert.match(yml, /aarch64-apple-ios/);
   assert.match(yml, /APPLE_CERTIFICATE_BASE64/);
@@ -204,9 +204,9 @@ test("configureIosProject flattens RGBA AppIcons, writes aligned Contents.json, 
   assert.equal(flat.buffer[25], 2, "output colorType must be opaque RGB (2)");
   assert.equal(hasPngAlpha(flat.buffer), false);
 
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "bytune-ios-icon-"));
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "ritmo-ios-icon-"));
   try {
-    const appDir = path.join(tmpDir, "ByTune_iOS");
+    const appDir = path.join(tmpDir, "Ritmo_iOS");
     const iconDir = path.join(tmpDir, "Assets.xcassets", "AppIcon.appiconset");
     fs.mkdirSync(appDir, { recursive: true });
     fs.mkdirSync(iconDir, { recursive: true });
@@ -215,7 +215,7 @@ test("configureIosProject flattens RGBA AppIcons, writes aligned Contents.json, 
     fs.writeFileSync(path.join(iconDir, "AppIcon-60x60@3x.png"), rgba);
     fs.writeFileSync(
       path.join(tmpDir, "project.yml"),
-      "targets:\n  ByTune_iOS:\n    sources:\n      - Sources\n    settings:\n      base:\n        PRODUCT_NAME: ByTune\n",
+      "targets:\n  Ritmo_iOS:\n    sources:\n      - Sources\n    settings:\n      base:\n        PRODUCT_NAME: Ritmo\n",
       "utf8"
     );
 

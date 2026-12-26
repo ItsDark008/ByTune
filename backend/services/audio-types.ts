@@ -1,6 +1,6 @@
 /**
- * The audio files ByTune plays, in one table: the folder scan, the stream
- * proxy's content types, "Open with ByTune" and files dropped on the window
+ * The audio files Ritmo plays, in one table: the folder scan, the stream
+ * proxy's content types, "Open with Ritmo" and files dropped on the window
  * all read it (the installer's file associations in package.json list the same
  * extensions; a test keeps them in step).
  *
@@ -39,7 +39,7 @@ export function isKnownAudio(file: string): boolean {
 /**
  * The audio files among launch arguments ("Open with", a double-click on a file). Windows passes
  * paths; Linux desktops pass file:// URLs (the .desktop file's %U), which become paths here.
- * Switches and bytune:// links are left out.
+ * Switches and ritmo:// links are left out.
  */
 export function audioFilesIn(args: string[], windows = process.platform === "win32"): string[] {
   return args
@@ -51,7 +51,7 @@ export function audioFilesIn(args: string[], windows = process.platform === "win
         return ""; // a file:// URL that names no file on this computer
       }
     })
-    .filter((arg) => arg && !arg.startsWith("-") && !arg.startsWith("bytune://") && isKnownAudio(arg));
+    .filter((arg) => arg && !arg.startsWith("-") && !arg.startsWith("ritmo://") && isKnownAudio(arg));
 }
 
 export function audioMime(file: string): string {

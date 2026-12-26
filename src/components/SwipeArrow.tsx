@@ -32,7 +32,7 @@ function offsetFor(progress: number): number {
 }
 
 /**
- * Chrome's history arrow, in ByTune's colours: it slides out of the panel's
+ * Chrome's history arrow, in Ritmo's colours: it slides out of the panel's
  * left edge for back (the right edge for forward) in step with the swipe,
  * fills white with a ripple when the swipe crosses the line, then either
  * carries on and fades as the step is taken or slides back out of sight.

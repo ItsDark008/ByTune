@@ -23,8 +23,8 @@ const presetsMod = bundle("../src/lib/roomPresets.ts");
 test("qrSvg encodes room invite links into valid ISO/IEC 18004 matrices (finder, timing, dark module, quiet zone)", async () => {
   const { encodeQrMatrix, qrSvgPath } = await qrMod;
 
-  // bytune://room/ABC234 is 20 bytes -> Version 2 (25x25)
-  const m = encodeQrMatrix("bytune://room/ABC234");
+  // ritmo://room/ABC234 is 20 bytes -> Version 2 (25x25)
+  const m = encodeQrMatrix("ritmo://room/ABC234");
   assert.equal(m.version, 2);
   assert.equal(m.size, 25);
   assert.equal(m.modules.length, 25 * 25);
@@ -46,8 +46,8 @@ test("qrSvg encodes room invite links into valid ISO/IEC 18004 matrices (finder,
   assert.equal(at(6, 10), 1);
 
   // SVG path output is deterministic and includes quiet zone
-  const svg1 = qrSvgPath("bytune://room/ABC234", 2);
-  const svg2 = qrSvgPath("bytune://room/ABC234", 2);
+  const svg1 = qrSvgPath("ritmo://room/ABC234", 2);
+  const svg2 = qrSvgPath("ritmo://room/ABC234", 2);
   assert.equal(svg1.viewBoxSize, 29);
   assert.equal(svg1.path, svg2.path);
   assert.match(svg1.path, /^M\d+,\d+h\d+v1h-\d+z/);

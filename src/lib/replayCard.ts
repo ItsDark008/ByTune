@@ -8,8 +8,8 @@
  * exports; a cover that won't load leaves a quiet tile in its place. Fonts
  * are the app's own, read off the page.
  */
-import brandLogo from "../assets/brand/bytune-logo.svg";
-import brandText from "../assets/brand/bytune-Text.svg";
+import brandLogo from "../assets/brand/ritmo-logo.svg";
+import brandText from "../assets/brand/ritmo-Text.svg";
 import { loadArtworkImage } from "./ambient";
 
 export interface ReplayCardInput {
@@ -241,9 +241,9 @@ export async function renderReplayCard(input: ReplayCardInput): Promise<Blob> {
     ctx.fillRect(0, 0, W, H);
     grain(ctx);
 
-    // ---- header: the ByTune mark, and what this card is ----
+    // ---- header: the Ritmo mark, and what this card is ----
     if (logo) ctx.drawImage(logo, PAD, 92, 56 * (1700 / 1994), 56);
-    if (wordmark) ctx.drawImage(wordmark, PAD + 64, 100, 40 * (1891 / 493), 40);
+    if (wordmark) ctx.drawImage(wordmark, PAD + 64, 100, 40 * (1456 / 493), 40);
     ctx.textAlign = "right";
     ctx.fillStyle = "#fff";
     ctx.font = `800 30px ${display}`;
@@ -358,7 +358,7 @@ export async function renderReplayCard(input: ReplayCardInput): Promise<Blob> {
     ctx.fillRect(PAD, 1792, W - PAD * 2, 2);
     ctx.font = `500 26px ${body}`;
     ctx.fillStyle = "rgb(255 255 255 / 0.6)";
-    ctx.fillText("Your listening, counted by ByTune", PAD, 1850);
+    ctx.fillText("Your listening, counted by Ritmo", PAD, 1850);
     if (logo) ctx.drawImage(logo, W - PAD - 30, 1822, 30, 30 * (1994 / 1700));
 
     return await new Promise<Blob>((resolve, reject) =>

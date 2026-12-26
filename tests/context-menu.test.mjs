@@ -1,5 +1,5 @@
 /**
- * ByTune's menus (src/components/ContextMenu.tsx) in jsdom with the real stores:
+ * Ritmo's menus (src/components/ContextMenu.tsx) in jsdom with the real stores:
  * - rows, sentence-case captions and hairlines between groups (never first, never two together); a
  *   destructive row is red, and the menu's one light goes to the row under the pointer, red there too;
  * - a song's menu opens with the song at its top, wherever its builder put it; its playlists sit in
@@ -22,7 +22,7 @@ import React, { act } from "react";
 const environment = new JSDOM("<div></div>", { url: "http://localhost" });
 globalThis.window = environment.window;
 globalThis.document = environment.window.document;
-globalThis.bytune = { readData: async () => null, writeData: async () => undefined };
+globalThis.ritmo = { readData: async () => null, writeData: async () => undefined };
 const { createRoot } = await import("react-dom/client");
 
 const require = createRequire(import.meta.url);
@@ -54,7 +54,7 @@ async function mount({ width = 1024 } = {}) {
   // The menu checks what it's handed against the DOM's own classes, as a page can.
   for (const name of ["HTMLElement", "Element", "Node"]) globalThis[name] = dom.window[name];
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-  window.bytune = globalThis.bytune;
+  window.ritmo = globalThis.ritmo;
   useUI.setState({ contextMenu: null, dialog: null });
   const root = createRoot(document.getElementById("root"));
   await act(async () => root.render(React.createElement(ContextMenu)));

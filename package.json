@@ -1,17 +1,17 @@
 {
-  "name": "bytune-desktop",
-  "productName": "ByTune",
+  "name": "ritmo-desktop",
+  "productName": "Ritmo",
   "private": true,
   "version": "1.7.1",
-  "author": "ByTune",
-  "description": "ByTune — Tauri v2 desktop music player for Windows and Linux",
-  "homepage": "https://github.com/TaxPhobiaDevs/ByTune#readme",
+  "author": "Ritmo",
+  "description": "Ritmo — Tauri v2 desktop music player for Windows and Linux",
+  "homepage": "https://github.com/TaxPhobiaDevs/Ritmo#readme",
   "repository": {
     "type": "git",
-    "url": "https://github.com/TaxPhobiaDevs/ByTune.git"
+    "url": "https://github.com/TaxPhobiaDevs/Ritmo.git"
   },
   "bugs": {
-    "url": "https://github.com/TaxPhobiaDevs/ByTune/issues"
+    "url": "https://github.com/TaxPhobiaDevs/Ritmo/issues"
   },
   "license": "GPL-3.0-only",
   "imports": {
@@ -50,7 +50,7 @@
     "build": "npm run typecheck && npm run build:sidecar:dev && vite build",
     "tauri": "tauri",
     "smoke": "node scripts/with-test-temp.mjs node scripts/smoke.mjs",
-    "dist": "cross-env BYTUNE_RELEASE=1 npm run typecheck && npm run build:media-helper && npm run build:sidecar && tauri build",
+    "dist": "cross-env RITMO_RELEASE=1 npm run typecheck && npm run build:media-helper && npm run build:sidecar && tauri build",
     "dist:local": "npm run typecheck && npm run build:media-helper && npm run build:sidecar && tauri build",
     "icon": "node scripts/gen-icon.mjs",
     "qa:local": "node scripts/local-lib-qa.mjs"

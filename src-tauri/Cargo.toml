@@ -1,16 +1,16 @@
 [package]
-name = "bytune"
+name = "ritmo"
 version = "1.7.1"
-description = "ByTune — Tauri v2 cross-platform music player"
-authors = ["ByTune"]
-homepage = "https://github.com/TaxPhobiaDevs/ByTune"
-repository = "https://github.com/TaxPhobiaDevs/ByTune"
+description = "Ritmo — Tauri v2 cross-platform music player"
+authors = ["Ritmo"]
+homepage = "https://github.com/TaxPhobiaDevs/Ritmo"
+repository = "https://github.com/TaxPhobiaDevs/Ritmo"
 license = "GPL-3.0-only"
 edition = "2021"
 rust-version = "1.77.2"
 
 [lib]
-name = "bytune_lib"
+name = "ritmo_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
@@ -23,9 +23,9 @@ tauri-plugin-fs = "2"
 tauri-plugin-opener = "2"
 tauri-plugin-deep-link = "2"
 tauri-plugin-notification = "2"
-tauri-plugin-bytune-audio = { path = "plugins/bytune-audio" }
-tauri-plugin-bytune-auth = { path = "plugins/bytune-auth" }
-tauri-plugin-bytune-files = { path = "plugins/bytune-files" }
+tauri-plugin-ritmo-audio = { path = "plugins/ritmo-audio" }
+tauri-plugin-ritmo-auth = { path = "plugins/ritmo-auth" }
+tauri-plugin-ritmo-files = { path = "plugins/ritmo-files" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "time", "sync", "fs"] }

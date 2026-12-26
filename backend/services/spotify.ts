@@ -5,7 +5,7 @@
  *    playlist query with the anonymous token that page hands out (for songs past its 100);
  *  - Connect Spotify: the listener signs in to Spotify in a locked-down window, and their own
  *    session reads their playlists and Liked Songs.
- * The session cookie is sealed (secrets.ts) in a main-only store, one per ByTune owner (an account,
+ * The session cookie is sealed (secrets.ts) in a main-only store, one per Ritmo owner (an account,
  * or the guest): signing out and back in finds it again, another account never sees it, and a guest
  * who creates an account brings it along. It never reaches the renderer, sync or backups.
  * Disconnecting wipes this owner's, a data reset everyone's, with the sign-in window's storage, the
@@ -50,7 +50,7 @@ interface Player {
   secret: { version: number; secret: string } | null;
   hashes: Partial<Record<Operation, string>>;
 }
-/** One ByTune owner's Spotify. */
+/** One Ritmo owner's Spotify. */
 interface Account {
   /** sealed sp_dc */
   cookie?: string;
@@ -59,14 +59,14 @@ interface Account {
   playlists?: SpotifyPlaylistInfo[];
 }
 interface Saved {
-  /** by ByTune owner: an account's id, or "guest" */
+  /** by Ritmo owner: an account's id, or "guest" */
   owners?: Record<string, Account>;
   player?: Player;
 }
 
 export class SpotifySessionError extends Error {}
 export class SpotifyNetworkError extends Error {}
-const CHANGED = "Spotify changed something, so ByTune couldn't read it. Try again later, or reconnect Spotify.";
+const CHANGED = "Spotify changed something, so Ritmo couldn't read it. Try again later, or reconnect Spotify.";
 const OFFLINE = "Couldn't reach Spotify. Check your connection and try again.";
 const EXPIRED = "Your Spotify session has ended. Connect Spotify again.";
 
@@ -92,7 +92,7 @@ async function get(url: string, init: RequestInit = {}): Promise<Response> {
 /** In-session state of the current owner's connection: its token, and why it last failed. */
 const live: { owner: string; access: { token: string; expiresAt: number } | null; problem: string | null } = { owner: "", access: null, problem: null };
 function here(): typeof live {
-  // Another ByTune owner now: nothing minted for the last one carries over.
+  // Another Ritmo owner now: nothing minted for the last one carries over.
   if (live.owner !== currentOwner()) Object.assign(live, { owner: currentOwner(), access: null, problem: null });
   return live;
 }
@@ -199,7 +199,7 @@ export async function publicPlaylist(link: string): Promise<ImportedPlaylist> {
         return { ...embed, songs: full.songs, total: full.total };
       }
     } catch (err) {
-      console.warn("[bytune] spotify: anonymous full-playlist read failed:", err instanceof Error ? err.message : err);
+      console.warn("[ritmo] spotify: anonymous full-playlist read failed:", err instanceof Error ? err.message : err);
     }
   }
   if (account().cookie) {
@@ -209,7 +209,7 @@ export async function publicPlaylist(link: string): Promise<ImportedPlaylist> {
         return { ...embed, songs: full.songs, total: full.total };
       }
     } catch (err) {
-      console.warn("[bytune] spotify: signed-in full-playlist fallback failed, keeping the embed's songs:", err instanceof Error ? err.message : err);
+      console.warn("[ritmo] spotify: signed-in full-playlist fallback failed, keeping the embed's songs:", err instanceof Error ? err.message : err);
     }
   }
   return embed;
@@ -261,7 +261,7 @@ async function signedIn<T>(read: (token: string) => Promise<T>): Promise<T> {
     return result;
   } catch (err) {
     s.problem = err instanceof SpotifySessionError || err instanceof SpotifyNetworkError ? err.message : CHANGED;
-    console.warn("[bytune] spotify:", err instanceof Error ? err.message : err);
+    console.warn("[ritmo] spotify:", err instanceof Error ? err.message : err);
     throw new Error(s.problem);
   }
 }
@@ -354,7 +354,7 @@ export function spotifyPlaylist(id: string): Promise<ImportedPlaylist> {
   );
 }
 
-/** Keeps a captured session for this ByTune owner: checks it's a signed-in one, and learns the account's name. */
+/** Keeps a captured session for this Ritmo owner: checks it's a signed-in one, and learns the account's name. */
 async function adopt(cookie: string): Promise<void> {
   const s = here();
   s.access = await mint(cookie);
@@ -365,7 +365,7 @@ async function adopt(cookie: string): Promise<void> {
     const name = web.parseProfileName(await query("profileAttributes", {}, s.access.token));
     await saveAccount({ name });
   } catch (err) {
-    console.warn("[bytune] spotify: profile:", err instanceof Error ? err.message : err);
+    console.warn("[ritmo] spotify: profile:", err instanceof Error ? err.message : err);
   }
   s.problem = null;
 }
@@ -376,7 +376,7 @@ export async function adoptSpotifyCookie(cookie: string): Promise<SpotifyStatus>
     await adopt(cookie);
   } catch (err) {
     here().problem = err instanceof SpotifySessionError ? err.message : CHANGED;
-    console.warn("[bytune] spotify: connect:", err instanceof Error ? err.message : err);
+    console.warn("[ritmo] spotify: connect:", err instanceof Error ? err.message : err);
   }
   return spotifyStatus();
 }

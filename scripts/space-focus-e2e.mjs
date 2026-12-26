@@ -27,10 +27,10 @@ if (!existsSync(electronBin)) {
 const DEBUG_PORT = 9333;
 
 /* ---- scratch profile: guest session, no onboarding, one queued track ---- */
-const profile = mkdtempSync(path.join(os.tmpdir(), "bytune-space-e2e-"));
+const profile = mkdtempSync(path.join(os.tmpdir(), "ritmo-space-e2e-"));
 mkdirSync(path.join(profile, "userdata", "data"), { recursive: true });
 // Install marker present ⇒ freshInstall=false ⇒ no "resume" onboarding gate.
-writeFileSync(path.join(profile, ".bytune-install"), new Date().toISOString());
+writeFileSync(path.join(profile, ".ritmo-install"), new Date().toISOString());
 writeFileSync(
   path.join(profile, "userdata", "data", "profile.json"),
   JSON.stringify({ deviceId: "dev_e2e", createdAt: Date.now(), mode: "guest" })
@@ -54,7 +54,7 @@ writeFileSync(
 
 const child = spawn(electronBin, ["scripts/gui-launcher.cjs", `--remote-debugging-port=${DEBUG_PORT}`], {
   cwd: root,
-  env: { ...process.env, BYTUNE_GUI_PROFILE: profile, BYTUNE_ALLOW_MULTI: "1" },
+  env: { ...process.env, RITMO_GUI_PROFILE: profile, RITMO_ALLOW_MULTI: "1" },
   stdio: "ignore",
 });
 

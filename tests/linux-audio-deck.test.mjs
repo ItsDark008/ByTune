@@ -20,7 +20,7 @@ const { createWebAudioDeckDriver } = await import(
 
 function deckOn(platform) {
   const made = [];
-  globalThis.window = { bytune: { platform } };
+  globalThis.window = { ritmo: { platform } };
   globalThis.Audio = class extends EventTarget {
     src = "";
     readyState = 0;

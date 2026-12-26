@@ -147,7 +147,7 @@ test("buildDiscordActivity covers solo playing, paused, buffering, local files, 
   assert.equal(buf.timestamps, undefined);
   assert.equal(buf.assets.smallText, "Loading…");
 
-  // 4. Local file -> strips data: thumb and omits YouTube button (keeps only Get ByTune)
+  // 4. Local file -> strips data: thumb and omits YouTube button (keeps only Get Ritmo)
   const local = buildDiscordActivity({
     settings: defaultSettings,
     track: localTrack,
@@ -163,9 +163,9 @@ test("buildDiscordActivity covers solo playing, paused, buffering, local files, 
   });
   assert.equal(local.assets.largeImage, undefined);
   assert.equal(local.buttons.length, 1);
-  assert.equal(local.buttons[0].label, "Get ByTune");
+  assert.equal(local.buttons[0].label, "Get Ritmo");
 
-  // 5. Idle: showIdle = false -> null; showIdle = true -> Browsing ByTune
+  // 5. Idle: showIdle = false -> null; showIdle = true -> Browsing Ritmo
   const idleOff = buildDiscordActivity({
     settings: defaultSettings,
     track: null,
@@ -196,7 +196,7 @@ test("buildDiscordActivity covers solo playing, paused, buffering, local files, 
     nowMs: now,
   });
   assert.equal(idleOn.type, 0);
-  assert.equal(idleOn.details, "Browsing ByTune");
+  assert.equal(idleOn.details, "Browsing Ritmo");
   assert.equal(idleOn.state, "Exploring Search");
 });
 
@@ -219,8 +219,8 @@ test("buildDiscordActivity enforces Room party.size, secrets.join mutual exclusi
     nowMs: now,
   });
   assert.equal(openRoom.type, 0, "joinable room uses type 0 so Discord shows Invite / Ask to Join");
-  assert.deepEqual(openRoom.party, { id: "bytune-party-room-uuid-1", current: 3, max: 10 });
-  assert.equal(openRoom.secrets.join, "bytune-room:v1:K7M2QX");
+  assert.deepEqual(openRoom.party, { id: "ritmo-party-room-uuid-1", current: 3, max: 10 });
+  assert.equal(openRoom.secrets.join, "ritmo-room:v1:K7M2QX");
   assert.equal(openRoom.buttons, undefined, "never combine buttons and secrets");
   assert.match(openRoom.assets.smallText, /Host · 3\/10 \(2 active\) · Open/);
 
@@ -257,7 +257,7 @@ test("buildDiscordActivity enforces Room party.size, secrets.join mutual exclusi
     nowMs: now,
   });
   assert.equal(full.secrets, undefined);
-  assert.deepEqual(full.party, { id: "bytune-party-room-uuid-1", current: 3, max: 3 });
+  assert.deepEqual(full.party, { id: "ritmo-party-room-uuid-1", current: 3, max: 3 });
 
   // allowJoin = false -> omits secrets.join
   const noJoin = buildDiscordActivity({
@@ -310,7 +310,7 @@ test("buildDiscordActivity enforces Room party.size, secrets.join mutual exclusi
   });
   assert.equal(emptyLobby.type, 0);
   assert.equal(emptyLobby.details, "Late Night Indie");
-  assert.equal(emptyLobby.secrets.join, "bytune-room:v1:K7M2QX");
+  assert.equal(emptyLobby.secrets.join, "ritmo-room:v1:K7M2QX");
 });
 
 test("hasMeaningfulActivityChange ignores <3s drift and catches seeks >3s", async () => {

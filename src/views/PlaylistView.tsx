@@ -111,7 +111,7 @@ export function PlaylistView({ playlistId }: { playlistId: string }) {
       useLibrary.getState().setPlaylistCover(playlist.id, cover);
       toast("Cover changed", "success");
     } catch (err) {
-      toast(err instanceof Error ? err.message : "ByTune couldn't use that image.", "error");
+      toast(err instanceof Error ? err.message : "Ritmo couldn't use that image.", "error");
     }
   };
 

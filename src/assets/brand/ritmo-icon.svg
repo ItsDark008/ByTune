@@ -1,0 +1,19 @@
+<svg width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Icon &#226;&#128;&#148; no border" clip-path="url(#clip0_0_1)">
+<path id="Vector" d="M408 0H104C46.5624 0 0 46.5624 0 104V408C0 465.438 46.5624 512 104 512H408C465.438 512 512 465.438 512 408V104C512 46.5624 465.438 0 408 0Z" fill="url(#paint0_linear_0_1)"/>
+<g id="Group" transform="translate(256 256) scale(0.1972) translate(-849.99 -997.26)">
+<path id="Vector_2" d="M571.4 47L1068.8 47A84.1 84.1 0 0 1 1150.3 110.5L1199 302.3A84.1 84.1 0 0 1 1194.5 356.7L520.4 1897.1A84.1 84.1 0 0 1 443.4 1947.5L131.7 1947.5A84.1 84.1 0 0 1 50.2 1842.7L489.9 110.5A84.1 84.1 0 0 1 571.4 47Z" fill="white"/>
+<path id="Vector_3" d="M1438.7 1246.8L1595.3 1863.6A67.3 67.3 0 0 1 1530.1 1947.5L1103.4 1947.5A67.3 67.3 0 0 1 1041.7 1853.2L1311.8 1236.3A67.3 67.3 0 0 1 1438.7 1246.8Z" fill="white"/>
+<path id="Vector_4" d="M1640.6 260.3L939.2 1863.5A140.2 140.2 0 0 1 682.3 1751.1L1383.7 147.9A140.2 140.2 0 0 1 1640.6 260.3Z" fill="white"/>
+</g>
+</g>
+<defs>
+<linearGradient id="paint0_linear_0_1" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
+<stop stop-color="#141420"/>
+<stop offset="1" stop-color="#060608"/>
+</linearGradient>
+<clipPath id="clip0_0_1">
+<rect width="512" height="512" fill="white"/>
+</clipPath>
+</defs>
+</svg>

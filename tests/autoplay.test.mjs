@@ -534,7 +534,7 @@ test("an install with AutoPlay off is offered it once, when a song plays to the 
     await settle(h);
     const dialog = h.engine.useUI.getState().dialog;
     assert.equal(dialog?.title, "Keep the music going?");
-    assert.equal(globalThis.localStorage.getItem("bytune.autoplayOffered"), "1");
+    assert.equal(globalThis.localStorage.getItem("ritmo.autoplayOffered"), "1");
     // Accepting turns AutoPlay on and carries straight on from where the queue ended.
     h.engine.useUI.getState().closeDialog();
     dialog.onConfirm("");
@@ -558,7 +558,7 @@ test("the offer never covers an open dialog, and never shows to someone who chos
     await h.advance(2600);
     await settle(h);
     assert.equal(ui.getState().dialog?.title, "Rename playlist", "the open dialog is untouched");
-    assert.equal(globalThis.localStorage.getItem("bytune.autoplayOffered"), null, "still offered later");
+    assert.equal(globalThis.localStorage.getItem("ritmo.autoplayOffered"), null, "still offered later");
     ui.getState().closeDialog();
     // The listener switches AutoPlay on and off themselves: that is a choice.
     h.engine.useSettings.getState().setAutoplay(true);

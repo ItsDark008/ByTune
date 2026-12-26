@@ -18,7 +18,7 @@ import type { ViewName } from "../stores/ui";
 import { countActiveMembers } from "./roomSocial";
 import { ROOM_CODE } from "./roomSync";
 
-export const BYTUNE_REPO_URL = "https://github.com/TaxPhobiaDevs/ByTune";
+export const RITMO_REPO_URL = "https://github.com/TaxPhobiaDevs/Ritmo";
 export const DISCORD_SET_ACTIVITY_FLOOR_MS = 5_000;
 export const DISCORD_SEEK_DRIFT_MS = 3_000;
 export const DISCORD_JOIN_REQ_COOLDOWN_MS = 15_000;
@@ -139,7 +139,7 @@ export function idleViewLabel(viewName: ViewName): string {
     case "import":
       return "In My Space";
     default:
-      return "Browsing ByTune";
+      return "Browsing Ritmo";
   }
 }
 
@@ -150,7 +150,7 @@ function buildSoloButtons(track: Track | null, showButtons: boolean): DiscordAct
   if (pub && isSafeDiscordHttpsUrl(pub.url, 256)) {
     out.push(pub);
   }
-  out.push({ label: "Get ByTune", url: BYTUNE_REPO_URL });
+  out.push({ label: "Get Ritmo", url: RITMO_REPO_URL });
   return out.slice(0, 2);
 }
 
@@ -162,7 +162,7 @@ function roomRoleLabel(room: RoomState, me: string | null): string {
 }
 
 /**
- * Pure, deterministic builder covering all ByTune states:
+ * Pure, deterministic builder covering all Ritmo states:
  * - Solo playing / paused / buffering
  * - In Room playing / paused / empty lobby (with party.size, role, lock/full status, secrets.join)
  * - Idle browsing (cleared when showIdle is false)
@@ -197,13 +197,13 @@ export function buildDiscordActivity(ctx: DiscordActivityContext): DiscordActivi
         ? `In a locked room · ${currentCount}/${maxMembers}`
         : `${role} · ${currentCount}/${maxMembers}${activeSuffix} · ${statusTag}`
       : playing
-        ? "Playing on ByTune"
+        ? "Playing on Ritmo"
         : "Paused";
 
     const party = settings.discordRpcShowRoomInfo
-      ? { id: `bytune-party-${room.id}`, current: currentCount, max: maxMembers }
+      ? { id: `ritmo-party-${room.id}`, current: currentCount, max: maxMembers }
       : undefined;
-    const secrets = canJoin ? { join: `bytune-room:v1:${room.code}` } : undefined;
+    const secrets = canJoin ? { join: `ritmo-room:v1:${room.code}` } : undefined;
     // Never combine `buttons` and `secrets` in the same Discord activity!
     const buttons = secrets ? undefined : buildSoloButtons(track, settings.discordRpcShowButtons);
 
@@ -215,7 +215,7 @@ export function buildDiscordActivity(ctx: DiscordActivityContext): DiscordActivi
         : artist;
       const largeText =
         (settings.discordRpcShowContext && track.album ? clampDiscordText(track.album, 128) : undefined) ??
-        (settings.discordRpcShowRoomInfo ? roomTitle : "ByTune");
+        (settings.discordRpcShowRoomInfo ? roomTitle : "Ritmo");
 
       const durMs = Math.round((ctx.durationSec || track.duration || 0) * 1000);
       const posMs = Math.max(0, Math.round(ctx.positionSec * 1000));
@@ -251,7 +251,7 @@ export function buildDiscordActivity(ctx: DiscordActivityContext): DiscordActivi
     }
 
     // Room with no track playing yet (empty room lobby)
-    const lobbyDetails = settings.discordRpcShowRoomInfo ? roomTitle : "ByTune Room";
+    const lobbyDetails = settings.discordRpcShowRoomInfo ? roomTitle : "Ritmo Room";
     const lobbyState =
       settings.discordRpcShowRoomInfo && room.mood
         ? clampDiscordText(`Waiting for music • ${room.mood}`, 128)
@@ -262,7 +262,7 @@ export function buildDiscordActivity(ctx: DiscordActivityContext): DiscordActivi
       details: lobbyDetails,
       state: lobbyState,
       assets: {
-        largeText: "ByTune",
+        largeText: "Ritmo",
         smallText: clampDiscordText(
           settings.discordRpcShowRoomInfo ? `Room ${statusTag.toLowerCase()} · ${currentCount}/${maxMembers}` : "In a Room",
           128
@@ -290,8 +290,8 @@ export function buildDiscordActivity(ctx: DiscordActivityContext): DiscordActivi
 
     const largeText =
       settings.discordRpcShowContext
-        ? clampDiscordText(ctx.contextLabel || album || "ByTune", 128)
-        : "ByTune";
+        ? clampDiscordText(ctx.contextLabel || album || "Ritmo", 128)
+        : "Ritmo";
 
     const durMs = Math.round((ctx.durationSec || track.duration || 0) * 1000);
     const posMs = Math.max(0, Math.round(ctx.positionSec * 1000));
@@ -301,7 +301,7 @@ export function buildDiscordActivity(ctx: DiscordActivityContext): DiscordActivi
       timestamps = { start, end: start + durMs };
     }
 
-    let smallText = "Playing on ByTune";
+    let smallText = "Playing on Ritmo";
     if (buffering) {
       smallText = "Loading…";
     } else if (!playing) {
@@ -332,18 +332,18 @@ export function buildDiscordActivity(ctx: DiscordActivityContext): DiscordActivi
   if (!settings.discordRpcShowIdle) return null;
 
   const buttons = settings.discordRpcShowButtons
-    ? [{ label: "Get ByTune", url: BYTUNE_REPO_URL }]
+    ? [{ label: "Get Ritmo", url: RITMO_REPO_URL }]
     : undefined;
 
   return {
     type: 0,
-    details: "Browsing ByTune",
+    details: "Browsing Ritmo",
     state: idleViewLabel(ctx.viewName),
     ...(settings.discordRpcShowTimestamps && ctx.idleStartedAtMs
       ? { timestamps: { start: Math.round(ctx.idleStartedAtMs) } }
       : {}),
     assets: {
-      largeText: "ByTune",
+      largeText: "Ritmo",
       smallText: "Idle",
     },
     ...(buttons ? { buttons } : {}),

@@ -2,7 +2,7 @@
 //!
 //! - In dev mode (`cfg!(debug_assertions)`): runs `node dist-sidecar/sidecar.cjs`
 //!   directly for instant startup without rebuilding the SEA binary.
-//! - In release mode: launches the bundled Node 24 SEA binary (`bytune-sidecar`).
+//! - In release mode: launches the bundled Node 24 SEA binary (`ritmo-sidecar`).
 //! - Orphan prevention:
 //!   - Closing stdin triggers immediate flush + `process.exit(0)` in the sidecar.
 //!   - On Windows, attaches the child process to a Win32 Job Object configured
@@ -159,7 +159,7 @@ impl SidecarManager {
 
         let mut child = cmd
             .spawn()
-            .map_err(|e| format!("failed to spawn ByTune sidecar: {e}"))?;
+            .map_err(|e| format!("failed to spawn Ritmo sidecar: {e}"))?;
 
         #[cfg(target_os = "windows")]
         let job = {
@@ -565,12 +565,12 @@ fn build_sidecar_command(app: &AppHandle) -> Result<Command, String> {
 
     // Release (or dev fallback): locate the compiled Node 24 SEA executable.
     let ext = if cfg!(target_os = "windows") { ".exe" } else { "" };
-    let plain_name = format!("bytune-sidecar{ext}");
-    let compile_triple = option_env!("BYTUNE_TARGET_TRIPLE").unwrap_or("");
+    let plain_name = format!("ritmo-sidecar{ext}");
+    let compile_triple = option_env!("RITMO_TARGET_TRIPLE").unwrap_or("");
     let triple_name = if compile_triple.is_empty() {
         None
     } else {
-        Some(format!("bytune-sidecar-{compile_triple}{ext}"))
+        Some(format!("ritmo-sidecar-{compile_triple}{ext}"))
     };
 
     let mut search_dirs: Vec<PathBuf> = Vec::new();
@@ -600,9 +600,9 @@ fn build_sidecar_command(app: &AppHandle) -> Result<Command, String> {
         // Windows cross-toolchain dev fallback: accept either gnu or msvc SEA binary.
         #[cfg(target_os = "windows")]
         for fallback in [
-            "bytune-sidecar-x86_64-pc-windows-msvc.exe",
-            "bytune-sidecar-x86_64-pc-windows-gnu.exe",
-            "bytune-sidecar-aarch64-pc-windows-msvc.exe",
+            "ritmo-sidecar-x86_64-pc-windows-msvc.exe",
+            "ritmo-sidecar-x86_64-pc-windows-gnu.exe",
+            "ritmo-sidecar-aarch64-pc-windows-msvc.exe",
         ] {
             let cand = dir.join(fallback);
             if cand.exists() {
@@ -612,7 +612,7 @@ fn build_sidecar_command(app: &AppHandle) -> Result<Command, String> {
     }
 
     Err(format!(
-        "ByTune sidecar not found (expected dist-sidecar/sidecar.cjs in dev or {plain_name})"
+        "Ritmo sidecar not found (expected dist-sidecar/sidecar.cjs in dev or {plain_name})"
     ))
 }
 
@@ -640,7 +640,7 @@ async fn build_init_payload(app: &AppHandle) -> Value {
     let app_data = resolver
         .data_dir()
         .unwrap_or_else(|_| std::env::temp_dir());
-    let user_data = app_data.join("ByTune");
+    let user_data = app_data.join("Ritmo");
     let downloads = resolver
         .download_dir()
         .unwrap_or_else(|_| user_data.join("Downloads"));
@@ -811,7 +811,7 @@ fn ask_linux_keyring() -> KeyringAnswer {
         other if is_secret_service_absent(&format!("{other} {other:?}")) => KeyringAnswer::Absent,
         _ => KeyringAnswer::Failed,
     };
-    let entry = match keyring::Entry::new("com.bytune.music", "master-key") {
+    let entry = match keyring::Entry::new("com.ritmo.music", "master-key") {
         Ok(entry) => entry,
         Err(err) => return failed(err),
     };
@@ -881,7 +881,7 @@ fn random_key_hex() -> Option<String> {
 ///   restarts and updates.
 #[cfg(not(target_os = "linux"))]
 fn load_or_create_master_key(user_data: &std::path::Path) -> Option<String> {
-    if let Ok(entry) = keyring::Entry::new("com.bytune.music", "master-key") {
+    if let Ok(entry) = keyring::Entry::new("com.ritmo.music", "master-key") {
         match entry.get_password() {
             Ok(existing) if is_valid_master_key_hex(&existing) => return Some(existing),
             Ok(_) => {
@@ -913,7 +913,7 @@ fn load_or_create_master_key(user_data: &std::path::Path) -> Option<String> {
                 };
             }
             Err(keyring::Error::NoStorageAccess(err)) => {
-                eprintln!("[bytune] OS keyring unavailable ({err}); using fallback key file");
+                eprintln!("[ritmo] OS keyring unavailable ({err}); using fallback key file");
                 if let Some(fb) = read_fallback_master_key(user_data) {
                     return Some(fb);
                 }
@@ -931,7 +931,7 @@ fn load_or_create_master_key(user_data: &std::path::Path) -> Option<String> {
             Err(err) => {
                 // Transient OS error (e.g. locked keyring): NEVER mint a divergent key in
                 // `.master-key` or overwrite the OS keyring entry.
-                eprintln!("[bytune] OS keyring read failed ({err}); refusing to mint divergent key");
+                eprintln!("[ritmo] OS keyring read failed ({err}); refusing to mint divergent key");
                 return read_fallback_master_key(user_data);
             }
         }
@@ -995,7 +995,7 @@ mod tests {
 
     #[test]
     fn finds_sealed_logins_in_the_stores() {
-        let dir = std::env::temp_dir().join(format!("bytune-sealed-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("ritmo-sealed-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("settings.json"), r#"{"a":1}"#).unwrap();
         assert!(!has_sealed_logins(&dir));

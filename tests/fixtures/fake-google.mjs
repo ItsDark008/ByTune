@@ -1,8 +1,8 @@
 /**
- * A stand-in for Google on 127.0.0.1: the OAuth endpoints ByTune's desktop sign-in uses
+ * A stand-in for Google on 127.0.0.1: the OAuth endpoints Ritmo's desktop sign-in uses
  * (electron/google-auth.ts) and the slice of Drive v3 it uses (electron/drive.ts), held in memory.
  * Tests drive the "browser" themselves (approve()); a dev build can point at it too
- * (BYTUNE_DEV_GOOGLE), where /o/oauth2/v2/auth shows a one-button page.
+ * (RITMO_DEV_GOOGLE), where /o/oauth2/v2/auth shows a one-button page.
  *
  *   node tests/fixtures/fake-google.mjs 9555   → serves on http://127.0.0.1:9555
  */
@@ -13,7 +13,7 @@ const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.appdata";
 const b64url = (buf) => Buffer.from(buf).toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const jwt = (claims) => `${b64url(JSON.stringify({ alg: "none" }))}.${b64url(JSON.stringify(claims))}.sig`;
 
-export async function startFakeGoogle({ port = 0, clientId = "bytune-test.apps.googleusercontent.com", clientSecret = "test-secret" } = {}) {
+export async function startFakeGoogle({ port = 0, clientId = "ritmo-test.apps.googleusercontent.com", clientSecret = "test-secret" } = {}) {
   const codes = new Map(); // code → { challenge, redirect, scopes, account }
   const refresh = new Map(); // refresh token → account
   const access = new Map(); // access token → { account, exp }
@@ -77,7 +77,7 @@ export async function startFakeGoogle({ port = 0, clientId = "bytune-test.apps.g
       const approve = new URL("/approve", `http://127.0.0.1:${server.address().port}`);
       for (const k of ["redirect_uri", "state", "code_challenge", "scope"]) approve.searchParams.set(k, q.get(k) ?? "");
       return send(res, 200, `<!doctype html><title>Google (stand-in)</title><body style="font:16px system-ui;padding:40px">
-        <h1>Sign in to ByTune (stand-in Google)</h1><p>Alice Example · alice@example.com</p>
+        <h1>Sign in to Ritmo (stand-in Google)</h1><p>Alice Example · alice@example.com</p>
         <a id="allow" href="${approve}">Allow</a></body>`, "text/html");
     }
     if (path === "/approve") {
@@ -203,6 +203,6 @@ export async function startFakeGoogle({ port = 0, clientId = "bytune-test.apps.g
 
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/\\/g, "/").split("/").pop())) {
   const port = Number(process.argv[2] ?? 9555);
-  const g = await startFakeGoogle({ port, clientId: "bytune-dev.apps.googleusercontent.com", clientSecret: "dev" });
+  const g = await startFakeGoogle({ port, clientId: "ritmo-dev.apps.googleusercontent.com", clientSecret: "dev" });
   console.log(`stand-in Google on ${g.base}`);
 }

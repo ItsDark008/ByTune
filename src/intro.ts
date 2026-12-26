@@ -1,8 +1,8 @@
 /*
- * Ends ByTune's launch intro (index.html's #intro, drawn by src/intro.css). Adapted from a third-party
+ * Ends Ritmo's launch intro (index.html's #intro, drawn by src/intro.css). Adapted from a third-party
  * startup loader under the
  * Apache License, Version 2.0 (see NOTICE): http://www.apache.org/licenses/LICENSE-2.0
- * Once the intro has played and the app is ready (App sends "bytune-startup-ready"), the window's glass goes
+ * Once the intro has played and the app is ready (App sends "ritmo-startup-ready"), the window's glass goes
  * (main.ts setGlass) and the app is drawn under the intro, unseen; then it shows as the logo glides into the
  * app's own (the top bar's, or onboarding's). With nowhere to land, or with reduced motion, the intro fades
  * out. Changed from the original: it waits for the app as the original does, and for the logo to finish; it lands the
@@ -22,7 +22,7 @@ const LOOP = !!import.meta.env.VITE_INTRO_LOOP;
 declare global {
   interface Window {
     /** public/intro.js: draws the mark's light show on an intro's canvas in a worker; stop() ends that worker. */
-    bytuneIntroLight?: ((canvas: Element | null) => void) & { stop(): void };
+    ritmoIntroLight?: ((canvas: Element | null) => void) & { stop(): void };
   }
 }
 
@@ -48,7 +48,7 @@ export function endIntro(): void {
   // the same as the logo's own time.
   const ready = Promise.race([
     new Promise<boolean>((r) =>
-      window.addEventListener("bytune-startup-ready", (e) => r(!!(e as CustomEvent<{ reduceMotion?: boolean }>).detail?.reduceMotion), {
+      window.addEventListener("ritmo-startup-ready", (e) => r(!!(e as CustomEvent<{ reduceMotion?: boolean }>).detail?.reduceMotion), {
         once: true,
       }),
     ),
@@ -84,16 +84,16 @@ async function play(intro: HTMLElement, ready: Promise<boolean>): Promise<void> 
     document.querySelector<HTMLElement>("[data-intro-target]")?.style.removeProperty("visibility");
     intro.remove();
     html.classList.remove("intro", "intro-wait", "intro-glass", "intro-lit", "intro-warm");
-    window.bytuneIntroLight?.stop();
+    window.ritmoIntroLight?.stop();
   }
   if (!replay) {
-    window.bytune?.introDone?.();
+    window.ritmo?.introDone?.();
     return;
   }
   await wait(1000);
   html.classList.add("intro", "intro-wait", "intro-glass");
   document.body.append(replay);
-  window.bytuneIntroLight?.(replay.querySelector(".intro-light"));
+  window.ritmoIntroLight?.(replay.querySelector(".intro-light"));
   void play(replay, Promise.resolve(false));
 }
 
@@ -144,7 +144,7 @@ async function warmUp(intro: HTMLElement): Promise<void> {
   const timeUp = wait(WARM_MS);
   // The body takes its ground back and the window is solid from here; a review loop keeps the glass for its replays.
   html.classList.remove("intro-glass");
-  if (!LOOP) window.bytune?.introDone?.();
+  if (!LOOP) window.ritmo?.introDone?.();
   html.classList.add("intro-warm");
   const onScreen = [...document.querySelectorAll<HTMLImageElement>("#root img")].filter((img) => {
     if (!img.complete || !img.naturalWidth) return false;

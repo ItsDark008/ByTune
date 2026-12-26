@@ -12,7 +12,7 @@
   },
   "plugins": {
     "deep-link": {
-      "mobile": [{ "scheme": ["bytune"], "appLink": false }]
+      "mobile": [{ "scheme": ["ritmo"], "appLink": false }]
     }
   }
 }

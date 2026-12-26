@@ -1,6 +1,6 @@
 /**
- * Importing a playlist from outside ByTune: a Spotify, Apple Music or YouTube Music link,
- * a CSV export (Exportify, TuneMyMusic, Soundiiz, ByTune CSV and the like, comma/semicolon/tab
+ * Importing a playlist from outside Ritmo: a Spotify, Apple Music or YouTube Music link,
+ * a CSV export (Exportify, TuneMyMusic, Soundiiz, Ritmo CSV and the like, comma/semicolon/tab
  * delimited), or songs pasted one per line ("Artist - Title"). The songs open on the import
  * page, which matches each to YouTube Music (useSongMatches) before anything is saved.
  */
@@ -313,7 +313,7 @@ export function askForPlaylistLink(app?: "spotify" | "apple"): void {
   const what = app ? aApp(app) : "a Spotify or Apple Music";
   ui.openDialog({
     title: app ? `Add ${aApp(app)} playlist` : "Add a playlist",
-    body: `Paste ${what} playlist link. ByTune finds its songs on YouTube Music, then asks to add it to your library.`,
+    body: `Paste ${what} playlist link. Ritmo finds its songs on YouTube Music, then asks to add it to your library.`,
     initialValue: "",
     placeholder:
       app === "spotify"

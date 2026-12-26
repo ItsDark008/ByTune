@@ -62,7 +62,7 @@ export function readDurationHint(url: string): number {
 
 /**
  * Pure monotonic playback clock interpolating between native Swift
- * `bytune-audio://timeupdate` ticks (250ms cadence) so synced lyrics and
+ * `ritmo-audio://timeupdate` ticks (250ms cadence) so synced lyrics and
  * progress UI run smoothly at 60fps on iOS / iPadOS.
  */
 export interface IosPlaybackClock {

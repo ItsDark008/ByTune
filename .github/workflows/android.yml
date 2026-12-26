@@ -72,7 +72,7 @@ jobs:
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          GOOGLE_CLIENT_ID: ${{ secrets.BYTUNE_GOOGLE_ANDROID_CLIENT_ID }}
+          GOOGLE_CLIENT_ID: ${{ secrets.RITMO_GOOGLE_ANDROID_CLIENT_ID }}
           RELEASE: ${{ inputs.release }}
         run: |
           if [ "$RELEASE" = true ] && [ -z "$KEYSTORE_BASE64" ]; then
@@ -80,31 +80,31 @@ jobs:
             echo "unsigned=true" >> "$GITHUB_OUTPUT"
           elif [ "$RELEASE" = true ]; then
             [ -n "$KEYSTORE_PASSWORD" ] || { echo "Missing ANDROID_KEYSTORE_PASSWORD"; exit 1; }
-            [ -n "$GOOGLE_CLIENT_ID" ] || { echo "Missing BYTUNE_GOOGLE_ANDROID_CLIENT_ID"; exit 1; }
+            [ -n "$GOOGLE_CLIENT_ID" ] || { echo "Missing RITMO_GOOGLE_ANDROID_CLIENT_ID"; exit 1; }
           fi
           if [ -n "$KEYSTORE_BASE64" ]; then
-            base64 -d <<< "$KEYSTORE_BASE64" > "$RUNNER_TEMP/bytune.jks"
-            echo "BYTUNE_ANDROID_KEYSTORE=$RUNNER_TEMP/bytune.jks" >> "$GITHUB_ENV"
+            base64 -d <<< "$KEYSTORE_BASE64" > "$RUNNER_TEMP/ritmo.jks"
+            echo "RITMO_ANDROID_KEYSTORE=$RUNNER_TEMP/ritmo.jks" >> "$GITHUB_ENV"
           fi
 
       - name: Build the APK
         env:
-          BYTUNE_SUPABASE_URL: ${{ secrets.BYTUNE_SUPABASE_URL }}
-          BYTUNE_SUPABASE_KEY: ${{ secrets.BYTUNE_SUPABASE_KEY }}
-          BYTUNE_GOOGLE_ANDROID_CLIENT_ID: ${{ secrets.BYTUNE_GOOGLE_ANDROID_CLIENT_ID }}
-          BYTUNE_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          BYTUNE_RELEASE: ${{ inputs.release && '1' || '' }}
+          RITMO_SUPABASE_URL: ${{ secrets.RITMO_SUPABASE_URL }}
+          RITMO_SUPABASE_KEY: ${{ secrets.RITMO_SUPABASE_KEY }}
+          RITMO_GOOGLE_ANDROID_CLIENT_ID: ${{ secrets.RITMO_GOOGLE_ANDROID_CLIENT_ID }}
+          RITMO_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          RITMO_RELEASE: ${{ inputs.release && '1' || '' }}
         run: npx tauri android build --apk --target aarch64 --target armv7
 
       - name: Plugin tests
         working-directory: src-tauri/gen/android
-        run: ./gradlew :tauri-plugin-bytune-audio:testDebugUnitTest :tauri-plugin-bytune-files:testDebugUnitTest
+        run: ./gradlew :tauri-plugin-ritmo-audio:testDebugUnitTest :tauri-plugin-ritmo-files:testDebugUnitTest
 
       - name: Check and collect the APK
         run: |
           version=$(node -p "require('./src-tauri/tauri.conf.json').version")
           mkdir -p "$RUNNER_TEMP/apk"
-          apk="$RUNNER_TEMP/apk/ByTune_${version}_android.apk"
+          apk="$RUNNER_TEMP/apk/Ritmo_${version}_android.apk"
           cp src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk "$apk"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$apk" | tee certs.txt
           if [ "${{ inputs.release && !steps.key.outputs.unsigned }}" = true ] && grep -q "CN=Android Debug" certs.txt; then

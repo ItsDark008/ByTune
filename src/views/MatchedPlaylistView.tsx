@@ -1,10 +1,10 @@
 /**
- * A playlist from outside ByTune, matched to YouTube Music, as a collection page: a wall of its songs'
+ * A playlist from outside Ritmo, matched to YouTube Music, as a collection page: a wall of its songs'
  * covers (under Spotify's own mark and a light of its green when it comes from Spotify), its name, how
  * many songs and how the matching goes, Play, Shuffle, Save to library and its options; then its songs
  * as lit rows. Each row shows the song as its source lists it until a YouTube Music match is found, then
  * plays that; a song YouTube Music doesn't have stays listed, dimmed. Save keeps the matched songs as a
- * ByTune playlist. One of the connected account's playlists is named from the library at once and fills
+ * Ritmo playlist. One of the connected account's playlists is named from the library at once and fills
  * in as Spotify answers; an import (a Spotify or Apple Music link, a CSV, a pasted list) is here already.
  */
 import { useEffect, useState } from "react";
@@ -375,7 +375,7 @@ export function MatchedPlaylistView({
         : `${matched.length} of ${songs.length} songs found on YouTube Music${missing ? `. ${missing === 1 ? "1 isn't" : `${missing} aren't`} there` : ""}${
             failed ? `. ${failed} couldn't be checked` : ""
           }.`;
-  const cut = playlist && playlist.total > songs.length ? `The playlist has ${playlist.total} songs; ByTune could read the first ${songs.length}.` : null;
+  const cut = playlist && playlist.total > songs.length ? `The playlist has ${playlist.total} songs; Ritmo could read the first ${songs.length}.` : null;
   // Songs from a pasted list have no covers of their own: theirs from YouTube Music join once all are found.
   const covers = [playlist?.thumb, ...songs.map((s) => s.thumb), ...(done ? matched.map((t) => t.thumb) : [])];
 

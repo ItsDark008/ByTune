@@ -448,7 +448,7 @@ async function setAside(): Promise<void> {
   await requireBridge().roomStash(snapshot);
 }
 
-/** ...and comes back (paused) after leaving, or after a room ByTune quit in. */
+/** ...and comes back (paused) after leaving, or after a room Ritmo quit in. */
 async function bringBack(): Promise<void> {
   const s = (await requireBridge().roomUnstash().catch(() => null)) as Snapshot | null;
   if (!s || !Array.isArray(s.queue) || !s.queue.every((t) => t && typeof t.id === "string")) return;
@@ -654,7 +654,7 @@ function received(view: RoomView): void {
   }
 }
 
-/** An invite link (bytune://room/CODE): asks before joining. */
+/** An invite link (ritmo://room/CODE): asks before joining. */
 async function takeInvite(): Promise<void> {
   const code = await requireBridge().roomTakeInvite();
   if (!code || !roomCodeIn(code)) return;
@@ -691,7 +691,7 @@ export function listenForRooms(): () => void {
         useRoom.getState().noteTrackPlayed(view.state.track);
         apply(view);
       } else {
-        return bringBack(); // a room ByTune quit or crashed in, or one left while the page was gone
+        return bringBack(); // a room Ritmo quit or crashed in, or one left while the page was gone
       }
     })
     .then(() => takeInvite())

@@ -7,7 +7,7 @@
  * one level at a time.
  * "All songs" keeps the whole index in one list. Scanning lives in the
  * main process; this view renders from the persisted cache and rescans on
- * request. Renames and removals only edit ByTune's metadata/index — the
+ * request. Renames and removals only edit Ritmo's metadata/index — the
  * folders and files on disk are never touched.
  */
 import { useEffect, useMemo, useState } from "react";
@@ -59,7 +59,7 @@ interface LibState {
   folders: LocalFolderEntry[];
   scannedAt: number;
   tracks: LocalTrack[];
-  /** files the last scan left out because ByTune can't play their format */
+  /** files the last scan left out because Ritmo can't play their format */
   unplayable?: { format: string; count: number }[];
 }
 
@@ -82,7 +82,7 @@ const childPath = (parent: string, name: string): string => {
   return parent.endsWith(sep) ? parent + name : parent + sep + name;
 };
 
-/** The route param of the files opened with ByTune (Open with, a double-click, a drop on the window). */
+/** The route param of the files opened with Ritmo (Open with, a double-click, a drop on the window). */
 const OPENED = "opened";
 
 export function LocalMusicView() {
@@ -115,9 +115,9 @@ export function LocalMusicView() {
 
   const refresh = async (): Promise<void> => {
     const [l, statuses, files] = await Promise.all([
-      window.bytune?.localLibrary(),
-      window.bytune?.libraryFolderStatuses?.(),
-      window.bytune?.openedFiles?.(),
+      window.ritmo?.localLibrary(),
+      window.ritmo?.libraryFolderStatuses?.(),
+      window.ritmo?.openedFiles?.(),
     ]);
     if (l) setLib(l as LibState);
     if (files) setOpened(files);
@@ -135,17 +135,17 @@ export function LocalMusicView() {
       if (detail) setLib(detail);
       else void refresh();
     };
-    window.addEventListener("bytune:local-library-updated", onChanged);
+    window.addEventListener("ritmo:local-library-updated", onChanged);
     const onOpened = (): void => void refresh();
     window.addEventListener(OPENED_FILES_EVENT, onOpened);
     return () => {
-      window.removeEventListener("bytune:local-library-updated", onChanged);
+      window.removeEventListener("ritmo:local-library-updated", onChanged);
       window.removeEventListener(OPENED_FILES_EVENT, onOpened);
     };
   }, []);
 
   const forgetOpened = (track: Track): void => {
-    void window.bytune?.forgetOpenedFile(track.id).then((files) => {
+    void window.ritmo?.forgetOpenedFile(track.id).then((files) => {
       setOpened(files);
       if (files.length === 0 && routeParam === OPENED) navigate({ name: "local" });
     });
@@ -161,10 +161,10 @@ export function LocalMusicView() {
   }, [openPath]);
 
   const rescan = async (): Promise<void> => {
-    if (!window.bytune) return;
+    if (!window.ritmo) return;
     setScanning(true);
     try {
-      const res = await window.bytune.scanLibrary(settings.filterNonMusicAudio);
+      const res = await window.ritmo.scanLibrary(settings.filterNonMusicAudio);
       setLib(res as LibState);
       void refresh();
       toast("Local library scanned", "success");
@@ -176,12 +176,12 @@ export function LocalMusicView() {
   };
 
   const addFolders = async (): Promise<void> => {
-    if (!window.bytune) return;
-    const dir = await window.bytune.pickFolder();
+    if (!window.ritmo) return;
+    const dir = await window.ritmo.pickFolder();
     if (!dir) return;
     setScanning(true);
     try {
-      const res = await window.bytune.addLibraryFolders([dir]);
+      const res = await window.ritmo.addLibraryFolders([dir]);
       const n = res.added.length;
       if (n === 0) {
         setLib(res.lib as LibState);
@@ -189,7 +189,7 @@ export function LocalMusicView() {
         return;
       }
       settings.setLocalMusicFolder(dir);
-      const scanned = (await window.bytune.scanLibrary(settings.filterNonMusicAudio)) as LibState;
+      const scanned = (await window.ritmo.scanLibrary(settings.filterNonMusicAudio)) as LibState;
       setLib(scanned);
       void refresh();
       // The new collections: a picked parent that only contains its subfolders isn't one.
@@ -206,13 +206,13 @@ export function LocalMusicView() {
   const renameFolder = (entry: LocalFolderEntry): void => {
     openDialog({
       title: `Rename "${entry.displayName ?? entry.name}"`,
-      body: "This name is only used inside ByTune — the folder on disk keeps its own name.",
+      body: "This name is only used inside Ritmo — the folder on disk keeps its own name.",
       initialValue: entry.displayName ?? entry.name,
       confirmLabel: "Rename",
       onConfirm: (value) => {
         void (async () => {
           try {
-            const res = await window.bytune?.renameLibraryFolder(entry.path, value);
+            const res = await window.ritmo?.renameLibraryFolder(entry.path, value);
             if (res) setLib(res as LibState);
             toast("Renamed", "success");
           } catch {
@@ -226,16 +226,16 @@ export function LocalMusicView() {
   const removeFolder = (entry: LocalFolderEntry): void => {
     openDialog({
       title: `Remove "${entry.displayName ?? entry.name}"?`,
-      body: "Removes the folder from ByTune only — your files stay exactly where they are on disk.",
+      body: "Removes the folder from Ritmo only — your files stay exactly where they are on disk.",
       confirmLabel: "Remove",
       danger: true,
       onConfirm: () => {
         void (async () => {
           try {
-            const res = await window.bytune?.removeLibraryFolder(entry.path);
+            const res = await window.ritmo?.removeLibraryFolder(entry.path);
             if (res) setLib(res as LibState);
             if (routeParam === entry.path) navigate({ name: "local" });
-            toast("Removed from ByTune — files untouched", "success");
+            toast("Removed from Ritmo — files untouched", "success");
           } catch {
             toast("Couldn't remove the folder", "error");
           }
@@ -304,14 +304,14 @@ export function LocalMusicView() {
   );
   const folderTracks = useMemo(() => (listing ? tracks.filter((t) => listing.here.has(t.id)) : []), [tracks, listing]);
 
-  // Files the last scan left out, by format: "3 files left out: ByTune can't play WMA or ALAC files."
+  // Files the last scan left out, by format: "3 files left out: Ritmo can't play WMA or ALAC files."
   const leftOut = useMemo(() => {
     const formats = lib?.unplayable ?? [];
     const n = formats.reduce((sum, f) => sum + f.count, 0);
     if (!n) return null;
     const names = formats.map((f) => f.format);
     const list = names.length > 1 ? `${names.slice(0, -1).join(", ")} or ${names[names.length - 1]}` : names[0];
-    return `${n} file${n === 1 ? "" : "s"} left out: ByTune can't play ${list} files.`;
+    return `${n} file${n === 1 ? "" : "s"} left out: Ritmo can't play ${list} files.`;
   }, [lib]);
 
   const scannedLabel =
@@ -328,7 +328,7 @@ export function LocalMusicView() {
         <EmptyState
           icon={FolderOpen}
           title="Play your own files"
-          body="Import one folder or a whole organised parent — ByTune keeps each folder as its own collection, with tags and cover art, on your machine only."
+          body="Import one folder or a whole organised parent — Ritmo keeps each folder as its own collection, with tags and cover art, on your machine only."
           action={
             <button
               onClick={() => void addFolders()}
@@ -351,13 +351,13 @@ export function LocalMusicView() {
     if (shuffle) usePlayer.setState({ shuffle: true });
     usePlayer.getState().playQueue(list, shuffle ? Math.floor(Math.random() * list.length) : 0, "__local__");
   };
-  /** A folder's options: renaming and removing touch ByTune's list only, never the disk. */
+  /** A folder's options: renaming and removing touch Ritmo's list only, never the disk. */
   const folderMenu =
     (f: LocalFolderEntry) =>
     (x: number, y: number): void =>
       openContextMenu(x, y, [
-        { label: "Rename in ByTune", icon: Pencil, action: () => renameFolder(f) },
-        { label: "Remove from ByTune", icon: Trash2, danger: true, action: () => removeFolder(f) },
+        { label: "Rename in Ritmo", icon: Pencil, action: () => renameFolder(f) },
+        { label: "Remove from Ritmo", icon: Trash2, danger: true, action: () => removeFolder(f) },
       ]);
   const songs = (n: number): string => `${n} song${n === 1 ? "" : "s"}`;
 
@@ -455,7 +455,7 @@ export function LocalMusicView() {
             <CoverStack
               covers={opened.map((t) => t.art)}
               title="Opened files"
-              subtitle={`Opened with ByTune · ${songs(opened.length)}`}
+              subtitle={`Opened with Ritmo · ${songs(opened.length)}`}
               fallback={FileMusic}
               onOpen={() => navigate({ name: "local", param: OPENED })}
               onPlay={() => playLocal(opened.map(localToTrack))}
@@ -525,7 +525,7 @@ export function LocalMusicView() {
               </span>
             )}
             {openPath === OPENED && (
-              <span className="block mt-1.5 text-[13px] text-white/55">Songs you opened with ByTune. The files stay where they are.</span>
+              <span className="block mt-1.5 text-[13px] text-white/55">Songs you opened with Ritmo. The files stay where they are.</span>
             )}
           </>
         }
@@ -570,8 +570,8 @@ export function LocalMusicView() {
       {missing.has(collectionPath ?? "") && (
         <div className="mt-6 flex items-center gap-2.5 p-3 rounded-xl bg-amber-500/10 text-[13px] text-amber-300">
           <AlertTriangle className="w-4 h-4 shrink-0" />
-          This folder can't be reached right now. The list below is ByTune's last scan: rescan after reconnecting the drive, or
-          remove the folder from ByTune.
+          This folder can't be reached right now. The list below is Ritmo's last scan: rescan after reconnecting the drive, or
+          remove the folder from Ritmo.
         </div>
       )}
 

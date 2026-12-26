@@ -1,10 +1,10 @@
 /**
- * Local PC dev preview server for ByTune (Milestone 1).
+ * Local PC dev preview server for Ritmo (Milestone 1).
  *
- * Launches the real ByTune Node sidecar (`dist-sidecar/sidecar.cjs`) and
+ * Launches the real Ritmo Node sidecar (`dist-sidecar/sidecar.cjs`) and
  * exposes its RPC, SSE push events, localart:// assets, and HTTP Range
  * stream proxy over `http://127.0.0.1:5174` (proxied by Vite under
- * `/__bytune_preview/*`). Zero new npm dependencies required.
+ * `/__ritmo_preview/*`). Zero new npm dependencies required.
  */
 import { execFileSync, spawn } from "node:child_process";
 import * as crypto from "node:crypto";
@@ -17,8 +17,8 @@ import { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const port = Number(process.env.BYTUNE_PREVIEW_PORT || 5174);
-const host = process.env.BYTUNE_PREVIEW_HOST || "127.0.0.1";
+const port = Number(process.env.RITMO_PREVIEW_PORT || 5174);
+const host = process.env.RITMO_PREVIEW_HOST || "127.0.0.1";
 const sidecarPath = path.join(root, "dist-sidecar", "sidecar.cjs");
 
 const CHROME_UA =
@@ -43,8 +43,8 @@ function readAppVersion() {
 }
 
 function resolveUserDataDir() {
-  if (process.env.BYTUNE_PREVIEW_DATA_DIR) {
-    return path.resolve(process.env.BYTUNE_PREVIEW_DATA_DIR);
+  if (process.env.RITMO_PREVIEW_DATA_DIR) {
+    return path.resolve(process.env.RITMO_PREVIEW_DATA_DIR);
   }
   const home = os.homedir();
   const base =
@@ -53,7 +53,7 @@ function resolveUserDataDir() {
       : process.platform === "darwin"
         ? path.join(home, "Library", "Application Support")
         : process.env.XDG_DATA_HOME || path.join(home, ".local", "share");
-  return path.join(base, "ByTune");
+  return path.join(base, "Ritmo");
 }
 
 function loadOrCreatePreviewMasterKey(userData) {

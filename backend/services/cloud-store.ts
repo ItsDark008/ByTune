@@ -1,6 +1,6 @@
 /**
  * Where a signed-in account's synced stores live: the person's own Google Drive (cloud-drive.ts),
- * or, for accounts that haven't moved yet, ByTune's server (Supabase, in sync.ts). The sync engine
+ * or, for accounts that haven't moved yet, Ritmo's server (Supabase, in sync.ts). The sync engine
  * only talks to this shape, so both behave the same: timestamps first, payloads only when needed.
  */
 export interface CloudStamp {

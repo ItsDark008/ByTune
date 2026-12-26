@@ -79,7 +79,7 @@ globalThis.window = {
     return id;
   },
   clearInterval: (id) => timers.delete(id),
-  bytune: undefined,
+  ritmo: undefined,
 };
 
 const flushMicrotasks = async (rounds = 8) => {
@@ -127,7 +127,7 @@ globalThis.fetch = async (url) => {
 };
 
 function installBridge() {
-  globalThis.window.bytune = {
+  globalThis.window.ritmo = {
     getStreamUrl: async (id, forceRotate = false) => {
       streamCalls.push({ id, forceRotate });
       return `http://127.0.0.1:45678/?id=${id}${forceRotate ? "&retry=1" : ""}`;
@@ -749,7 +749,7 @@ test("the native driver sends a play only once the load before it has been answe
   globalThis.window.__TAURI_INTERNALS__ = {
     transformCallback: () => 1,
     invoke: async (cmd) => {
-      if (!cmd.startsWith("plugin:bytune-audio|")) return 1;
+      if (!cmd.startsWith("plugin:ritmo-audio|")) return 1;
       const name = cmd.split("|")[1];
       calls.push(`${name} sent`);
       // A slow load, as when the requests cross on their way to the plugin.

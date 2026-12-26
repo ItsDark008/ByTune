@@ -1,0 +1,11 @@
+[default]
+description = "Default permissions for the Ritmo native auth plugin"
+permissions = [
+  "allow-oauth-authorize",
+  "allow-oauth-cancel",
+  "allow-mint-po-token",
+  "allow-invalidate-po-token",
+  "allow-spotify-connect",
+  "allow-apple-connect",
+  "allow-clear-auth-cookies",
+]

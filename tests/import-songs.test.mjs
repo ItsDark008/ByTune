@@ -61,7 +61,7 @@ test("Spotify links are told apart from song lists", async () => {
   assert.equal(isYoutubePlaylistLink("https://evil.example/playlist?list=PL1234567890abcdef"), false);
 });
 
-test("semicolon EU/Italian CSVs, Spotify 22-char URIs, ByTune CSVs with YouTube IDs, TSV and trailing durations", async () => {
+test("semicolon EU/Italian CSVs, Spotify 22-char URIs, Ritmo CSVs with YouTube IDs, TSV and trailing durations", async () => {
   const { parseSongList } = await mod;
   const euCsv = "Titolo;Artista;Album;Durata\nPerché;Guè;Madreperla;3:05\nZitti e buoni;Måneskin;Teatro d'ira;3:12\n";
   assert.deepEqual(parseSongList(euCsv), [

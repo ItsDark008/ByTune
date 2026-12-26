@@ -1,5 +1,5 @@
 /**
- * The onboarding's 3D piece, in ByTune's own language: the collection walls' drifting rows of
+ * The onboarding's 3D piece, in Ritmo's own language: the collection walls' drifting rows of
  * covers wrapped round into a drum (lib/coverDrum), set with songs most people know on sight. Five
  * rings turn slowly against each other. Grab one and spin it, or roll it with two fingers on a
  * trackpad (or the mouse wheel), and it coasts back to its pace; the ring under the pointer stops,
@@ -84,7 +84,7 @@ export function CoverDrum({ turn, busy }: { turn: number; busy: boolean }) {
   // is turned round so the covers still go the way the fingers do.
   useEffect(() => {
     let off = false;
-    window.bytune
+    window.ritmo
       ?.naturalScrolling?.()
       .then((natural) => {
         if (!off) live.current.fingers = natural === false ? -1 : 1;

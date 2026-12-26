@@ -13,8 +13,8 @@ import { JSDOM } from "jsdom";
 const environment = new JSDOM("<div></div>", { url: "http://localhost" });
 globalThis.window = environment.window;
 globalThis.document = environment.window.document;
-globalThis.bytune = { readData: async () => null, writeData: async () => undefined };
-window.bytune = globalThis.bytune;
+globalThis.ritmo = { readData: async () => null, writeData: async () => undefined };
+window.ritmo = globalThis.ritmo;
 
 const require = createRequire(import.meta.url);
 const { outputFiles } = await build({

@@ -4,9 +4,9 @@ dist-electron/
 release/
 *.log
 .DS_Store
-.bytune-install
+.ritmo-install
 .test-build
-# ByTune's Supabase project for builds (see .env.example) — never commit
+# Ritmo's Supabase project for builds (see .env.example) — never commit
 .env
 
 # User data (profiles, auth) — never commit
@@ -43,7 +43,7 @@ phase*-rect-results.json
 # Phase-based probe scripts under scripts/
 /scripts/phase*-*.cjs
 /scripts/phase*-*.mjs
-/scripts/.bytune-install
+/scripts/.ritmo-install
 .test-fixtures
 
 # Per-run temp dir for tests (scripts/with-test-temp.mjs)

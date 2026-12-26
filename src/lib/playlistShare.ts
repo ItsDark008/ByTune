@@ -49,12 +49,12 @@ function cleanMissing(missing?: readonly MissingSong[]): MissingSong[] {
     }));
 }
 
-/** ByTune's own JSON playlist file (preserves full metadata and optional missing songs, never local paths). */
+/** Ritmo's own JSON playlist file (preserves full metadata and optional missing songs, never local paths). */
 export function playlistToJson(name: string, tracks: Track[], missing?: readonly MissingSong[]): string {
   const unresolved = cleanMissing(missing);
   return JSON.stringify(
     {
-      format: "bytune-playlist",
+      format: "ritmo-playlist",
       version: 1,
       name,
       tracks: shareable(tracks).map((t) => ({
@@ -92,8 +92,8 @@ function csvCell(value: string): string {
 }
 
 /**
- * Standard CSV export (compatible with Exportify, TuneMyMusic, Soundiiz and ByTune's own CSV importer).
- * Includes YouTube ID & URL for lossless round-trip into ByTune, plus any unmatched songs so nothing is lost.
+ * Standard CSV export (compatible with Exportify, TuneMyMusic, Soundiiz and Ritmo's own CSV importer).
+ * Includes YouTube ID & URL for lossless round-trip into Ritmo, plus any unmatched songs so nothing is lost.
  */
 export function playlistToCsv(_name: string, tracks: Track[], missing?: readonly MissingSong[]): string {
   const header = "Track Name,Artist Name(s),Album Name,Duration (ms),YouTube ID,YouTube URL,Status";
@@ -161,7 +161,7 @@ export interface ParsedPlaylistFile {
   name: string;
   tracks: Track[];
   skipped: number;
-  /** Saved ByTune `missing` entries carried in a ByTune JSON export. */
+  /** Saved Ritmo `missing` entries carried in a Ritmo JSON export. */
   missing: MissingSong[];
   /** Non-YouTube entries (from M3U/M3U8 or generic/Spotify JSON) ready to be matched on YouTube Music. */
   unmatched: ImportSong[];
@@ -265,7 +265,7 @@ export function parsePlaylistFileAll(text: string, fallbackName: string): Parsed
     } catch {
       return [{ name: fallbackName, tracks: [], skipped: 0, missing: [], unmatched: [], entries: [] }];
     }
-    if (doc && typeof doc === "object" && !Array.isArray(doc) && (doc as Record<string, unknown>).format === "bytune-playlist") {
+    if (doc && typeof doc === "object" && !Array.isArray(doc) && (doc as Record<string, unknown>).format === "ritmo-playlist") {
       const b = doc as { name?: unknown; tracks?: unknown; missing?: unknown };
       const rows = Array.isArray(b.tracks) ? b.tracks : [];
       const tracks: Track[] = [];
@@ -374,7 +374,7 @@ export async function exportPlaylist(name: string, tracks: Track[], missing?: re
     return;
   }
   try {
-    const res = await window.bytune?.playlistExport(
+    const res = await window.ritmo?.playlistExport(
       name,
       playlistToM3u8(name, tracks),
       playlistToJson(name, tracks, unresolved),
@@ -409,7 +409,7 @@ function toMissing(s: ImportSong): MissingSong {
 export async function importPlaylistFile(): Promise<void> {
   const ui = useUI.getState();
   try {
-    const file = await window.bytune?.playlistImport();
+    const file = await window.ritmo?.playlistImport();
     if (!file) return;
     if (file.ext === "csv" || file.ext === "txt") {
       const songs = parseSongList(file.text);
@@ -417,7 +417,7 @@ export async function importPlaylistFile(): Promise<void> {
         ui.toast("No songs found in that file", "error");
         return;
       }
-      // A ByTune CSV where every row carries a valid YouTube ID imports instantly without re-searching.
+      // A Ritmo CSV where every row carries a valid YouTube ID imports instantly without re-searching.
       if (songs.every((s) => !!s.matchedTrack)) {
         const tracks = songs.map((s) => s.matchedTrack!);
         const playlist = useLibrary.getState().importPlaylist(file.name, tracks);

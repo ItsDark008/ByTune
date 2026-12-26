@@ -17,7 +17,7 @@ const track = (id) => ({ id, title: id, artist: "Audit", duration: 60 });
 const plain = (value) => JSON.parse(JSON.stringify(value));
 
 async function harness() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bytune-hydration-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ritmo-hydration-"));
   const mainModule = { exports: {} };
   vm.runInNewContext(await compile("../backend/services/persist.ts"), {
     module: mainModule, exports: mainModule.exports, console, setTimeout,
@@ -46,7 +46,7 @@ async function harness() {
       // Capture the storage adapter's flush hooks: since Phase 9 the library
       // store persists through coalescedStorage, and durability at a reload
       // boundary is delivered by the pagehide/beforeunload flush.
-      window: { bytune: bridge, addEventListener(type, fn) { (pagehideListeners[type] ??= []).push(fn); } },
+      window: { ritmo: bridge, addEventListener(type, fn) { (pagehideListeners[type] ??= []).push(fn); } },
     });
     const store = module.exports.useLibrary;
     if (!store.persist.hasHydrated()) {

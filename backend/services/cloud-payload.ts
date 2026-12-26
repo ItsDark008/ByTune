@@ -129,7 +129,7 @@ export function validateCloudPayload(name: string, payload: unknown): boolean {
         if (!text(p.name) || !timestamp(p.createdAt) || !Array.isArray(p.tracks)) return false;
         stripUnsafeThumbs(p.tracks);
         if (p.orderedAt !== undefined && !timestamp(p.orderedAt)) delete p.orderedAt;
-        // Where it was brought in from (My Space): an app ByTune knows, and only an https link.
+        // Where it was brought in from (My Space): an app Ritmo knows, and only an https link.
         if (p.from !== undefined && !fromOk(p.from)) delete p.from;
         const tracks = cleanRecords(p.tracks, trackOk);
         if (tracks === undefined) return false;
@@ -332,7 +332,7 @@ export function validateCloudRows(value: unknown, dated: boolean): CloudRow[] {
     try {
       sanitized = validateCloudPayload(name, row.payload);
     } catch (err) {
-      console.warn(`[bytune] cloud row for "${name}" was unusable and was skipped:`,
+      console.warn(`[ritmo] cloud row for "${name}" was unusable and was skipped:`,
         err instanceof Error ? err.message : err);
       continue;
     }

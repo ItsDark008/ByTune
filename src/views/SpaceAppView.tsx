@@ -183,7 +183,7 @@ export function SpaceAppView({ app }: { app: SpaceApp }) {
       </section>
 
       <p className="pt-10 text-[12px] text-ink-faint leading-relaxed max-w-2xl">
-        Songs play from YouTube Music, matched by title, artist and length. ByTune reads {app.name} the way its own web player does, which isn&apos;t an
+        Songs play from YouTube Music, matched by title, artist and length. Ritmo reads {app.name} the way its own web player does, which isn&apos;t an
         official {app.name} feature, so it may stop working.
       </p>
     </div>

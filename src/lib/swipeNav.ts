@@ -17,7 +17,7 @@
 const CHROME_SHARE = 0.3;
 /** ...and never less than this, on a narrow window. */
 const CHROME_MIN_PX = 180;
-/** ByTune's first swipe stepped after only this much, so slight drags went back and forward. */
+/** Ritmo's first swipe stepped after only this much, so slight drags went back and forward. */
 const FIRST_PX = 150;
 /** Quiet this long after the last delta: the fingers have stopped or lifted. */
 export const SWIPE_LIFT_MS = 140;
@@ -46,7 +46,7 @@ interface WheelLike {
 
 /**
  * Sideways travel, in px, that takes a step in a window this wide: halfway
- * between Chrome's line and ByTune's first one (the user's pick), a real
+ * between Chrome's line and Ritmo's first one (the user's pick), a real
  * swipe without Chrome's long reach. 315 px in a window 1600 px wide.
  */
 export const swipeLine = (width: number): number => (FIRST_PX + Math.max(CHROME_MIN_PX, width * CHROME_SHARE)) / 2;

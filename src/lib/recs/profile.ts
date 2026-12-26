@@ -79,8 +79,8 @@ async function loadStats(force = false): Promise<StatsPair> {
     statsInflight = (async () => {
       try {
         const [all, month] = await Promise.all([
-          window.bytune?.statsSummary("all"),
-          window.bytune?.statsSummary("month"),
+          window.ritmo?.statsSummary("all"),
+          window.ritmo?.statsSummary("month"),
         ]);
         statsCache = {
           all: all ?? emptySummary("all"),

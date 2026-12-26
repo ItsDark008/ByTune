@@ -1,5 +1,5 @@
 /**
- * Connect Spotify is kept per ByTune owner (electron/spotify.ts, the real module; only Electron and
+ * Connect Spotify is kept per Ritmo owner (electron/spotify.ts, the real module; only Electron and
  * YouTube search are stand-ins): signing out and back in finds it, another account never sees it,
  * a guest who creates an account brings theirs, Disconnect drops only the current owner's, and a
  * data reset drops everyone's. Its playlists are kept with it.
@@ -52,8 +52,8 @@ function load(dir) {
 
 const connected = (name) => ({ cookie: `plain:${"c".repeat(40)}`, name, playlists: [{ id: "liked", name: "Liked Songs" }] });
 
-test("Spotify is kept per ByTune owner, through sign-out and back in", async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bytune-spowners-"));
+test("Spotify is kept per Ritmo owner, through sign-out and back in", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ritmo-spowners-"));
   const { spotify, transition, disk } = load(dir);
   try {
     assert.equal(transition.currentOwner(), "guest");

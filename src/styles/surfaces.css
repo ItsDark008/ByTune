@@ -1,5 +1,5 @@
 /* ============================================================
-   ByTune Surfaces & Balanced Native Glass (Windows / WebView2)
+   Ritmo Surfaces & Balanced Native Glass (Windows / WebView2)
    - Shell panels (TopBar, Sidebar, RightRail): WebGL2 GlassBackdrop
      when available (.glass-drawn), CSS backdrop-filter fallback.
    - Floating sheets (modals, popovers, dialogs): opaque OKLab sheen

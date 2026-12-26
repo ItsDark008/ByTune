@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg
+   viewBox="0 44 1456 493"
+   fill="none"
+   version="1.1"
+   id="svg1"
+   xmlns="http://www.w3.org/2000/svg">
+  <path
+     d="M0 102H176C250 102 302 148 302 217C302 270 271 311 222 327L314 480H226L142 334H76V480H0V102ZM76 168V268H170C204 268 226 248 226 218C226 188 204 168 170 168H76Z"
+     fill="#ffffff"
+     fill-rule="evenodd"
+     id="path-R" />
+  <path
+     d="M352 214H428V480H352V214ZM390 96A46 46 0 1 1 390 188A46 46 0 1 1 390 96Z"
+     fill="#ffffff"
+     fill-rule="evenodd"
+     id="path-i" />
+  <path
+     d="M462 214H508V130H584V214H650V280H584V378C584 402 597 414 620 414H650V480H604C544 480 508 444 508 384V280H462V214Z"
+     fill="#ffffff"
+     fill-rule="evenodd"
+     id="path-t" />
+  <path
+     d="M690 480V334C690 262 745 207 819 207C857 207 890 221 914 246C938 221 971 207 1009 207C1083 207 1138 262 1138 334V480H1062V333C1062 302 1038 277 1008 277C978 277 952 302 952 333V480H876V333C876 302 852 277 821 277C790 277 766 302 766 333V480H690Z"
+     fill="#ffffff"
+     fill-rule="evenodd"
+     id="path-m" />
+  <path
+     d="M1178 345A139 139 0 1 1 1456 345A139 139 0 1 1 1178 345ZM1254 345A63 63 0 1 0 1380 345A63 63 0 1 0 1254 345Z"
+     fill="#ffffff"
+     fill-rule="evenodd"
+     id="path-o" />
+</svg>

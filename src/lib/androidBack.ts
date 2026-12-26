@@ -1,6 +1,6 @@
 /**
  * Android's back button and back gesture: closes what is on top, then steps back through the pages, and
- * on the first page puts ByTune in the background (closing it would stop the music).
+ * on the first page puts Ritmo in the background (closing it would stop the music).
  */
 import { onBackButtonPress } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
@@ -35,12 +35,12 @@ function onBack(): void {
       ui.goBack();
       break;
     case "background":
-      void invoke("plugin:bytune-files|move_to_background").catch(() => undefined);
+      void invoke("plugin:ritmo-files|move_to_background").catch(() => undefined);
       break;
   }
 }
 
 export function installAndroidBack(): void {
   if (!isAndroid || !("__TAURI_INTERNALS__" in window)) return;
-  void onBackButtonPress(onBack).catch((err) => console.warn("[bytune] back button:", err));
+  void onBackButtonPress(onBack).catch((err) => console.warn("[ritmo] back button:", err));
 }

@@ -1,6 +1,6 @@
 /**
  * Spotify in My Space (SpaceAppView): the connected account's playlists as stacks of their covers (Liked
- * Songs first, on a sleeve of ByTune's own), each opening matched to YouTube Music (MatchedPlaylistView),
+ * Songs first, on a sleeve of Ritmo's own), each opening matched to YouTube Music (MatchedPlaylistView),
  * and the playlists brought into the library from Spotify. Not connected, it offers to connect; a
  * playlist link works either way.
  */
@@ -11,7 +11,7 @@ import { SpaceAppView } from "./SpaceAppView";
 
 const LIKED = "liked";
 
-/** Liked Songs has no artwork on Spotify: its sleeve is ByTune's own, a white heart in Spotify's green light. */
+/** Liked Songs has no artwork on Spotify: its sleeve is Ritmo's own, a white heart in Spotify's green light. */
 const LIKED_SLEEVE = `data:image/svg+xml,${encodeURIComponent(
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240"><defs><radialGradient id="l" cx="50%" cy="115%" r="100%">` +
     `<stop offset="0" stop-color="${SPOTIFY_GREEN}" stop-opacity="0.95"/><stop offset="0.45" stop-color="${SPOTIFY_GREEN}" stop-opacity="0.3"/>` +

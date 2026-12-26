@@ -1,15 +1,15 @@
 /**
- * Browser dev-preview adapter for `window.bytune` (`ByTuneApi`).
+ * Browser dev-preview adapter for `window.ritmo` (`RitmoApi`).
  *
  * Active ONLY when running in Vite dev mode outside Tauri (and not on the
  * outer `?preview=ios` workbench page). Routes all sidecar RPCs, SSE push
  * events, localart:// artwork, and HTTP Range audio streams through
- * `/__bytune_preview/*` -> `scripts/dev-preview-server.mjs`.
+ * `/__ritmo_preview/*` -> `scripts/dev-preview-server.mjs`.
  *
  * Also bridges Now Playing metadata, position, and remote commands between
  * the simulated iPhone/iPad iframe and the DevicePreviewShell Lockscreen widget.
  */
-import type { ByTuneApi, LocalTrack, UpdateState } from "../shared/api";
+import type { RitmoApi, LocalTrack, UpdateState } from "../shared/api";
 import type {
   ApplePlaylistInfo,
   AppleStatus,
@@ -39,7 +39,7 @@ import type {
 import { isTauriRuntime } from "./tauri-bridge";
 import type { WindowActivity } from "./windowActivity";
 
-const PREVIEW_BASE = "/__bytune_preview";
+const PREVIEW_BASE = "/__ritmo_preview";
 
 function base64ToBytes(b64: unknown): Uint8Array | null {
   if (typeof b64 !== "string" || !b64) return null;
@@ -147,7 +147,7 @@ async function rpc<T = unknown>(method: string, ...params: unknown[]): Promise<T
   return data.result as T;
 }
 
-function createDevPreviewApi(platform: string): ByTuneApi {
+function createDevPreviewApi(platform: string): RitmoApi {
   const { subscribe } = createEventBus();
 
   let documentScopePromise: Promise<string> | null = null;
@@ -180,7 +180,7 @@ function createDevPreviewApi(platform: string): ByTuneApi {
     window.addEventListener("message", (evt) => {
       if (evt.origin !== window.location.origin) return;
       const msg = evt.data as { type?: string; action?: string; seekTime?: number } | null;
-      if (msg?.type === "bytune:preview:media-action" && typeof msg.action === "string") {
+      if (msg?.type === "ritmo:preview:media-action" && typeof msg.action === "string") {
         for (const cb of mediaListeners) cb({ action: msg.action, seekTime: msg.seekTime });
       }
     });
@@ -195,7 +195,7 @@ function createDevPreviewApi(platform: string): ByTuneApi {
     }
   };
 
-  const api: ByTuneApi = {
+  const api: RitmoApi = {
     platform,
     versions: {
       app: "1.5.0-preview",
@@ -424,13 +424,13 @@ function createDevPreviewApi(platform: string): ByTuneApi {
     // Menu & Media controls (bridged to DevicePreviewShell Lockscreen widget)
     onMenuCommand: () => () => undefined,
     menuPushState: (state) => {
-      postToWorkbench({ type: "bytune:preview:media", kind: "status", ...state });
+      postToWorkbench({ type: "ritmo:preview:media", kind: "status", ...state });
     },
     mediaSetMetadata: (track) => {
-      postToWorkbench({ type: "bytune:preview:media", kind: "metadata", track });
+      postToWorkbench({ type: "ritmo:preview:media", kind: "metadata", track });
     },
     mediaSetPosition: (position: number, duration: number) => {
-      postToWorkbench({ type: "bytune:preview:media", kind: "position", position, duration });
+      postToWorkbench({ type: "ritmo:preview:media", kind: "position", position, duration });
     },
     onMediaAction: (cb) => {
       mediaListeners.add(cb);
@@ -466,16 +466,16 @@ function createDevPreviewApi(platform: string): ByTuneApi {
 export function installDevPreviewBridge(): void {
   if (!import.meta.env.DEV) return;
   if (typeof window === "undefined") return;
-  if (isTauriRuntime() || window.bytune) return;
+  if (isTauriRuntime() || window.ritmo) return;
   const params = new URLSearchParams(window.location.search);
   if (params.get("preview") === "ios") return;
 
   const platform = detectPreviewPlatform();
-  window.__BYTUNE_RUNTIME__ = {
+  window.__RITMO_RUNTIME__ = {
     platform,
     versions: { app: "1.5.0-preview" },
   };
-  window.bytune = createDevPreviewApi(platform);
+  window.ritmo = createDevPreviewApi(platform);
   installLocalArtPreviewHook();
 }
 

@@ -1,5 +1,5 @@
 /**
- * Starts the ByTune PC Live Preview environment (`npm run preview:ios`):
+ * Starts the Ritmo PC Live Preview environment (`npm run preview:ios`):
  *   1. Bundles the dev sidecar (`dist-sidecar/sidecar.cjs`).
  *   2. Launches `scripts/dev-preview-server.mjs` and waits for `/health` ready.
  *   3. Launches Vite HMR dev server (optionally bound to 0.0.0.0 with `--lan`).
@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const lan = process.argv.includes("--lan");
-const previewPort = Number(process.env.BYTUNE_PREVIEW_PORT || 5174);
+const previewPort = Number(process.env.RITMO_PREVIEW_PORT || 5174);
 const vitePort = 5173;
 
 function getLanIPv4() {
@@ -71,7 +71,7 @@ process.on("SIGTERM", () => stopAll(0));
 const backend = spawn(process.execPath, [path.join(root, "scripts", "dev-preview-server.mjs")], {
   cwd: root,
   stdio: "inherit",
-  env: { ...process.env, BYTUNE_PREVIEW_PORT: String(previewPort) },
+  env: { ...process.env, RITMO_PREVIEW_PORT: String(previewPort) },
 });
 children.push(backend);
 backend.on("exit", (code) => {
@@ -92,7 +92,7 @@ viteArgs.push("--port", String(vitePort), "--strictPort");
 const vite = spawn(process.execPath, viteArgs, {
   cwd: root,
   stdio: "inherit",
-  env: { ...process.env, BYTUNE_PREVIEW_PORT: String(previewPort) },
+  env: { ...process.env, RITMO_PREVIEW_PORT: String(previewPort) },
 });
 children.push(vite);
 vite.on("exit", (code) => {
@@ -100,7 +100,7 @@ vite.on("exit", (code) => {
 });
 
 console.log("");
-console.log("  ByTune iOS/iPadOS Live Preview Workbench:");
+console.log("  Ritmo iOS/iPadOS Live Preview Workbench:");
 console.log(`  PC Workbench:  http://127.0.0.1:${vitePort}/?preview=ios`);
 console.log(`  App Direct:    http://127.0.0.1:${vitePort}/?preview-app=1&platform=ios`);
 if (lan) {

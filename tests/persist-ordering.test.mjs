@@ -11,7 +11,7 @@ import { build } from "esbuild";
 const require = createRequire(import.meta.url);
 
 test("reset removes listening signals and artist cache but preserves downloaded audio", async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bytune-reset-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ritmo-reset-"));
   try {
     const { outputFiles } = await build({
       entryPoints: [fileURLToPath(new URL("../backend/services/persist.ts", import.meta.url))],
@@ -38,7 +38,7 @@ test("reset removes listening signals and artist cache but preserves downloaded 
 });
 
 test("same-file writes commit in invocation order and snapshot mutable input", async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bytune-write-order-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ritmo-write-order-"));
   const { outputFiles } = await build({
     entryPoints: [fileURLToPath(new URL("../backend/services/persist.ts", import.meta.url))],
     bundle: true, platform: "node", format: "cjs", external: ["../host"], write: false,

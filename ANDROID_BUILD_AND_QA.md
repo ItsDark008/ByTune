@@ -1,6 +1,6 @@
-# ByTune Android — Guida Build, Firma & QA
+# Ritmo Android — Guida Build, Firma & QA
 
-L'app Android (8.0 e successivi, telefoni e tablet) usa la stessa interfaccia e lo stesso backend mobile di iOS. Le parti native sono in Kotlin, dentro `src-tauri/plugins/bytune-*/android`; il progetto Gradle è in `src-tauri/gen/android`.
+L'app Android (8.0 e successivi, telefoni e tablet) usa la stessa interfaccia e lo stesso backend mobile di iOS. Le parti native sono in Kotlin, dentro `src-tauri/plugins/ritmo-*/android`; il progetto Gradle è in `src-tauri/gen/android`.
 
 ---
 
@@ -37,26 +37,26 @@ L'APK è in `src-tauri/gen/android/app/build/outputs/apk/universal/release/`. Se
 Va creata **una volta sola**. Android accetta un aggiornamento solo se è firmato con la stessa chiave: **se la perdi, chi ha l'app dovrà disinstallarla e reinstallarla**. Conservane una copia con la password fuori da GitHub.
 
 ```powershell
-keytool -genkeypair -v -keystore bytune.jks -alias bytune -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=ByTune"
+keytool -genkeypair -v -keystore ritmo.jks -alias ritmo -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=Ritmo"
 ```
 
 Per ottenere lo SHA-1 da dare a Google:
 
 ```powershell
-keytool -list -v -keystore bytune.jks -alias bytune
+keytool -list -v -keystore ritmo.jks -alias ritmo
 ```
 
 Per copiare negli appunti il valore del secret:
 
 ```powershell
-[Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD\bytune.jks")) | Set-Clipboard
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD\ritmo.jks")) | Set-Clipboard
 ```
 
 | Secret GitHub | Contenuto |
 | :--- | :--- |
 | `ANDROID_KEYSTORE_BASE64` | Il keystore in base64 |
 | `ANDROID_KEYSTORE_PASSWORD` | La password del keystore (la stessa per la chiave) |
-| `BYTUNE_GOOGLE_ANDROID_CLIENT_ID` | Client OAuth di tipo Android ([GOOGLE_DRIVE_SETUP.md](GOOGLE_DRIVE_SETUP.md)) |
+| `RITMO_GOOGLE_ANDROID_CLIENT_ID` | Client OAuth di tipo Android ([GOOGLE_DRIVE_SETUP.md](GOOGLE_DRIVE_SETUP.md)) |
 
 Il workflow `android.yml` compila l'APK a ogni pull request; senza `ANDROID_KEYSTORE_BASE64` una release esce senza APK, e con quello servono anche gli altri due.
 
@@ -76,11 +76,11 @@ Il workflow `android.yml` compila l'APK a ogni pull request; senza `ANDROID_KEYS
   - [ ] Scelta di una cartella (memoria interna, scheda SD), scansione, riproduzione anche di `.ogg`/`.opus`/`.flac`.
   - [ ] Una cartella cloud mostra un errore chiaro.
   - [ ] Download nella cartella predefinita e in `Music`; riproduzione offline.
-  - [ ] «Apri con ByTune» da un gestore file, ad app chiusa e ad app aperta.
+  - [ ] «Apri con Ritmo» da un gestore file, ad app chiusa e ad app aperta.
   - [ ] Esportazione e importazione di una playlist; immagine Replay salvata in Galleria e copiata.
 - **Accessi**
   - [ ] Google (anche annullando), Spotify, Apple Music.
-  - [ ] Un link `bytune://room/CODICE` apre la Room.
+  - [ ] Un link `ritmo://room/CODICE` apre la Room.
 - **Sistema**
   - [ ] Indietro chiude nell'ordine menu, Now Playing, testi, pagina; dalla prima pagina l'app va in background e la musica continua.
   - [ ] Barre di sistema, rotazione, tastiera, formato tablet.

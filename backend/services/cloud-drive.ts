@@ -1,7 +1,7 @@
 /**
- * An account's synced stores in the person's own Google Drive, in ByTune's hidden app folder:
+ * An account's synced stores in the person's own Google Drive, in Ritmo's hidden app folder:
  *
- *  - `<store>.json.gz` per synced store: the same payload ByTune's server used to keep, gzipped.
+ *  - `<store>.json.gz` per synced store: the same payload Ritmo's server used to keep, gzipped.
  *  - `head.json`: an empty file whose appProperties say when each store last changed (`s.<store>`,
  *    milliseconds) and carry the display name (`n`). Every change bumps its version, so another
  *    device learns about it from one cheap metadata read (5 Drive quota units) instead of a listing
@@ -156,7 +156,7 @@ export class DriveCloud implements CloudStore {
 
   /** `listed`: the caller has just listed the folder (index), so there's no need to look again. */
   private async patchHead(values: Record<string, string>, listed = false): Promise<void> {
-    // Before making a head, look again: another device (or ByTune window) may have made one since.
+    // Before making a head, look again: another device (or Ritmo window) may have made one since.
     if (!this.headId && !listed) await this.index(true);
     let head: drive.DriveFile | null = null;
     if (this.headId) {
@@ -280,7 +280,7 @@ export class DriveCloud implements CloudStore {
     return version !== this.seenVersion;
   }
 
-  /** True when this Drive already holds a ByTune library. */
+  /** True when this Drive already holds a Ritmo library. */
   async hasData(): Promise<boolean> {
     await this.index(true);
     return this.files.size > 0;
@@ -297,7 +297,7 @@ export class DriveCloud implements CloudStore {
     await this.patchHead({ [NAME_KEY]: name });
   }
 
-  /** Removes everything ByTune keeps in this Drive. */
+  /** Removes everything Ritmo keeps in this Drive. */
   async clear(): Promise<void> {
     for (const f of await drive.listFiles()) await drive.deleteFile(f.id);
     this.headId = null;

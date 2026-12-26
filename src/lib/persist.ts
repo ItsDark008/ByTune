@@ -3,7 +3,7 @@ import type { PersistStorage, StateStorage, StorageValue } from "zustand/middlew
 
 export const storage: StateStorage = {
   getItem: async (name) => {
-    const b = typeof window !== "undefined" ? window.bytune : undefined;
+    const b = typeof window !== "undefined" ? window.ritmo : undefined;
     if (b) {
       try {
         const v = await b.readData(name);
@@ -19,7 +19,7 @@ export const storage: StateStorage = {
     }
   },
   setItem: async (name, value) => {
-    const b = typeof window !== "undefined" ? window.bytune : undefined;
+    const b = typeof window !== "undefined" ? window.ritmo : undefined;
     if (b) {
       try {
         await b.writeData(name, JSON.parse(value));
@@ -35,7 +35,7 @@ export const storage: StateStorage = {
     }
   },
   removeItem: async (name) => {
-    const b = typeof window !== "undefined" ? window.bytune : undefined;
+    const b = typeof window !== "undefined" ? window.ritmo : undefined;
     if (b) {
       try {
         await b.writeData(name, null);
@@ -82,7 +82,7 @@ export const coalescedStorage: PersistStorage<any> = (() => {
   const lastWriteAt = new Map<string, number>();
   /** What each store last wrote (or read at boot), to spot unchanged and position-only values. */
   const written = new Map<string, Value>();
-  const bridge = () => (typeof window !== "undefined" ? window.bytune : undefined);
+  const bridge = () => (typeof window !== "undefined" ? window.ritmo : undefined);
   /** Same version and saved fields, but for `except`. Stores replace what they save and never edit
       it in place (zustand relies on that too), so the same reference is the same data. */
   const same = (a: Value, b: Value, except?: string): boolean =>
@@ -129,7 +129,7 @@ export const coalescedStorage: PersistStorage<any> = (() => {
     window.addEventListener("pagehide", flushAll);
     window.addEventListener("beforeunload", flushAll);
     // Linux: WebKitGTK fires neither when the window closes (tauri-bridge.ts sends this instead).
-    window.addEventListener("bytune:closing", flushAll);
+    window.addEventListener("ritmo:closing", flushAll);
   }
 
   return {

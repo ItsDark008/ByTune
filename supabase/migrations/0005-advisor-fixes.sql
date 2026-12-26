@@ -7,7 +7,7 @@
 
 -- 1. Security Advisor: "Public Can Execute SECURITY DEFINER Function" and
 --    "Signed-In Users Can Execute SECURITY DEFINER Function" for
---    public.rls_auto_enable(). It isn't one of ByTune's migrations; by its
+--    public.rls_auto_enable(). It isn't one of Ritmo's migrations; by its
 --    name it's the helper that turns RLS on for new tables. Like every new
 --    function, anyone could execute it through /rest/v1/rpc, and nothing
 --    should. An event trigger runs its function whoever may execute it, so

@@ -22,7 +22,7 @@ const library = (...ids) => ({ state: { liked: ids.map((id) => track(id)), playl
 
 /** One device: its own copy of the modules (and its own sign-in) against the shared stand-in Google. */
 function device(google, name) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), `bytune-drive-${name}-`));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), `ritmo-drive-${name}-`));
   const modules = new Map();
   const electron = {
     app: { getPath: () => dir },
@@ -168,7 +168,7 @@ test("the display name travels on the head, and a new one reaches the other devi
   } finally { await h.close(); }
 });
 
-test("clear removes everything ByTune keeps in the Drive", async () => {
+test("clear removes everything Ritmo keeps in the Drive", async () => {
   const h = await setup();
   try {
     const cloud = h.a.cloud();

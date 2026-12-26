@@ -2,7 +2,7 @@
  * One-shot intent for which onboarding screen to open next — used by flows
  * that route INTO onboarding (e.g. the guest delete-protection modal's
  * "Back up with Google"). Consumed on first read so the choice only applies to
- * the immediate transition. "signin" is the old ByTune account's screen.
+ * the immediate transition. "signin" is the old Ritmo account's screen.
  */
 export type OnboardingIntent = "choose" | "signin" | null;
 

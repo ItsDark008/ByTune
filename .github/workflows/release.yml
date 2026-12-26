@@ -43,17 +43,17 @@ jobs:
 
       - name: Build Node 24 SEA sidecar
         env:
-          BYTUNE_SUPABASE_URL: ${{ secrets.BYTUNE_SUPABASE_URL }}
-          BYTUNE_SUPABASE_KEY: ${{ secrets.BYTUNE_SUPABASE_KEY }}
-          BYTUNE_GOOGLE_CLIENT_ID: ${{ secrets.BYTUNE_GOOGLE_CLIENT_ID }}
-          BYTUNE_GOOGLE_CLIENT_SECRET: ${{ secrets.BYTUNE_GOOGLE_CLIENT_SECRET }}
-          BYTUNE_RELEASE: "1"
+          RITMO_SUPABASE_URL: ${{ secrets.RITMO_SUPABASE_URL }}
+          RITMO_SUPABASE_KEY: ${{ secrets.RITMO_SUPABASE_KEY }}
+          RITMO_GOOGLE_CLIENT_ID: ${{ secrets.RITMO_GOOGLE_CLIENT_ID }}
+          RITMO_GOOGLE_CLIENT_SECRET: ${{ secrets.RITMO_GOOGLE_CLIENT_SECRET }}
+          RITMO_RELEASE: "1"
         run: node scripts/build-sidecar.mjs --target x86_64-pc-windows-msvc
 
-      - name: Verify BYTUNE_DISCORD_CLIENT_ID secret
+      - name: Verify RITMO_DISCORD_CLIENT_ID secret
         env:
-          BYTUNE_DISCORD_CLIENT_ID: ${{ secrets.BYTUNE_DISCORD_CLIENT_ID }}
-        run: node -e "const v = (process.env.BYTUNE_DISCORD_CLIENT_ID || '').trim(); if (!/^[0-9]{17,20}$/.test(v)) { console.error('Missing or invalid BYTUNE_DISCORD_CLIENT_ID secret (expected 17-20 digits)'); process.exit(1); }"
+          RITMO_DISCORD_CLIENT_ID: ${{ secrets.RITMO_DISCORD_CLIENT_ID }}
+        run: node -e "const v = (process.env.RITMO_DISCORD_CLIENT_ID || '').trim(); if (!/^[0-9]{17,20}$/.test(v)) { console.error('Missing or invalid RITMO_DISCORD_CLIENT_ID secret (expected 17-20 digits)'); process.exit(1); }"
 
       - name: Build and upload Tauri v2 release bundles
         uses: tauri-apps/tauri-action@v0
@@ -61,15 +61,15 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-          BYTUNE_SUPABASE_URL: ${{ secrets.BYTUNE_SUPABASE_URL }}
-          BYTUNE_SUPABASE_KEY: ${{ secrets.BYTUNE_SUPABASE_KEY }}
-          BYTUNE_GOOGLE_CLIENT_ID: ${{ secrets.BYTUNE_GOOGLE_CLIENT_ID }}
-          BYTUNE_GOOGLE_CLIENT_SECRET: ${{ secrets.BYTUNE_GOOGLE_CLIENT_SECRET }}
-          BYTUNE_DISCORD_CLIENT_ID: ${{ secrets.BYTUNE_DISCORD_CLIENT_ID }}
-          BYTUNE_RELEASE: "1"
+          RITMO_SUPABASE_URL: ${{ secrets.RITMO_SUPABASE_URL }}
+          RITMO_SUPABASE_KEY: ${{ secrets.RITMO_SUPABASE_KEY }}
+          RITMO_GOOGLE_CLIENT_ID: ${{ secrets.RITMO_GOOGLE_CLIENT_ID }}
+          RITMO_GOOGLE_CLIENT_SECRET: ${{ secrets.RITMO_GOOGLE_CLIENT_SECRET }}
+          RITMO_DISCORD_CLIENT_ID: ${{ secrets.RITMO_DISCORD_CLIENT_ID }}
+          RITMO_RELEASE: "1"
         with:
           tagName: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v__VERSION__') }}
-          releaseName: "ByTune v__VERSION__"
+          releaseName: "Ritmo v__VERSION__"
           releaseBody: "See the assets below to download and install this release."
           releaseDraft: true
           prerelease: false
@@ -173,7 +173,7 @@ jobs:
 
           const latest = {
             version,
-            notes: meta.body || `ByTune ${tag}`,
+            notes: meta.body || `Ritmo ${tag}`,
             pub_date: new Date().toISOString(),
             platforms,
           };

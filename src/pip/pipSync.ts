@@ -119,7 +119,7 @@ function execute(command: PipCommand): void {
 
 /** Wire up the bridge; returns a detach function. No-op in a plain browser. */
 export function startPipSync(): () => void {
-  const bridge = window.bytune;
+  const bridge = window.ritmo;
   if (!bridge?.pipSendState || !bridge.onPipCommand) return () => {};
 
   // Snapshot building costs an O(liked) scan plus a stringify per store

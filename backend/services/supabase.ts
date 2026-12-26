@@ -1,12 +1,12 @@
 /**
- * Supabase auth for ByTune — runs only in the Node sidecar.
+ * Supabase auth for Ritmo — runs only in the Node sidecar.
  *
  * Three identities:
  *  - username + password  → Supabase email auth with a synthetic
- *    `<username>@users.bytune.local` address; uniqueness is guaranteed by a
+ *    `<username>@users.ritmo.local` address; uniqueness is guaranteed by a
  *    UNIQUE column in the `profiles` table, not by the auth provider.
  *  - Google OAuth         → PKCE flow through the default browser, coming
- *    back over the bytune:// deep-link protocol.
+ *    back over the ritmo:// deep-link protocol.
  *  - guest                → no account at all; a local profile marker only.
  *
  * Session tokens are sealed with host safeStorage (DPAPI) into the local
@@ -32,8 +32,8 @@ import { normalizeRoomAvatarUrl } from "../../src/lib/avatar";
 export type AuthMode = "guest" | "account";
 /**
  * Where an account syncs: "drive" is a Google account whose library lives in its own Google Drive
- * (google-auth.ts, cloud-drive.ts); "supabase" (or no kind, from before Drive) is a ByTune account
- * on ByTune's server, which can move to Drive until accounts close (config.ts ACCOUNTS_CLOSE).
+ * (google-auth.ts, cloud-drive.ts); "supabase" (or no kind, from before Drive) is a Ritmo account
+ * on Ritmo's server, which can move to Drive until accounts close (config.ts ACCOUNTS_CLOSE).
  */
 export type AccountKind = "drive" | "supabase";
 export interface LocalProfile {
@@ -42,9 +42,9 @@ export interface LocalProfile {
   userId?: string;
   /** A Drive account's Google address, shown in Settings. */
   email?: string;
-  /** A Drive account that moved from ByTune's server: the old account, read for late uploads until accounts close. */
+  /** A Drive account that moved from Ritmo's server: the old account, read for late uploads until accounts close. */
   legacyUserId?: string;
-  /** A Drive account that signed in with Google while accounts are open: its old ByTune account is still to be looked for. */
+  /** A Drive account that signed in with Google while accounts are open: its old Ritmo account is still to be looked for. */
   lookForOld?: boolean;
   username?: string;
   /** Google sign-ins start with an auto username until the user picks one. */
@@ -67,8 +67,10 @@ export interface SessionInfo {
   userId: string | null;
   /** A Drive account's Google address. */
   email?: string | null;
-  /** A ByTune-server account still open: the last day it can move to Google Drive (YYYY-MM-DD). */
+  /** A Ritmo-server account still open: the last day it can move to Google Drive (YYYY-MM-DD). */
   moveBy?: string;
+  /** A Ritmo-server account whose saved sign-in is gone or can't be read: nothing syncs until it moves. */
+  signInNeeded?: boolean;
   username: string | null;
   displayName?: string | null;
   /** Offered as the display name: a guest's own as they create an account, or a new Google account's. */
@@ -108,8 +110,8 @@ export function initInstallMarker(): void {
   }
   try {
     const appPath = app.getAppPath();
-    const installDir = envVar("BYTUNE_GUI_PROFILE") || (appPath.endsWith(".asar") ? pathDirname(appPath) : appPath);
-    const marker = pathJoin(installDir, ".bytune-install");
+    const installDir = envVar("RITMO_GUI_PROFILE") || (appPath.endsWith(".asar") ? pathDirname(appPath) : appPath);
+    const marker = pathJoin(installDir, ".ritmo-install");
     if (rt.fs.existsSync(marker)) {
       freshInstall = false;
       return;
@@ -130,13 +132,13 @@ export function getClient(): SupabaseClient | null {
   return client;
 }
 
-/** False in a build without ByTune's Supabase project (config.ts): it runs guest-only. */
+/** False in a build without Ritmo's Supabase project (config.ts): it runs guest-only. */
 const cloudConfigured = (): boolean => !!SUPABASE_URL && !!SUPABASE_ANON_KEY;
 
 function supabase(): SupabaseClient {
   if (client) return client;
   const url = normalizeSupabaseUrl(SUPABASE_URL);
-  if (!url || !SUPABASE_ANON_KEY) throw new Error("Accounts aren't available in this build of ByTune.");
+  if (!url || !SUPABASE_ANON_KEY) throw new Error("Accounts aren't available in this build of Ritmo.");
   client = createClient(url, SUPABASE_ANON_KEY, {
     auth: {
       flowType: "pkce",
@@ -170,12 +172,12 @@ export async function initAuth(): Promise<void> {
       refresh_token: stored.refresh_token,
     });
     if (error) {
-      console.warn("[bytune] session restore failed:", error.message);
+      console.warn("[ritmo] session restore failed:", error.message);
       return;
     }
     currentSession = data.session;
   } catch (err) {
-    console.warn("[bytune] unreadable stored session:", err);
+    console.warn("[ritmo] unreadable stored session:", err);
   }
 }
 
@@ -205,6 +207,11 @@ async function writeProfile(patch: Partial<LocalProfile> & { mode: AuthMode }): 
   } as LocalProfile;
   await persist.writeData("profile", next);
   return next;
+}
+
+/** No sign-in here, live or saved. One that's saved but not live yet (starting up, offline) doesn't count. */
+function signInGone(): boolean {
+  return cloudConfigured() && !currentSession && !openSecret((persist.readData("auth") as { sealed?: string } | null)?.sealed);
 }
 
 export function sessionInfo(): SessionInfo {
@@ -240,7 +247,7 @@ export function sessionInfo(): SessionInfo {
     displayName: profile.displayName ?? null,
     avatarUrl: normalizeRoomAvatarUrl(profile.avatarUrl) ?? metaAvatar ?? null,
     freshInstall,
-    ...(accountsOpen() ? { moveBy: ACCOUNTS_CLOSE } : {}),
+    ...(accountsOpen() ? { moveBy: ACCOUNTS_CLOSE, ...(signInGone() ? { signInNeeded: true } : {}) } : {}),
     needsUsername: profile.pendingUsername === true,
     ...(profile.pendingUsername && profile.suggestedDisplayName ? { suggestedDisplayName: profile.suggestedDisplayName } : {}),
   };
@@ -288,8 +295,8 @@ export async function adoptDriveName(name: string): Promise<boolean> {
 }
 
 /**
- * The live session on ByTune's server, whoever it is for: a ByTune account still syncing there, or
- * the old account a Drive account moved from (read for uploads from older ByTune versions).
+ * The live session on Ritmo's server, whoever it is for: a Ritmo account still syncing there, or
+ * the old account a Drive account moved from (read for uploads from older Ritmo versions).
  */
 export function legacyAccount(): { client: SupabaseClient; userId: string } | null {
   const session = currentSession;
@@ -299,7 +306,7 @@ export function legacyAccount(): { client: SupabaseClient; userId: string } | nu
   return { client, userId: session.user.id };
 }
 
-/** A Drive account's old ByTune account, found through its Google sign-in, and whether it's still to be looked for. */
+/** A Drive account's old Ritmo account, found through its Google sign-in, and whether it's still to be looked for. */
 export async function setOldAccount(patch: { legacyUserId?: string; lookForOld?: boolean }): Promise<void> {
   const profile = readProfile();
   if (profile?.mode !== "account" || profile.kind !== "drive") return;
@@ -307,9 +314,9 @@ export async function setOldAccount(patch: { legacyUserId?: string; lookForOld?:
 }
 
 /**
- * Whether a Google account (its `sub`) made a ByTune account here with the old "Continue with Google"
+ * Whether a Google account (its `sub`) made a Ritmo account here with the old "Continue with Google"
  * that still holds a library. Asked before any sign-in (supabase/migrations/0007), so someone without
- * one never touches ByTune's server. Throws when the server can't answer.
+ * one never touches Ritmo's server. Throws when the server can't answer.
  */
 export async function googleAccountHasLibrary(googleSub: string): Promise<boolean> {
   if (!cloudConfigured()) return false;
@@ -318,13 +325,13 @@ export async function googleAccountHasLibrary(googleSub: string): Promise<boolea
   return data === true;
 }
 
-/** The Google address of a ByTune account that signed in with Google: offered again at its move. */
+/** The Google address of a Ritmo account that signed in with Google: offered again at its move. */
 export function legacyEmail(): string | null {
   const email = currentSession?.user?.email ?? "";
-  return email && !email.endsWith("@users.bytune.local") ? email : null;
+  return email && !email.endsWith("@users.ritmo.local") ? email : null;
 }
 
-/** Forgets the session on ByTune's server (after accounts close, or when a moved account is done with it). */
+/** Forgets the session on Ritmo's server (after accounts close, or when a moved account is done with it). */
 export async function dropLegacySession(): Promise<void> {
   try {
     await client?.auth.signOut({ scope: "local" });
@@ -360,7 +367,7 @@ async function accountProfile(userId: string, patch: Partial<LocalProfile>): Pro
 function nameError(message: string): Error {
   // The migration isn't on the server yet: PostgREST can't find the table.
   if (/schema cache|could not find the table|does not exist/i.test(message)) {
-    return new Error("Display names aren't set up on ByTune's server yet.");
+    return new Error("Display names aren't set up on Ritmo's server yet.");
   }
   return new Error(message);
 }
@@ -389,7 +396,7 @@ async function claimDisplayName(userId: string, name: string): Promise<void> {
     await pushDisplayName(userId, name);
   } catch (err) {
     pending = true;
-    console.warn("[bytune] display name not saved on the server yet:", err instanceof Error ? err.message : err);
+    console.warn("[ritmo] display name not saved on the server yet:", err instanceof Error ? err.message : err);
   }
   await patchAccount(userId, { displayName: name, displayNamePending: pending || undefined, suggestedDisplayName: undefined });
 }
@@ -436,7 +443,7 @@ export async function syncDisplayName(): Promise<boolean> {
     await patchAccount(userId, { displayName: remote ?? undefined });
     return true;
   } catch (err) {
-    console.warn("[bytune] display name sync failed:", err instanceof Error ? err.message : err);
+    console.warn("[ritmo] display name sync failed:", err instanceof Error ? err.message : err);
     return false;
   }
 }
@@ -593,7 +600,7 @@ export async function signInGoogle(): Promise<SessionInfo> {
     // complete that sign-in instead of opening a second browser tab.
     const early = earlyOAuthCallbacks.splice(0).pop();
     if (early) {
-      void handleOAuthCallback(early).catch((err) => console.warn("[bytune] oauth callback:", err.message));
+      void handleOAuthCallback(early).catch((err) => console.warn("[ritmo] oauth callback:", err.message));
       return;
     }
     void shell.openExternal(data.url).catch((err) => {
@@ -686,7 +693,7 @@ async function finishGoogleSignIn(code: string): Promise<SessionInfo> {
     const { error: pErr } = await supabase()
       .from("profiles")
       .insert({ id: userId, username: finalName });
-    if (pErr) console.warn("[bytune] profile insert failed:", pErr.message);
+    if (pErr) console.warn("[ritmo] profile insert failed:", pErr.message);
     username = finalName;
     // The display name offered with the username choice: the guest's own if they had one, else the
     // name on the Google account (cut to the length a display name can be).
@@ -786,7 +793,7 @@ export async function signOut(): Promise<SessionInfo> {
   return { mode: null, userId: null, username: null, freshInstall: false };
 }
 
-/** OS-level protocol registration so bytune:// reaches the running app (handled by tauri-plugin-deep-link). */
+/** OS-level protocol registration so ritmo:// reaches the running app (handled by tauri-plugin-deep-link). */
 export function registerProtocol(): void {
-  app.setAsDefaultProtocolClient("bytune");
+  app.setAsDefaultProtocolClient("ritmo");
 }

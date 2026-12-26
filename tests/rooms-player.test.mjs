@@ -81,7 +81,7 @@ async function setup() {
   globalThis.window = globalThis;
   globalThis.addEventListener ??= () => undefined;
   globalThis.removeEventListener ??= () => undefined;
-  globalThis.bytune = main.bridge;
+  globalThis.ritmo = main.bridge;
   const m = await import(`data:text/javascript;base64,${Buffer.from(`${await code}\n// ${Math.random()}`).toString("base64")}`);
   const stop = m.listenForRooms();
   await sleep(10);

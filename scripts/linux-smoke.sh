@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Starts an installed or packaged ByTune on a virtual screen and checks what only a real run shows:
+# Starts an installed or packaged Ritmo on a virtual screen and checks what only a real run shows:
 # the window draws, a song opened from the file manager comes out of the speakers, a second launch
 # goes to the running copy, and closing the window leaves no process behind.
 #
@@ -13,8 +13,8 @@ MODE=$1
 OUT=$(mkdir -p "$2" && cd "$2" && pwd)
 shift 2
 
-if [ -z "${BYTUNE_SMOKE_INNER:-}" ]; then
-  export BYTUNE_SMOKE_INNER=1
+if [ -z "${RITMO_SMOKE_INNER:-}" ]; then
+  export RITMO_SMOKE_INNER=1
   SCRATCH=$(mktemp -d)
   trap 'rm -rf "$SCRATCH"' EXIT
   export HOME=$SCRATCH/home XDG_RUNTIME_DIR=$SCRATCH/run
@@ -27,7 +27,7 @@ if [ -z "${BYTUNE_SMOKE_INNER:-}" ]; then
   exit $?
 fi
 
-LOG=$XDG_STATE_HOME/bytune/bytune-linux.log
+LOG=$XDG_STATE_HOME/ritmo/ritmo-linux.log
 STARTED=()
 FAILED=0
 pass() { echo "ok    $*"; }
@@ -40,7 +40,7 @@ wait_for() { # seconds, command…
   done
 }
 cleanup() {
-  cp "$LOG" "$OUT/bytune-linux.log" 2>/dev/null
+  cp "$LOG" "$OUT/ritmo-linux.log" 2>/dev/null
   for pid in "${STARTED[@]}"; do kill "$pid" 2>/dev/null; done
   wait 2>/dev/null
 }
@@ -97,7 +97,7 @@ ffmpeg -v error -y -f lavfi -i "sine=frequency=440:duration=90" -metadata title=
 APP=$!
 STARTED+=("$APP")
 
-if wait_for 40 grep -q "ByTune v" "$LOG"; then pass "started"; else fail "no start-up entry in the log"; fi
+if wait_for 40 grep -q "Ritmo v" "$LOG"; then pass "started"; else fail "no start-up entry in the log"; fi
 
 loud() {
   timeout 3 parec -d speaker.monitor --rate=44100 --channels=2 --format=s16le >"$OUT/speaker.raw" 2>/dev/null
@@ -126,7 +126,7 @@ SCREEN=${STARTED[-2]}
 [ "$MODE" = x11 ] || kill -0 "$SCREEN" 2>/dev/null || fail "the compositor ended while the song played"
 
 # ---- second launch: handed to the first, then exits ----
-if timeout 20 "$@" "bytune://room/SMOKE" >"$OUT/second.log" 2>&1; then
+if timeout 20 "$@" "ritmo://room/SMOKE" >"$OUT/second.log" 2>&1; then
   pass "a second launch goes to the running copy"
 else
   fail "a second launch didn't return"
@@ -141,16 +141,16 @@ leftovers() {
   for dir in /proc/[0-9]*; do
     name=$(cat "$dir/comm" 2>/dev/null)
     case $name in
-      bytune* | MainThread | WebKit* | AppRun*) grep -qzxF "HOME=$HOME" "$dir/environ" 2>/dev/null && echo "$name(${dir#/proc/})" ;;
+      ritmo* | MainThread | WebKit* | AppRun*) grep -qzxF "HOME=$HOME" "$dir/environ" 2>/dev/null && echo "$name(${dir#/proc/})" ;;
     esac
   done
 }
 close_app() {
   if [ "$MODE" = x11 ]; then
-    wmctrl -x -c bytune.Bytune
+    wmctrl -x -c ritmo.Ritmo
   else
     # An AppImage's own process is only a wrapper: signal the app itself.
-    for app in $(leftovers | sed -n 's/^bytune(\(.*\))$/\1/p'); do kill -TERM "$app" 2>/dev/null; done
+    for app in $(leftovers | sed -n 's/^ritmo(\(.*\))$/\1/p'); do kill -TERM "$app" 2>/dev/null; done
   fi
 }
 gone() { [ -z "$(leftovers)" ]; }

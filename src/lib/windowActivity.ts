@@ -30,7 +30,7 @@ export function observeWindowActivity(bridge: WindowActivityBridge, receive: (st
   const off = bridge.onWindowActivity(accept);
   void bridge.getWindowActivity().then(accept).catch((error) => {
     // Stay visually inactive until a native event arrives. Never affect playback.
-    if (!disposed) console.warn("[bytune] window activity unavailable:", error);
+    if (!disposed) console.warn("[ritmo] window activity unavailable:", error);
   });
   return () => { disposed = true; off(); };
 }

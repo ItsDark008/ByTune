@@ -26,7 +26,7 @@ export type ViewName =
   | "settings"
   /** a playlist being imported (lib/importSongs) */
   | "import"
-  /** My Space: the music apps brought into ByTune, Spotify and Apple Music */
+  /** My Space: the music apps brought into Ritmo, Spotify and Apple Music */
   | "space"
   /** Spotify in My Space; with a param, one of the connected account's playlists (its id, or "liked") */
   | "spotify"
@@ -104,7 +104,7 @@ export interface Toast {
   duration?: number;
 }
 
-/** A modal request — replaces browser prompt()/confirm() with the ByTune dialog. */
+/** A modal request — replaces browser prompt()/confirm() with the Ritmo dialog. */
 export interface DialogRequest {
   title: string;
   body?: string;

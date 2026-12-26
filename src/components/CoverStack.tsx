@@ -46,7 +46,7 @@ export function CoverStack({
   /** the root's drag source / drop target / context-menu handlers */
   rootProps?: HTMLAttributes<HTMLDivElement>;
 }) {
-  useSmoothCovers((s) => s.version); // ByTune's own sleeves, once smooth (upgradeArtwork)
+  useSmoothCovers((s) => s.version); // Ritmo's own sleeves, once smooth (upgradeArtwork)
   const { isCompact, isMedium } = useViewport();
   const shown = [...new Set(covers.filter((c): c is string => !!c))].slice(0, 3);
   // The light under the stack is drawn the first time it's wanted (hover, focus, a drag over it), not

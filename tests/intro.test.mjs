@@ -45,14 +45,14 @@ function boot({ search = "", target = true, visible = true, reduce = false } = {
   const doc = w.document;
   if (target) {
     doc.getElementById("root").innerHTML =
-      '<div data-intro-target><img class="to-mark" alt="" /><img class="to-word" alt="ByTune" /></div>';
+      '<div data-intro-target><img class="to-mark" alt="" /><img class="to-word" alt="Ritmo" /></div>';
   }
   // Where things sit (jsdom does no layout): the intro centred, the top bar's logo top left.
   const rects = new Map([
     [".intro-tile", { left: 500, top: 400, width: 96, height: 96 }],
-    [".intro-word svg", { left: 633, top: 413, width: 268.5, height: 70 }],
+    [".intro-word svg", { left: 633, top: 413, width: 206.7, height: 70 }],
     [".to-mark", { left: 20, top: 14, width: 23.87, height: 28 }],
-    [".to-word", { left: 51.87, top: 18.5, width: 72.88, height: 19 }],
+    [".to-word", { left: 51.87, top: 18.5, width: 56.11, height: 19 }],
   ]);
   w.Element.prototype.getBoundingClientRect = function () {
     for (const [sel, r] of rects) if (this.matches(sel)) return { ...r, right: r.left + r.width, bottom: r.top + r.height };
@@ -79,8 +79,8 @@ function boot({ search = "", target = true, visible = true, reduce = false } = {
   });
   // The preload's bridge: the window's glass goes when the intro is done. And public/intro.js's light, stopped then.
   const glass = { calls: [], lightStopped: 0 };
-  w.bytune = { introDone: () => glass.calls.push(doc.documentElement.classList.contains("intro-wait") ? "while the app waits" : "at the end") };
-  w.bytuneIntroLight = Object.assign(() => {}, { stop: () => glass.lightStopped++ });
+  w.ritmo = { introDone: () => glass.calls.push(doc.documentElement.classList.contains("intro-wait") ? "while the app waits" : "at the end") };
+  w.ritmoIntroLight = Object.assign(() => {}, { stop: () => glass.lightStopped++ });
   const html = doc.documentElement;
   return {
     html,
@@ -90,7 +90,7 @@ function boot({ search = "", target = true, visible = true, reduce = false } = {
     animations,
     finishPlayed,
     intro: () => doc.getElementById("intro"),
-    ready: (detail = {}) => w.dispatchEvent(new w.CustomEvent("bytune-startup-ready", { detail })),
+    ready: (detail = {}) => w.dispatchEvent(new w.CustomEvent("ritmo-startup-ready", { detail })),
     close: () => w.close(),
   };
 }
@@ -132,12 +132,12 @@ test("its markup: the tile with the light's canvas and the mark, then the wordma
     assert.ok(doc.querySelector("#intro .intro-lockup > .intro-tile > canvas.intro-light[data-size]"));
     assert.ok(doc.querySelector("#intro .intro-lockup > .intro-tile > svg.intro-mark"));
     const letters = [...doc.querySelectorAll("#intro .intro-lockup > .intro-word svg path.intro-l")];
-    assert.equal(letters.length, 6, "B y T u n e");
+    assert.equal(letters.length, 5, "R i t m o");
     const order = letters.map((l) => Number(/--i:\s*(\d+)/.exec(l.getAttribute("style"))[1]));
-    assert.deepEqual(order, [0, 1, 2, 3, 4, 5]);
+    assert.deepEqual(order, [0, 1, 2, 3, 4]);
     const starts = letters.map((l) => Number(/^M(\d+)/.exec(l.getAttribute("d"))[1]));
     assert.deepEqual([...starts].sort((a, b) => a - b), starts, "each letter starts right of the one before");
-    // A letter drawn with holes (the B's two counters) fills even-odd, as in the app's wordmark; otherwise the holes fill in.
+    // A letter drawn with holes (the R's counter, or the i's dot) fills even-odd, as in the app's wordmark; otherwise the holes fill in.
     const holed = letters.filter((l) => l.getAttribute("d").match(/M/g).length > 1);
     assert.ok(holed.length >= 1);
     for (const l of holed) assert.equal(l.getAttribute("fill-rule"), "evenodd", `--i ${l.style.getPropertyValue("--i")} keeps its holes`);
@@ -178,8 +178,8 @@ test("the light show keeps the brand kit's own clock and tracks", () => {
       else assert.ok(Math.abs(got[key] - v) < 1e-5, `${key} at ${t}s: ${got[key]} for the brand's ${v}`);
     }
   }
-  // Each head's track (Upper, Lower, Left): its length, and where its piece's outline begins.
-  assert.deepEqual(Array.from(TRACKS, (tr) => [Math.round(tr.length), Math.round(tr.l0)]), [[3554, 235], [3064, 270], [2711, 244]]);
+  // Each head's track (body, wedge, needle): its length, and where its piece's outline begins.
+  assert.deepEqual(Array.from(TRACKS, (tr) => [Math.round(tr.length), Math.round(tr.l0)]), [[5063, 59], [2679, 520], [4529, 148]]);
 });
 
 test("public/intro.js lights the mark in a worker on the intro's canvas, at the screen's pixels", () => {
@@ -209,10 +209,10 @@ test("public/intro.js lights the mark in a worker on the intro's canvas, at the 
     w.eval(script);
     const html = w.document.documentElement;
     const canvas = w.document.querySelector("#intro .intro-light");
-    w.bytuneIntroLight(canvas);
+    w.ritmoIntroLight(canvas);
     assert.equal(made.length, 0, "not with reduced motion: the SVG mark shows the finished logo");
     w.matchMedia = () => ({ matches: false });
-    w.bytuneIntroLight(canvas);
+    w.ritmoIntroLight(canvas);
     assert.equal(made.length, 1);
     assert.equal(made[0].url, "./intro-light.js");
     assert.equal(canvas.width, 480, "240 CSS px at 2x");
@@ -221,7 +221,7 @@ test("public/intro.js lights the mark in a worker on the intro's canvas, at the 
     assert.ok(html.classList.contains("intro-lit"), "the SVG mark stands back");
     made[0].onerror();
     assert.ok(!html.classList.contains("intro-lit"), "if the light fails to start, the SVG mark comes back");
-    w.bytuneIntroLight.stop();
+    w.ritmoIntroLight.stop();
     assert.ok(made[0].terminated);
   } finally {
     w.close();
@@ -387,7 +387,7 @@ test("it's never held: the app shows after 4 s, ready or not, when the logo's ti
   }
 });
 
-test("with ByTune's own Reduce animation the app shows as soon as it's ready, and the intro fades", async () => {
+test("with Ritmo's own Reduce animation the app shows as soon as it's ready, and the intro fades", async () => {
   const p = boot();
   try {
     endIntro();

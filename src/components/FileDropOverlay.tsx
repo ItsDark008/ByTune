@@ -1,7 +1,7 @@
 /**
  * "Drop to play" while audio files from Explorer/Finder are dragged over the
  * window. Only a hint: the preload takes the dropped files and the main
- * process plays them (src/lib/openedFiles.ts). Drags that start inside ByTune
+ * process plays them (src/lib/openedFiles.ts). Drags that start inside Ritmo
  * (a cover, a song row) are its own and never raise it.
  */
 import { useEffect, useState } from "react";

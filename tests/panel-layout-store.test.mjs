@@ -18,7 +18,7 @@ async function load(initial) {
   const listeners = new Map();
   globalThis.window = {
     addEventListener: (event, fn) => listeners.set(event, fn),
-    bytune: {
+    ritmo: {
       readData: async (name) => { assert.equal(name, "panel-layout"); return saved; },
       writeData: async (name, value) => {
         assert.equal(name, "panel-layout");

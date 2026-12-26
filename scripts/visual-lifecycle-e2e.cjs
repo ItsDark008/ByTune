@@ -3,7 +3,7 @@
  * A disposable profile, synthetic audio/video and stubbed catalogue responses
  * isolate the test from saved user data and network services. No test bridge
  * or instrumentation is shipped in the app. --baseline observes an older build
- * supplied through BYTUNE_GUI_MAIN without expecting lifecycle suspension.
+ * supplied through RITMO_GUI_MAIN without expecting lifecycle suspension.
  */
 const { app, BrowserWindow, ipcMain, contentTracing } = require('electron');
 const fs = require('node:fs');
@@ -17,15 +17,15 @@ const onboarding = process.argv.includes('--onboarding');
 const quick = process.argv.includes('--quick');
 const windowActivityOnly = process.argv.includes('--window-activity-only');
 const baseline = process.argv.includes('--baseline');
-const output = process.env.BYTUNE_VISUAL_RESULTS || fs.mkdtempSync(path.join(os.tmpdir(), 'bytune-visual-results-'));
+const output = process.env.RITMO_VISUAL_RESULTS || fs.mkdtempSync(path.join(os.tmpdir(), 'ritmo-visual-results-'));
 fs.mkdirSync(output, { recursive: true });
-const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'bytune-visual-profile-'));
-process.env.BYTUNE_GUI_PROFILE = profile;
-process.env.BYTUNE_ALLOW_MULTI = '1';
+const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'ritmo-visual-profile-'));
+process.env.RITMO_GUI_PROFILE = profile;
+process.env.RITMO_ALLOW_MULTI = '1';
 const data = path.join(profile, 'userdata', 'data');
 fs.mkdirSync(data, { recursive: true });
 const save = (name, value) => fs.writeFileSync(path.join(data, name + '.json'), JSON.stringify(value));
-fs.writeFileSync(path.join(profile, '.bytune-install'), 'visual lifecycle test');
+fs.writeFileSync(path.join(profile, '.ritmo-install'), 'visual lifecycle test');
 if (!onboarding) save('profile', { deviceId: 'dev_visual_test', createdAt: Date.now(), mode: 'guest' });
 const cover = color => 'data:image/svg+xml;base64,' + Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="${color}"/></svg>`).toString('base64');
 const tracks = ['A', 'B'].map((letter, index) => ({ id: `visualtest${index}0`, title: `${letter} — A deliberately long song title that needs to scroll across the player and miniplayer`, artist: 'Visual lifecycle test artist', album: 'Lifecycle', duration: 90, thumb: cover(index ? '#7755dd' : '#dd7755') }));
@@ -124,7 +124,7 @@ async function verifyWindowActivity() {
   const beforeListeners = listeners();
   await evaluate(main, () => {
     window.__activityRevisions = [];
-    window.__activityOff = window.bytune.onWindowActivity(s => window.__activityRevisions.push(s));
+    window.__activityOff = window.ritmo.onWindowActivity(s => window.__activityRevisions.push(s));
   });
 
   for (let i = 0; i < 4; i++) {
@@ -356,10 +356,10 @@ async function run() {
 }
 server.listen(0, '127.0.0.1', () => {
   baseUrl = `http://127.0.0.1:${server.address().port}`;
-  console.log('Launching production build:', process.env.BYTUNE_GUI_MAIN || 'dist-electron/main.js');
+  console.log('Launching production build:', process.env.RITMO_GUI_MAIN || 'dist-electron/main.js');
   require('./gui-launcher.cjs');
   console.log('Production module loaded; Electron ready:', app.isReady());
-  app.whenReady().then(run).then(() => { results.passed = true; }).catch(async error => { results.error = error.stack; console.error(error.stack); if (main && !main.isDestroyed()) { results.failureState = await state(main); results.failureBridge = await evaluate(main, () => window.bytune.getWindowActivity?.()); results.failureText = await evaluate(main, () => document.body.innerText.slice(-5000)); } }).finally(() => {
+  app.whenReady().then(run).then(() => { results.passed = true; }).catch(async error => { results.error = error.stack; console.error(error.stack); if (main && !main.isDestroyed()) { results.failureState = await state(main); results.failureBridge = await evaluate(main, () => window.ritmo.getWindowActivity?.()); results.failureText = await evaluate(main, () => document.body.innerText.slice(-5000)); } }).finally(() => {
     fs.writeFileSync(path.join(output, 'results.json'), JSON.stringify(results, null, 2));
     console.log('RESULTS ' + output);
     server.close();

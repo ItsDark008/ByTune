@@ -27,7 +27,7 @@ permissions:
 
 jobs:
   build-ios:
-    name: Build ByTune iOS/iPadOS (.ipa)
+    name: Build Ritmo iOS/iPadOS (.ipa)
     timeout-minutes: 45
     runs-on: ${{ inputs.runner || 'macos-15' }}
 
@@ -67,11 +67,11 @@ jobs:
 
       - name: Build frontend bundle (with iOS backend & env define verification)
         env:
-          BYTUNE_SUPABASE_URL: ${{ secrets.BYTUNE_SUPABASE_URL }}
-          BYTUNE_SUPABASE_KEY: ${{ secrets.BYTUNE_SUPABASE_KEY }}
-          BYTUNE_GOOGLE_IOS_CLIENT_ID: ${{ secrets.BYTUNE_GOOGLE_IOS_CLIENT_ID }}
-          BYTUNE_GOOGLE_IOS_REVERSED_CLIENT_ID: ${{ secrets.BYTUNE_GOOGLE_IOS_REVERSED_CLIENT_ID }}
-          BYTUNE_RELEASE: "1"
+          RITMO_SUPABASE_URL: ${{ secrets.RITMO_SUPABASE_URL }}
+          RITMO_SUPABASE_KEY: ${{ secrets.RITMO_SUPABASE_KEY }}
+          RITMO_GOOGLE_IOS_CLIENT_ID: ${{ secrets.RITMO_GOOGLE_IOS_CLIENT_ID }}
+          RITMO_GOOGLE_IOS_REVERSED_CLIENT_ID: ${{ secrets.RITMO_GOOGLE_IOS_REVERSED_CLIENT_ID }}
+          RITMO_RELEASE: "1"
         run: |
           npx vite build
           BACKEND=$(ls dist/assets/ios-backend-*.js dist/assets/ios-worker-*.js 2>/dev/null | head -n 1)
@@ -87,10 +87,10 @@ jobs:
             const dir = "dist/assets";
             const files = fs.readdirSync(dir).filter(f => f.endsWith(".js"));
             const all = files.map(f => fs.readFileSync(path.join(dir, f), "utf8")).join("\n");
-            const hasBadGuard = /typeof\s+process\s*[!=]==?\s*["'\'']undefined["'\''][^;]{0,120}BYTUNE_(GOOGLE_IOS_CLIENT_ID|SUPABASE_URL)/.test(all);
+            const hasBadGuard = /typeof\s+process\s*[!=]==?\s*["'\'']undefined["'\''][^;]{0,120}RITMO_(GOOGLE_IOS_CLIENT_ID|SUPABASE_URL)/.test(all);
             const hasShortCircuit = /typeof\s+process\s*>\s*["'\'']u["'\'']\s*\?\s*void\s+0\s*:\s*""/.test(all);
-            const googleLen = (process.env.BYTUNE_GOOGLE_IOS_CLIENT_ID || "").length;
-            const supaLen = (process.env.BYTUNE_SUPABASE_URL || "").length;
+            const googleLen = (process.env.RITMO_GOOGLE_IOS_CLIENT_ID || "").length;
+            const supaLen = (process.env.RITMO_SUPABASE_URL || "").length;
             console.log("Build env configured:", {
               hasGoogleIosClientId: googleLen > 0,
               hasSupabaseUrl: supaLen > 0,
@@ -98,7 +98,7 @@ jobs:
               hasEmptyShortCircuit: hasShortCircuit,
             });
             if (hasBadGuard) {
-              console.error("ERROR: Found typeof process guard protecting BYTUNE_* env in dist/assets!");
+              console.error("ERROR: Found typeof process guard protecting RITMO_* env in dist/assets!");
               process.exit(1);
             }
           '
@@ -145,7 +145,7 @@ jobs:
 
       - name: Configure Info.plist, AppIcon catalog, project.yml, and LaunchScreen
         env:
-          BYTUNE_GOOGLE_IOS_REVERSED_CLIENT_ID: ${{ secrets.BYTUNE_GOOGLE_IOS_REVERSED_CLIENT_ID }}
+          RITMO_GOOGLE_IOS_REVERSED_CLIENT_ID: ${{ secrets.RITMO_GOOGLE_IOS_REVERSED_CLIENT_ID }}
         run: |
           node scripts/configure-ios-plist.mjs
           if [ -f src-tauri/gen/apple/project.yml ] && command -v xcodegen >/dev/null 2>&1; then
@@ -196,21 +196,21 @@ jobs:
             echo "effective=unsigned" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Build unsigned iOS app & package ByTune-iOS-unsigned.ipa
+      - name: Build unsigned iOS app & package Ritmo-iOS-unsigned.ipa
         if: steps.mode.outputs.effective == 'unsigned'
         env:
-          BYTUNE_SUPABASE_URL: ${{ secrets.BYTUNE_SUPABASE_URL }}
-          BYTUNE_SUPABASE_KEY: ${{ secrets.BYTUNE_SUPABASE_KEY }}
-          BYTUNE_GOOGLE_IOS_CLIENT_ID: ${{ secrets.BYTUNE_GOOGLE_IOS_CLIENT_ID }}
-          BYTUNE_GOOGLE_IOS_REVERSED_CLIENT_ID: ${{ secrets.BYTUNE_GOOGLE_IOS_REVERSED_CLIENT_ID }}
-          BYTUNE_RELEASE: "1"
+          RITMO_SUPABASE_URL: ${{ secrets.RITMO_SUPABASE_URL }}
+          RITMO_SUPABASE_KEY: ${{ secrets.RITMO_SUPABASE_KEY }}
+          RITMO_GOOGLE_IOS_CLIENT_ID: ${{ secrets.RITMO_GOOGLE_IOS_CLIENT_ID }}
+          RITMO_GOOGLE_IOS_REVERSED_CLIENT_ID: ${{ secrets.RITMO_GOOGLE_IOS_REVERSED_CLIENT_ID }}
+          RITMO_RELEASE: "1"
           HOMEBREW_NO_AUTO_UPDATE: "1"
           HOMEBREW_NO_INSTALL_UPGRADE: "1"
         run: |
           mkdir -p build/payload-stage
           npx tauri ios build --ci --no-sign --target aarch64
 
-          rm -rf build/payload-stage/Payload build/ByTune-iOS-unsigned.ipa
+          rm -rf build/payload-stage/Payload build/Ritmo-iOS-unsigned.ipa
           IPA_PATH=$(find src-tauri/gen/apple/build -name "*.ipa" -type f | head -n 1 || true)
           if [ -n "$IPA_PATH" ]; then
             echo "Found unsigned IPA from Tauri CLI: $IPA_PATH"
@@ -220,7 +220,7 @@ jobs:
           else
             APP_PATH=$(find src-tauri/gen/apple/build -name "*.app" -type d | head -n 1 || true)
             test -n "$APP_PATH"
-            echo "Packaging $APP_PATH into build/ByTune-iOS-unsigned.ipa"
+            echo "Packaging $APP_PATH into build/Ritmo-iOS-unsigned.ipa"
             mkdir -p build/payload-stage/Payload
             cp -R "$APP_PATH" build/payload-stage/Payload/
             APP_DIR=$(find build/payload-stage/Payload -maxdepth 1 -name "*.app" -type d | head -n 1)
@@ -259,14 +259,14 @@ jobs:
           fi
 
           if [ -n "$IPA_PATH" ]; then
-            cp "$IPA_PATH" build/ByTune-iOS-unsigned.ipa
+            cp "$IPA_PATH" build/Ritmo-iOS-unsigned.ipa
           else
-            (cd build/payload-stage && zip -qry ../ByTune-iOS-unsigned.ipa Payload)
+            (cd build/payload-stage && zip -qry ../Ritmo-iOS-unsigned.ipa Payload)
           fi
 
-          test -s build/ByTune-iOS-unsigned.ipa
-          unzip -l build/ByTune-iOS-unsigned.ipa | grep -q "Payload/.*\.app/Info\.plist"
-          ls -lh build/ByTune-iOS-unsigned.ipa
+          test -s build/Ritmo-iOS-unsigned.ipa
+          unzip -l build/Ritmo-iOS-unsigned.ipa | grep -q "Payload/.*\.app/Info\.plist"
+          ls -lh build/Ritmo-iOS-unsigned.ipa
 
       - name: Import Apple signing certificate & provisioning profile
         if: steps.mode.outputs.effective == 'signed' || steps.mode.outputs.effective == 'testflight'
@@ -274,13 +274,13 @@ jobs:
           APPLE_CERTIFICATE_BASE64: ${{ secrets.APPLE_CERTIFICATE_BASE64 }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           APPLE_PROVISIONING_PROFILE_BASE64: ${{ secrets.APPLE_PROVISIONING_PROFILE_BASE64 }}
-          KEYCHAIN_PASSWORD: ${{ secrets.APPLE_KEYCHAIN_PASSWORD || 'bytune-ci-temp' }}
+          KEYCHAIN_PASSWORD: ${{ secrets.APPLE_KEYCHAIN_PASSWORD || 'ritmo-ci-temp' }}
         run: |
           mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
           echo "$APPLE_CERTIFICATE_BASE64" | base64 --decode > "$RUNNER_TEMP/cert.p12"
           echo "$APPLE_PROVISIONING_PROFILE_BASE64" | base64 --decode > "$RUNNER_TEMP/profile.mobileprovision"
 
-          KEYCHAIN_PATH="$RUNNER_TEMP/bytune-build.keychain-db"
+          KEYCHAIN_PATH="$RUNNER_TEMP/ritmo-build.keychain-db"
           security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
           security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
           security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
@@ -299,11 +299,11 @@ jobs:
         env:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           EFFECTIVE_MODE: ${{ steps.mode.outputs.effective }}
-          BYTUNE_SUPABASE_URL: ${{ secrets.BYTUNE_SUPABASE_URL }}
-          BYTUNE_SUPABASE_KEY: ${{ secrets.BYTUNE_SUPABASE_KEY }}
-          BYTUNE_GOOGLE_IOS_CLIENT_ID: ${{ secrets.BYTUNE_GOOGLE_IOS_CLIENT_ID }}
-          BYTUNE_GOOGLE_IOS_REVERSED_CLIENT_ID: ${{ secrets.BYTUNE_GOOGLE_IOS_REVERSED_CLIENT_ID }}
-          BYTUNE_RELEASE: "1"
+          RITMO_SUPABASE_URL: ${{ secrets.RITMO_SUPABASE_URL }}
+          RITMO_SUPABASE_KEY: ${{ secrets.RITMO_SUPABASE_KEY }}
+          RITMO_GOOGLE_IOS_CLIENT_ID: ${{ secrets.RITMO_GOOGLE_IOS_CLIENT_ID }}
+          RITMO_GOOGLE_IOS_REVERSED_CLIENT_ID: ${{ secrets.RITMO_GOOGLE_IOS_REVERSED_CLIENT_ID }}
+          RITMO_RELEASE: "1"
           HOMEBREW_NO_AUTO_UPDATE: "1"
           HOMEBREW_NO_INSTALL_UPGRADE: "1"
         run: |
@@ -326,7 +326,7 @@ jobs:
             <string>manual</string>
             <key>provisioningProfiles</key>
             <dict>
-              <key>com.bytune.music</key>
+              <key>com.ritmo.music</key>
               <string>${PROFILE_NAME}</string>
             </dict>
           </dict>
@@ -337,8 +337,8 @@ jobs:
 
           IPA_FILE=$(find src-tauri/gen/apple/build -name "*.ipa" -type f | head -n 1)
           test -n "$IPA_FILE"
-          cp "$IPA_FILE" build/ByTune-iOS-signed.ipa
-          ls -lh build/ByTune-iOS-signed.ipa
+          cp "$IPA_FILE" build/Ritmo-iOS-signed.ipa
+          ls -lh build/Ritmo-iOS-signed.ipa
 
       - name: Upload to TestFlight (App Store Connect API Key)
         if: steps.mode.outputs.effective == 'testflight'
@@ -353,12 +353,12 @@ jobs:
           fi
           mkdir -p "$HOME/.appstoreconnect/private_keys"
           printf "%s" "$ASC_PRIVATE_KEY" > "$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8"
-          xcrun altool --upload-app --type ios --file build/ByTune-iOS-signed.ipa --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
+          xcrun altool --upload-app --type ios --file build/Ritmo-iOS-signed.ipa --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
 
       - name: Cleanup temporary Apple signing credentials
         if: always()
         run: |
-          security delete-keychain "$RUNNER_TEMP/bytune-build.keychain-db" 2>/dev/null || true
+          security delete-keychain "$RUNNER_TEMP/ritmo-build.keychain-db" 2>/dev/null || true
           rm -f "$RUNNER_TEMP/cert.p12" "$RUNNER_TEMP/profile.mobileprovision" "$RUNNER_TEMP/ExportOptions.plist"
           rm -rf "$HOME/.appstoreconnect/private_keys"
           if [ -n "${PROFILE_UUID:-}" ]; then
@@ -368,7 +368,7 @@ jobs:
       - name: Upload .ipa artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ByTune-iOS-${{ steps.mode.outputs.effective }}-${{ inputs.runner || 'macos-15' }}
-          path: build/ByTune-iOS-*.ipa
+          name: Ritmo-iOS-${{ steps.mode.outputs.effective }}-${{ inputs.runner || 'macos-15' }}
+          path: build/Ritmo-iOS-*.ipa
           if-no-files-found: error
           retention-days: 30

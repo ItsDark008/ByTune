@@ -1,5 +1,5 @@
 /**
- * ByTune's own sleeves (lib/libraryCovers) as smooth pictures. They're SVG gradients, which Chromium
+ * Ritmo's own sleeves (lib/libraryCovers) as smooth pictures. They're SVG gradients, which Chromium
  * draws in 8 bits with no dither: a dark sleeve lit from below in an app's colour came out in rings.
  * Each is drawn once into a floating-point canvas (2D, float16), dithered into 8 bits (a triangular ±1
  * shade per channel) and kept as a PNG, a blob: URL that upgradeArtwork hands out in the SVG's place

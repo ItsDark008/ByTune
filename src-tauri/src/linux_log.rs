@@ -1,13 +1,13 @@
 //! Lightweight Linux-only crash/error diagnostic logger.
 //!
-//! Writes bounded, sanitized entries to `$XDG_STATE_HOME/bytune/bytune-linux.log`
-//! (falling back to `$XDG_DATA_HOME/ByTune/logs/bytune-linux.log` or
-//! `$HOME/.local/share/ByTune/logs/bytune-linux.log`).
+//! Writes bounded, sanitized entries to `$XDG_STATE_HOME/ritmo/ritmo-linux.log`
+//! (falling back to `$XDG_DATA_HOME/Ritmo/logs/ritmo-linux.log` or
+//! `$HOME/.local/share/Ritmo/logs/ritmo-linux.log`).
 //!
 //! Security & privacy:
 //! - Strictly no-op on Windows and macOS (`#[cfg(target_os = "linux")]`).
 //! - Never logs tokens, cookies, query strings, credentials, or raw URLs.
-//! - Caps log size at 256 KB (rotating once to `bytune-linux.log.old`).
+//! - Caps log size at 256 KB (rotating once to `ritmo-linux.log.old`).
 
 use std::path::PathBuf;
 
@@ -73,7 +73,7 @@ fn version_at_least(version: Option<&str>, min: [u32; 3]) -> bool {
 }
 
 /// How many start-ups in a row failed, from what the `gpu-start` file holds: "<version> <count>".
-/// Another version of ByTune starts over, so an update gets to try the fast path again.
+/// Another version of Ritmo starts over, so an update gets to try the fast path again.
 fn failed_starts(file: &str, version: &str) -> u32 {
     match file.trim().split_once(' ') {
         Some((v, count)) if v == version => count.parse().unwrap_or(0),
@@ -99,11 +99,11 @@ pub fn started_well() {
 /// (unit-tested cross-platform).
 ///
 /// - Prevents inherited `MANGOHUD=1` overlay injection into `WebKitWebProcess` unless
-///   the user explicitly sets `BYTUNE_ALLOW_MANGOHUD=1`.
+///   the user explicitly sets `RITMO_ALLOW_MANGOHUD=1`.
 /// - Disables WebKitGTK's DMA-BUF renderer with the NVIDIA driver on X11 (a blank window) and on
-///   Hyprland before WebKitGTK 2.54.3 (WebKit bug 324551), and on any system where ByTune failed to
+///   Hyprland before WebKitGTK 2.54.3 (WebKit bug 324551), and on any system where Ritmo failed to
 ///   start twice in a row, unless the user explicitly set `WEBKIT_DISABLE_DMABUF_RENDERER` or opted
-///   in via `BYTUNE_LINUX_DMABUF=1`. Nowhere else: it is the fast path, and every frame lags without it.
+///   in via `RITMO_LINUX_DMABUF=1`. Nowhere else: it is the fast path, and every frame lags without it.
 /// - Turns off the NVIDIA driver's explicit sync on Wayland, which ends the app with
 ///   "Error 71 (Protocol error) dispatching to Wayland display".
 pub fn compute_linux_env_guards(env: LinuxEnvSnapshot<'_>) -> Vec<(&'static str, &'static str)> {
@@ -132,15 +132,15 @@ pub fn compute_linux_env_guards(env: LinuxEnvSnapshot<'_>) -> Vec<(&'static str,
     guards
 }
 
-/// Must be called from `main()` before `bytune_lib::run()` (before GTK/WebKitGTK
+/// Must be called from `main()` before `ritmo_lib::run()` (before GTK/WebKitGTK
 /// initializes and before worker threads spawn). Strictly no-op on Windows and macOS.
 #[cfg(target_os = "linux")]
 pub fn apply_startup_env_guards() {
     let wayland_display = std::env::var("WAYLAND_DISPLAY").ok();
     let session_type = std::env::var("XDG_SESSION_TYPE").ok();
     let webkit_disable_dmabuf = std::env::var("WEBKIT_DISABLE_DMABUF_RENDERER").ok();
-    let allow_dmabuf = std::env::var("BYTUNE_LINUX_DMABUF").ok();
-    let allow_mangohud = std::env::var("BYTUNE_ALLOW_MANGOHUD").ok();
+    let allow_dmabuf = std::env::var("RITMO_LINUX_DMABUF").ok();
+    let allow_mangohud = std::env::var("RITMO_ALLOW_MANGOHUD").ok();
     let disable_mangohud = std::env::var("DISABLE_MANGOHUD").ok();
     let mangohud = std::env::var("MANGOHUD").ok();
     let nv_disable_explicit_sync = std::env::var("__NV_DISABLE_EXPLICIT_SYNC").ok();
@@ -190,23 +190,23 @@ pub fn log_file_path_from(
     home: Option<&str>,
 ) -> PathBuf {
     if let Some(state) = xdg_state_home.map(str::trim).filter(|s| !s.is_empty()) {
-        return PathBuf::from(state).join("bytune").join("bytune-linux.log");
+        return PathBuf::from(state).join("ritmo").join("ritmo-linux.log");
     }
     if let Some(data) = xdg_data_home.map(str::trim).filter(|s| !s.is_empty()) {
         return PathBuf::from(data)
-            .join("ByTune")
+            .join("Ritmo")
             .join("logs")
-            .join("bytune-linux.log");
+            .join("ritmo-linux.log");
     }
     if let Some(h) = home.map(str::trim).filter(|s| !s.is_empty()) {
         return PathBuf::from(h)
             .join(".local")
             .join("share")
-            .join("ByTune")
+            .join("Ritmo")
             .join("logs")
-            .join("bytune-linux.log");
+            .join("ritmo-linux.log");
     }
-    std::env::temp_dir().join("bytune-linux.log")
+    std::env::temp_dir().join("ritmo-linux.log")
 }
 
 /// Strips control characters, URL query/fragment tails, bearer tokens, JWTs, and cookie-like
@@ -227,7 +227,7 @@ pub fn sanitize_log_message(raw: &str) -> String {
             "[REDACTED]".to_string()
         } else if lower.starts_with("http://")
             || lower.starts_with("https://")
-            || lower.starts_with("bytune://")
+            || lower.starts_with("ritmo://")
             || lower.starts_with("ws://")
             || lower.starts_with("wss://")
         {
@@ -299,7 +299,7 @@ pub fn init(app_version: &str) {
     log_line(
         "boot",
         &format!(
-            "ByTune v{app_version} starting on Linux (session={}, desktop={}, wayland={}, x11={}, appimage={}, dmabuf_disabled={}, compositing_disabled={}, gdk_backend={}, mangohud={}, guards={})",
+            "Ritmo v{app_version} starting on Linux (session={}, desktop={}, wayland={}, x11={}, appimage={}, dmabuf_disabled={}, compositing_disabled={}, gdk_backend={}, mangohud={}, guards={})",
             sanitize_log_message(&session_type),
             sanitize_log_message(&desktop),
             has_wayland,
@@ -517,15 +517,15 @@ mod tests {
     fn resolves_xdg_state_then_data_then_home_log_path() {
         assert_eq!(
             log_file_path_from(Some("/home/u/.local/state"), Some("/home/u/.local/share"), Some("/home/u")),
-            PathBuf::from("/home/u/.local/state/bytune/bytune-linux.log")
+            PathBuf::from("/home/u/.local/state/ritmo/ritmo-linux.log")
         );
         assert_eq!(
             log_file_path_from(None, Some("/home/u/.local/share"), Some("/home/u")),
-            PathBuf::from("/home/u/.local/share/ByTune/logs/bytune-linux.log")
+            PathBuf::from("/home/u/.local/share/Ritmo/logs/ritmo-linux.log")
         );
         assert_eq!(
             log_file_path_from(Some("  "), None, Some("/home/u")),
-            PathBuf::from("/home/u/.local/share/ByTune/logs/bytune-linux.log")
+            PathBuf::from("/home/u/.local/share/Ritmo/logs/ritmo-linux.log")
         );
     }
 

@@ -1,7 +1,7 @@
 /**
- * Transparent Tauri v2 adapter for `window.bytune` (`ByTuneApi`).
+ * Transparent Tauri v2 adapter for `window.ritmo` (`RitmoApi`).
  *
- * Exposes the full `ByTuneApi` interface (`src/shared/api.ts`) so
+ * Exposes the full `RitmoApi` interface (`src/shared/api.ts`) so
  * zero React components, Zustand stores, or CSS files need to change.
  *
  * Also installs a transparent `.app-drag` / `.app-no-drag` listener when
@@ -13,7 +13,7 @@ import { invoke as rawInvoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { appendDurationHint } from "./audio-duration";
-import type { ByTuneApi, LocalTrack, UpdateState } from "../shared/api";
+import type { RitmoApi, LocalTrack, UpdateState } from "../shared/api";
 import type {
   ApplePlaylistInfo,
   AppleStatus,
@@ -55,7 +55,7 @@ interface InjectedRuntime {
 declare global {
   interface Window {
     __TAURI_INTERNALS__?: unknown;
-    __BYTUNE_RUNTIME__?: InjectedRuntime;
+    __RITMO_RUNTIME__?: InjectedRuntime;
   }
 }
 
@@ -194,7 +194,7 @@ export function getLastResolvedClient(id: string): string | undefined {
   return lastResolvedClient.get(id);
 }
 
-export function createTauriApi(runtime?: InjectedRuntime): ByTuneApi {
+export function createTauriApi(runtime?: InjectedRuntime): RitmoApi {
   const platform = runtime?.platform || detectPlatformFallback();
   const isMobilePlatform = platform === "ios" || platform === "ipados" || platform === "android";
   const mobileWorker = isMobilePlatform ? createMobileBackendClient(platform) : null;
@@ -227,7 +227,7 @@ export function createTauriApi(runtime?: InjectedRuntime): ByTuneApi {
     return documentScopePromise;
   };
 
-  const api: ByTuneApi = {
+  const api: RitmoApi = {
     platform: platform as NodeJS.Platform,
     versions,
 
@@ -271,17 +271,17 @@ export function createTauriApi(runtime?: InjectedRuntime): ByTuneApi {
           );
         } catch (err) {
           const msg = err instanceof Error ? err.message : String(err ?? "stream resolve failed");
-          console.error(`[bytune-ios] stream:resolve failed for ${id}: ${msg}`);
+          console.error(`[ritmo-ios] stream:resolve failed for ${id}: ${msg}`);
           throw err instanceof Error ? err : new Error(msg);
         }
         if (!resolved?.url) {
           const msg = `No playable stream URL resolved for ${id}`;
-          console.error(`[bytune-ios] ${msg}`);
+          console.error(`[ritmo-ios] ${msg}`);
           throw new Error(msg);
         }
         if (resolved.mime && /webm|opus/i.test(resolved.mime) && !/mp4|aac/i.test(resolved.mime)) {
           console.warn(
-            `[bytune-ios] Non-MP4 stream selected for ${id} (${resolved.mime}); the iOS player may reject this codec.`
+            `[ritmo-ios] Non-MP4 stream selected for ${id} (${resolved.mime}); the iOS player may reject this codec.`
           );
         }
         if (resolved.client) {
@@ -400,7 +400,7 @@ export function createTauriApi(runtime?: InjectedRuntime): ByTuneApi {
     appleStatus: (): Promise<AppleStatus> => sidecar("apple:status"),
     appleConnect: async (): Promise<AppleStatus> => {
       if (!isMobilePlatform) return invoke("apple_connect");
-      const res = await invoke<{ token?: string; cancelled?: boolean }>("plugin:bytune-auth|apple_connect");
+      const res = await invoke<{ token?: string; cancelled?: boolean }>("plugin:ritmo-auth|apple_connect");
       if (res?.token) await sidecar("apple:adoptToken", res.token);
       return sidecar("apple:status");
     },
@@ -410,7 +410,7 @@ export function createTauriApi(runtime?: InjectedRuntime): ByTuneApi {
     spotifyStatus: (): Promise<SpotifyStatus> => sidecar("spotify:status"),
     spotifyConnect: async (): Promise<SpotifyStatus> => {
       if (!isMobilePlatform) return invoke("spotify_connect");
-      const res = await invoke<{ cookie?: string; cancelled?: boolean }>("plugin:bytune-auth|spotify_connect");
+      const res = await invoke<{ cookie?: string; cancelled?: boolean }>("plugin:ritmo-auth|spotify_connect");
       if (res?.cookie) await sidecar("spotify:adoptCookie", res.cookie);
       return sidecar("spotify:status");
     },
@@ -471,11 +471,11 @@ export function createTauriApi(runtime?: InjectedRuntime): ByTuneApi {
     // Replay image export/copy
     saveReplayImage: (png: Uint8Array, name: string): Promise<{ path?: string; cancelled?: boolean }> =>
       isMobilePlatform
-        ? invoke("plugin:bytune-files|save_image_to_photos", { pngBase64: bytesToBase64(png), name })
+        ? invoke("plugin:ritmo-files|save_image_to_photos", { pngBase64: bytesToBase64(png), name })
         : invoke("replay_save_image", { pngBase64: bytesToBase64(png), name }),
     copyReplayImage: (png: Uint8Array): Promise<boolean> =>
       isMobilePlatform
-        ? invoke("plugin:bytune-files|copy_image", { pngBase64: bytesToBase64(png) })
+        ? invoke("plugin:ritmo-files|copy_image", { pngBase64: bytesToBase64(png) })
         : invoke("replay_copy_image", { pngBase64: bytesToBase64(png) }),
 
     // Local ReplayGain & Podcasts
@@ -507,7 +507,7 @@ export function createTauriApi(runtime?: InjectedRuntime): ByTuneApi {
     syncRestoreNow: () => sidecar("sync:restoreNow"),
     onSyncRestored: (cb) => subscribeEvent("sync:restored", cb),
 
-    // Native menus & Windows media flyout (iOS uses plugin:bytune-audio directly)
+    // Native menus & Windows media flyout (iOS uses plugin:ritmo-audio directly)
     onMenuCommand: (cb: (command: string) => void) =>
       isMobilePlatform ? () => undefined : subscribe("menu:command", cb),
     menuPushState: (state: { playing: boolean; shuffle: boolean; repeat: "off" | "all" | "one" }) =>
@@ -519,7 +519,7 @@ export function createTauriApi(runtime?: InjectedRuntime): ByTuneApi {
     onMediaAction: (cb: (a: { action: string; seekTime?: number }) => void) =>
       isMobilePlatform ? () => undefined : subscribe("media:action", cb),
 
-    // Audio files opened with ByTune
+    // Audio files opened with Ritmo
     takeOpenedFiles: (): Promise<{ tracks: LocalTrack[]; unplayable: string[] }[]> => isMobilePlatform
         ? invoke<string[]>("mobile_opened_take").then(async (paths) => (paths.length ? [await sidecar("files:open", paths)] : []))
         : invoke("files_take"),
@@ -531,7 +531,7 @@ export function createTauriApi(runtime?: InjectedRuntime): ByTuneApi {
     defaultDownloadDir: () => sidecar("app:defaultDownloadDir"),
     pickFolder: async () => {
       if (!isMobilePlatform) return invoke("app_pick_folder");
-      const res = await invoke<{ path?: string | null } | null>("plugin:bytune-files|pick_folder");
+      const res = await invoke<{ path?: string | null } | null>("plugin:ritmo-files|pick_folder");
       return res?.path ?? null;
     },
     revealPath: (p: string) => invoke("app_reveal_path", { path: p }),
@@ -701,7 +701,7 @@ function installLinuxResizeAdapter(platform: string): void {
  * to the Linux diagnostic log (capped per session so a noisy loop never floods disk).
  * No-op on Windows/macOS.
  */
-function installLinuxErrorLogger(api: ByTuneApi): void {
+function installLinuxErrorLogger(api: RitmoApi): void {
   if (api.platform !== "linux" || typeof window === "undefined" || !api.logClientError) return;
   const isPip = new URLSearchParams(window.location.search).get("window") === "pip";
   let logged = 0;
@@ -857,18 +857,18 @@ function installLocalArtHook(platform: string): void {
 }
 
 /**
- * Synchronously installs `window.bytune` when running inside Tauri v2.
+ * Synchronously installs `window.ritmo` when running inside Tauri v2.
  * No-op in plain browser dev.
  */
 export function installTauriBridge(): void {
   if (!isTauriRuntime()) return;
-  if (window.bytune) return;
-  const api = createTauriApi(window.__BYTUNE_RUNTIME__);
-  window.bytune = api;
+  if (window.ritmo) return;
+  const api = createTauriApi(window.__RITMO_RUNTIME__);
+  window.ritmo = api;
   const isMobile = api.platform === ("ios" as string) || api.platform === ("ipados" as string) || api.platform === ("android" as string);
   installLocalArtHook(api.platform);
   if (api.platform === ("android" as string)) {
-    // Android's web view would load the page over ByTune itself.
+    // Android's web view would load the page over Ritmo itself.
     window.open = (url) => {
       if (url) fireAndForget(invoke("plugin:opener|open_url", { url: String(url) }));
       return null;
@@ -880,12 +880,12 @@ export function installTauriBridge(): void {
     installLinuxErrorLogger(api);
     if (api.platform === "linux") {
       // The window closes a moment after this: persist.ts writes what it still holds.
-      subscribe("app:closing", () => window.dispatchEvent(new Event("bytune:closing")));
+      subscribe("app:closing", () => window.dispatchEvent(new Event("ritmo:closing")));
     }
   }
 
   // Refresh version metadata asynchronously if initialization_script wasn't present.
-  if (!window.__BYTUNE_RUNTIME__?.versions?.app) {
+  if (!window.__RITMO_RUNTIME__?.versions?.app) {
     void invoke<InjectedRuntime>("get_runtime_info")
       .then((info) => {
         if (info?.versions) {

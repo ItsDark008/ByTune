@@ -11,8 +11,8 @@ let pendingCancel: (() => void) | null = null;
 
 function donePage(ok: boolean): string {
   const title = ok ? "You're signed in" : "Sign-in didn't finish";
-  const body = ok ? "You can close this tab and go back to ByTune." : "You can close this tab and try again in ByTune.";
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ByTune</title>
+  const body = ok ? "You can close this tab and go back to Ritmo." : "You can close this tab and try again in Ritmo.";
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ritmo</title>
 <style>html,body{height:100%;margin:0}body{display:grid;place-items:center;background:#0b0b0c;color:#f4f4f5;font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
 main{text-align:center;padding:32px}h1{font-size:22px;font-weight:650;letter-spacing:-.01em;margin:0 0 6px}p{margin:0;color:#a1a1aa}</style></head>
 <body><main><h1>${title}</h1><p>${body}</p></main></body></html>`;
@@ -41,7 +41,7 @@ export function awaitOAuthCode(
       const code = url.searchParams.get("code");
       const error = url.searchParams.get("error");
       if (url.searchParams.get("state") !== state || (!code && !error)) {
-        res.writeHead(400, { "Content-Type": "text/plain" }).end("This sign-in link isn't for ByTune.");
+        res.writeHead(400, { "Content-Type": "text/plain" }).end("This sign-in link isn't for Ritmo.");
         return;
       }
       res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" }).end(donePage(!!code));
@@ -60,13 +60,13 @@ export function awaitOAuthCode(
       else resolve({ code: code as string, redirect });
     };
     let redirect = "";
-    server.on("error", () => finish({ message: "ByTune couldn't start Google sign-in on this computer.", problem: "failed" }));
+    server.on("error", () => finish({ message: "Ritmo couldn't start Google sign-in on this computer.", problem: "failed" }));
     server.listen(0, "127.0.0.1", () => {
       redirect = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
       pendingCancel = () => finish({ message: "Sign-in was cancelled.", problem: "cancelled" });
       timer = setTimeout(() => finish({ message: "Google sign-in timed out. Please try again.", problem: "cancelled" }), timeoutMs);
       opts.openBrowser(authUrl(redirect)).catch(() =>
-        finish({ message: "ByTune couldn't open your browser for Google sign-in.", problem: "failed" })
+        finish({ message: "Ritmo couldn't open your browser for Google sign-in.", problem: "failed" })
       );
     });
   });

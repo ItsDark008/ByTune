@@ -128,8 +128,8 @@ function readBrowserPlatformOptions(): ResolvePlatformOptions {
   if (typeof window === "undefined") return {};
   const params = new URLSearchParams(window.location.search);
   const queryPlatform = params.get("platform");
-  const injected = (window as { __BYTUNE_RUNTIME__?: { platform?: string } }).__BYTUNE_RUNTIME__;
-  const bridge = (window as { bytune?: { platform?: string } }).bytune;
+  const injected = (window as { __RITMO_RUNTIME__?: { platform?: string } }).__RITMO_RUNTIME__;
+  const bridge = (window as { ritmo?: { platform?: string } }).ritmo;
   const coarsePointer =
     typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
   return {
@@ -177,7 +177,7 @@ function applySafeAreaPreviewOverrides(): void {
 
 /** Android tells the page what its bars cover (MainActivity.kt). */
 function followAndroidInsets(): void {
-  const native = (window as { ByTuneInsets?: { get(): string } }).ByTuneInsets;
+  const native = (window as { RitmoInsets?: { get(): string } }).RitmoInsets;
   if (!native) return;
   const apply = (): void => {
     const [top, right, bottom, left] = JSON.parse(native.get()) as number[];
@@ -187,7 +187,7 @@ function followAndroidInsets(): void {
     style.setProperty("--safe-bottom", `${bottom}px`);
     style.setProperty("--safe-left", `${left}px`);
   };
-  window.addEventListener("bytune-insets", apply);
+  window.addEventListener("ritmo-insets", apply);
   apply();
 }
 

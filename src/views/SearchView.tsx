@@ -173,7 +173,7 @@ function BrowseSearchRow({ item, onOpened, onHover }: { item: BrowseItem; onOpen
     } else {
       // Profiles and podcasts open their page on the phone; the desktop only
       // browses music pages, so say so rather than dead-click.
-      toast("This result isn't browsable on ByTune desktop", "info");
+      toast("This result isn't browsable on Ritmo desktop", "info");
     }
   };
 
@@ -517,7 +517,7 @@ export function SearchView() {
         const token = continuation;
         setContinuation(null);
         setLoadingMore(true);
-        window.bytune
+        window.ritmo
           ?.searchMore(token, filter)
           .then((page) => {
             setRows((prev) => {
@@ -550,7 +550,7 @@ export function SearchView() {
         <RecentlyOpened />
         <EmptyState
           icon={SearchX}
-          title="Search ByTune"
+          title="Search Ritmo"
           body={`Find songs, albums, artists and playlists from YouTube Music.${isMobile ? "" : " Press Ctrl+F anywhere to jump into search."}`}
         />
       </div>

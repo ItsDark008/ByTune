@@ -48,7 +48,7 @@ export async function startDownload(track: Track, dirOverride?: string): Promise
 
 /** Cancelling takes the song off the Downloads list (its partial file is deleted). */
 export function cancelDownload(id: string): void {
-  void window.bytune?.cancelDownload(id);
+  void window.ritmo?.cancelDownload(id);
   useLibrary.getState().removeDownload(id);
 }
 
@@ -100,7 +100,7 @@ export function createProgressBuffer(
  * are left alone.
  */
 async function reconcileStaleDownloads(): Promise<void> {
-  const bridge = window.bytune;
+  const bridge = window.ritmo;
   if (!bridge?.downloadQueue) return;
   try {
     const snapshot = (await bridge.downloadQueue()) as { id?: unknown }[];
@@ -118,7 +118,7 @@ async function reconcileStaleDownloads(): Promise<void> {
 
 /** Subscribe to queue lifecycle events from the main process. */
 export function listenForDownloadProgress(): () => void {
-  if (!window.bytune) return () => undefined;
+  if (!window.ritmo) return () => undefined;
   void reconcileStaleDownloads();
   const applyProgress = (id: string, downloaded: number, total: number): void => {
     useLibrary.getState().patchDownload(id, {
@@ -129,7 +129,7 @@ export function listenForDownloadProgress(): () => void {
     });
   };
   const buffer = createProgressBuffer(applyProgress, 500);
-  const offEvent = window.bytune.onDownloadEvent?.((e) => {
+  const offEvent = window.ritmo.onDownloadEvent?.((e) => {
     const lib = useLibrary.getState();
     if (e.type === "start") {
       applyProgress(e.id, 0, 0);
@@ -161,7 +161,7 @@ export function listenForDownloadProgress(): () => void {
     }
   });
   // Legacy channel (kept for older event payloads).
-  const offProgress = window.bytune.onDownloadProgress(({ id, downloaded, total }) => {
+  const offProgress = window.ritmo.onDownloadProgress(({ id, downloaded, total }) => {
     buffer.push(id, downloaded, total);
   });
   return () => {

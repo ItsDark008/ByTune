@@ -49,7 +49,7 @@ import { GlassBackdrop, useGlassDrawn } from "./GlassBackdrop";
 import { useSmoothCovers } from "../lib/smoothCovers";
 
 /** My Space took over the Spotify row's place, and keeps its id and "spotify" key, so saved pins, order and
- *  hiding (and older ByTunes syncing them) carry on. */
+ *  hiding (and older versions syncing them) carry on. */
 const SPACE_ROW = "__spotify__";
 
 /* ============================================================ nav */
@@ -175,7 +175,7 @@ function LibraryPill({
     id: "__liked__",
     title: "Liked Songs",
     subtitle: `Playlist · ${liked.length} ${liked.length === 1 ? "track" : "tracks"}`,
-    // The four collections ByTune keeps carry sleeves of their own, the same from the first day.
+    // The four collections Ritmo keeps carry sleeves of their own, the same from the first day.
     thumb: LIKED_COVER,
     kind: "playlist",
     pinned: singlePinned("liked"),

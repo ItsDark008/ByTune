@@ -3,7 +3,7 @@
  * ends. The last 10 seconds fade out — the engine multiplies its volume by
  * `level` — and then playback pauses. "End of this song" also stops a
  * crossfade, repeat or AutoPlay from carrying on (lib/audio.ts checks
- * `endOfSong`). Nothing is saved: closing ByTune turns the timer off.
+ * `endOfSong`). Nothing is saved: closing Ritmo turns the timer off.
  */
 import { create } from "zustand";
 import { usePlayer } from "../stores/player";

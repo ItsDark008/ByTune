@@ -20,7 +20,7 @@ const root = fileURLToPath(new URL("../", import.meta.url));
 
 async function fixture() {
   const google = await startFakeGoogle();
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bytune-gauth-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ritmo-gauth-"));
   const modules = new Map();
   let browser = async (url) => google.approve(url);
   const opened = [];
@@ -111,7 +111,7 @@ test("an unticked Drive box stops the sign-in and nothing is kept", async () => 
   } finally { await h.close(); }
 });
 
-test("cancelled in the browser, or in ByTune", async () => {
+test("cancelled in the browser, or in Ritmo", async () => {
   const h = await fixture();
   try {
     h.browser((url) => h.google.approve(url, { deny: true }));

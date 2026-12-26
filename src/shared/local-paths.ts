@@ -24,7 +24,7 @@ export function isUnderPath(child: string, root: string): boolean {
 /** An imported folder, as far as which files it holds goes. */
 export interface ScopedFolder {
   path: string;
-  /** subfolders removed from ByTune on their own: no longer this folder's */
+  /** subfolders removed from Ritmo on their own: no longer this folder's */
   skip?: string[];
 }
 

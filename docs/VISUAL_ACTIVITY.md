@@ -106,8 +106,8 @@ lyrics and stubbed catalogue responses. It exercises native window states,
 repeated switching/minimize/restore, fullscreen remounts, background playback,
 media commands, ended-event advancement and PiP independence. It records native
 and renderer state alongside CPU-time deltas and Chromium layout/style counters.
-`BYTUNE_VISUAL_RESULTS` selects the report directory. `--baseline` and
-`BYTUNE_GUI_MAIN` support comparing an unchanged build using the same fixture.
+`RITMO_VISUAL_RESULTS` selects the report directory. `--baseline` and
+`RITMO_GUI_MAIN` support comparing an unchanged build using the same fixture.
 `--measure-only` compares paused Home in all four states; `--onboarding` checks
 the actual cover drum. `--window-activity-only` exercises close-to-hide after
 occlusion, rapid hide/show, minimize/restore and independent PiP state without

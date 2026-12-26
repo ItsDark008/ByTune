@@ -1,17 +1,17 @@
 /*
- * Turns on ByTune's launch intro before anything paints: index.html's #intro, drawn by src/intro.css and
+ * Turns on Ritmo's launch intro before anything paints: index.html's #intro, drawn by src/intro.css and
  * public/intro-light.js, ended by src/intro.ts. Adapted from a third-party startup loader
  * under the Apache License, Version 2.0 (see NOTICE), and changed:
  * http://www.apache.org/licenses/LICENSE-2.0
  * A script rather than a class written into the page, as theirs is: the miniplayer's window
- * (?window=pip) loads the same page and never shows it, and ByTune's page allows no inline scripts.
+ * (?window=pip) loads the same page and never shows it, and Ritmo's page allows no inline scripts.
  */
 (function () {
   "use strict";
   var params = new URLSearchParams(window.location.search);
   if (params.get("window") === "pip" || params.get("preview") === "ios") return;
   var html = document.documentElement;
-  var rtPlatform = (window.__BYTUNE_RUNTIME__ && window.__BYTUNE_RUNTIME__.platform) || params.get("platform") || "";
+  var rtPlatform = (window.__RITMO_RUNTIME__ && window.__RITMO_RUNTIME__.platform) || params.get("platform") || "";
   var ua = (typeof navigator !== "undefined" && navigator.userAgent) || "";
   var touchPts = (typeof navigator !== "undefined" && navigator.maxTouchPoints) || 0;
   var isAppleMobile =
@@ -73,7 +73,7 @@
     worker = null;
   };
   // src/intro.ts stops it when the intro is gone, and lights the intro again when it replays one.
-  window.bytuneIntroLight = light;
+  window.ritmoIntroLight = light;
   // The page is parsed (the canvas is there) and the app's scripts haven't run yet.
   document.addEventListener("readystatechange", function () {
     if (document.readyState === "interactive") light(document.querySelector("#intro .intro-light"));

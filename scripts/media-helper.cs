@@ -1,4 +1,4 @@
-// ByTune's Windows media session: the media flyout, lock screen and media
+// Ritmo's Windows media session: the media flyout, lock screen and media
 // keys. Chromium hands Windows the cover at 150x150; owning the session here
 // lets the flyout show the full-size image. Driven by media-controls.ts with
 // JSON lines on stdin and stdout; exits when stdin closes. Compiled by
@@ -16,7 +16,7 @@ using Windows.Media;
 using Windows.Media.Playback;
 using Windows.Storage.Streams;
 
-static class ByTuneMedia
+static class RitmoMedia
 {
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
     static extern int SetCurrentProcessExplicitAppUserModelID(string appId);
@@ -29,7 +29,7 @@ static class ByTuneMedia
     static void Main(string[] args)
     {
         // The flyout names and badges the session from this ID's Start menu shortcut.
-        SetCurrentProcessExplicitAppUserModelID(args.Length > 0 ? args[0] : "com.bytune.music");
+        SetCurrentProcessExplicitAppUserModelID(args.Length > 0 ? args[0] : "com.ritmo.music");
         var player = new MediaPlayer();
         player.CommandManager.IsEnabled = false;
         smtc = player.SystemMediaTransportControls;

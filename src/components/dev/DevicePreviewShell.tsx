@@ -1,13 +1,13 @@
 /**
  * Dev-only interactive iPhone / iPad Preview Workbench (`?preview=ios`).
  *
- * Renders the real ByTune app inside an exact-dimension iframe with:
+ * Renders the real Ritmo app inside an exact-dimension iframe with:
  *   - iPhone SE / 16 Pro / 16 Pro Max and iPad Mini / Air 11" / Pro 13" presets
  *   - Portrait / Landscape rotation
  *   - iPad multitasking simulation (Full, Split 1/2, Split 1/3, Slide Over 320px)
  *   - Safe Area / Dynamic Island / Home Indicator overlay guides
  *   - Live simulated iOS Lockscreen / Control Center media widget
- *   - Live backend health indicator (`/__bytune_preview/health`)
+ *   - Live backend health indicator (`/__ritmo_preview/health`)
  *
  * Completely excluded from production builds via `import.meta.env.DEV` gating in `src/main.tsx`.
  */
@@ -209,7 +209,7 @@ export default function DevicePreviewShell() {
     let cancelled = false;
     const poll = async () => {
       try {
-        const res = await fetch("/__bytune_preview/health", { signal: AbortSignal.timeout(2000) });
+        const res = await fetch("/__ritmo_preview/health", { signal: AbortSignal.timeout(2000) });
         const data = (await res.json()) as { ready?: boolean };
         if (!cancelled) setBackendReady(data?.ready ? "ready" : "checking");
       } catch {
@@ -235,7 +235,7 @@ export default function DevicePreviewShell() {
         position?: number;
         duration?: number;
       } | null;
-      if (msg?.type !== "bytune:preview:media") return;
+      if (msg?.type !== "ritmo:preview:media") return;
       if (msg.kind === "metadata") setTrack(msg.track ?? null);
       else if (msg.kind === "status" && typeof msg.playing === "boolean") setPlaying(msg.playing);
       else if (msg.kind === "position") {
@@ -249,7 +249,7 @@ export default function DevicePreviewShell() {
 
   const sendMediaAction = (action: string, seekTime?: number) => {
     iframeRef.current?.contentWindow?.postMessage(
-      { type: "bytune:preview:media-action", action, seekTime },
+      { type: "ritmo:preview:media-action", action, seekTime },
       window.location.origin
     );
   };
@@ -276,7 +276,7 @@ export default function DevicePreviewShell() {
             style={{ backgroundColor: statusColor }}
             title={`Preview backend: ${backendReady}`}
           />
-          <span className="text-sm font-semibold tracking-tight">ByTune iOS Preview</span>
+          <span className="text-sm font-semibold tracking-tight">Ritmo iOS Preview</span>
           <span className="text-[11px] px-1.5 py-0.5 rounded bg-white/10 text-white/70">
             {backendReady === "ready" ? "Live" : backendReady === "checking" ? "Booting" : "Offline"}
           </span>
@@ -428,7 +428,7 @@ export default function DevicePreviewShell() {
                   key={`${preset.id}:${landscape}:${multitask}:${reloadNonce}`}
                   ref={iframeRef}
                   src={iframeSrc}
-                  title="ByTune iOS Device Preview"
+                  title="Ritmo iOS Device Preview"
                   style={{ width: viewportW, height: baseH, border: "none", display: "block" }}
                   allow="autoplay; clipboard-write"
                 />
@@ -579,7 +579,7 @@ export default function DevicePreviewShell() {
               <span className="text-right font-mono">{safeInsets.left} / {safeInsets.right}px</span>
             </div>
             <p className="text-[11px] text-white/40 pt-2 leading-relaxed">
-              This workbench runs the real ByTune backend via{" "}
+              This workbench runs the real Ritmo backend via{" "}
               <code className="text-white/60">dev-preview-server.mjs</code> and Vite HMR.
             </p>
           </div>

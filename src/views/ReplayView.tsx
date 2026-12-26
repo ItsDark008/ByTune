@@ -1,5 +1,5 @@
 /**
- * Replay — your listening, pressed on wax. Fed only by what ByTune actually
+ * Replay — your listening, pressed on wax. Fed only by what Ritmo actually
  * recorded (backend/services/stats.ts; the last seven days from the listening
  * journal): no fake numbers, and an empty period says so.
  *
@@ -205,7 +205,7 @@ export function ReplayView() {
     setStats(cached ?? null);
     setLoading(!cached);
     setError(null);
-    window.bytune
+    window.ritmo
       ?.statsSummary(period)
       .then((res) => {
         summaryCache.set(period, res as ReplayData);
@@ -228,7 +228,7 @@ export function ReplayView() {
   const listeningNow = usePlayer((s) => s.playing && !s.queue[s.index]?.episode);
   useEffect(() => {
     let alive = true;
-    window.bytune
+    window.ritmo
       ?.statsSummary("all")
       .then((res) => {
         summaryCache.set("all", res as ReplayData);
@@ -298,7 +298,7 @@ export function ReplayView() {
         const candidate = albumCandidates.local.get(key);
         if (!candidate) return;
         try {
-          const art = await window.bytune?.localArtBytes(candidate);
+          const art = await window.ritmo?.localArtBytes(candidate);
           if (alive && art?.data) setPresentCovers((prev) => ({ ...prev, [key]: candidate }));
         } catch {
           /* the extracted cover is gone — keep the placeholder */
@@ -387,7 +387,7 @@ export function ReplayView() {
           body={
             period === "week"
               ? "Your week fills in as you listen — every song you play from now on counts here."
-              : "Play something first — Replay fills in as ByTune counts what you actually listen to."
+              : "Play something first — Replay fills in as Ritmo counts what you actually listen to."
           }
         />
       )}
@@ -408,14 +408,14 @@ export function ReplayView() {
           <TopArtists artists={artists} artistThumb={artistThumb} onOpen={(n) => void openArtist(n)} />
           {data.albums.length > 0 && <TopAlbums data={data} albumThumb={albumThumb} onOpen={openAlbum} />}
           <Pattern data={data} period={period} allDays={allDays} artists={artists} artistThumb={artistThumb} albumThumb={albumThumb} />
-          <p className="text-[12.5px] text-ink-faint">Counted by ByTune on this device — nothing estimated.</p>
+          <p className="text-[12.5px] text-ink-faint">Counted by Ritmo on this device — nothing estimated.</p>
         </div>
       )}
 
       {sharing && hasData && data && (
         <ShareSheet
           onClose={() => setSharing(false)}
-          fileName={`ByTune Replay — ${label}`}
+          fileName={`Ritmo Replay — ${label}`}
           make={() => {
             const days = activityDays(period, data.days);
             const run = streaks(period === "all" || period === "year" ? data.days : days);
@@ -1074,7 +1074,7 @@ function ShareSheet({ make, fileName, onClose }: { make: () => Promise<Blob>; fi
   const copy = async (): Promise<void> => {
     if (!card) return;
     try {
-      await window.bytune?.copyReplayImage(card.bytes);
+      await window.ritmo?.copyReplayImage(card.bytes);
       setCopied(true);
       toast("Copied — paste it into a story or a chat");
     } catch {
@@ -1084,7 +1084,7 @@ function ShareSheet({ make, fileName, onClose }: { make: () => Promise<Blob>; fi
   const save = async (): Promise<void> => {
     if (!card) return;
     try {
-      const res = await window.bytune?.saveReplayImage(card.bytes, fileName);
+      const res = await window.ritmo?.saveReplayImage(card.bytes, fileName);
       if (res?.path) toast("Saved your Replay card");
     } catch {
       toast("Couldn't save the card", "error");

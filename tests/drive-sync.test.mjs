@@ -1,7 +1,7 @@
 /**
  * Google Drive accounts end to end: the real main-process IPC handlers, accounts, data ownership,
  * sync engine, Google sign-in, Drive client and Rooms sign-in, for one or two computers at once.
- * Google is a stand-in on 127.0.0.1 (fixtures/fake-google.mjs) and ByTune's server is an in-memory
+ * Google is a stand-in on 127.0.0.1 (fixtures/fake-google.mjs) and Ritmo's server is an in-memory
  * stand-in for the Supabase SDK. Only Electron and main-process services unrelated to accounts are
  * replaced.
  */
@@ -9,6 +9,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import * as fs from "node:fs";
 import os from "node:os";
+import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import path from "node:path";
 import vm from "node:vm";
 import { createRequire } from "node:module";
@@ -27,12 +28,12 @@ const likedIds = (lib) => plain((lib?.state?.liked ?? []).map((t) => t.id)).sort
 const later = () => new Date(Date.now() + 60_000).toISOString();
 const REAL = ["./services/persist", "./services/supabase", "./services/sync", "./services/data-transition", "./services/google-auth", "./services/drive", "./services/cloud-drive", "./services/rooms-auth"];
 
-/** ByTune's server, in memory: user_data rows and display names, with its row-level rules. */
+/** Ritmo's server, in memory: user_data rows and display names, with its row-level rules. */
 function serverStandIn() {
   const db = {
     rows: [], names: new Map(), deletePolicy: true,
-    users: new Map([["alice@users.bytune.local", "legacy-alice"]]),
-    /** Google accounts that have a ByTune account (sub → user id); others get a new one. */
+    users: new Map([["alice@users.ritmo.local", "legacy-alice"]]),
+    /** Google accounts that have a Ritmo account (sub → user id); others get a new one. */
     google: new Map(),
     created: [],
     /** The server out of reach (sign-ins and calls fail). */
@@ -125,14 +126,31 @@ function serverStandIn() {
   return { db, client };
 }
 
-/** One computer running ByTune's main process. */
-function computer(google, server, label) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), `bytune-drive-sync-${label}-`));
+/** The computer's credential store, sealing with `key` (32 bytes). */
+const keyring = (key) => ({
+  isEncryptionAvailable: () => true,
+  encryptString(text) {
+    const iv = randomBytes(12);
+    const c = createCipheriv("aes-256-gcm", key, iv);
+    return Buffer.concat([iv, c.update(text, "utf8"), c.final(), c.getAuthTag()]);
+  },
+  decryptString(bytes) {
+    const b = Buffer.from(bytes);
+    const d = createDecipheriv("aes-256-gcm", key, b.subarray(0, 12));
+    d.setAuthTag(b.subarray(-16));
+    return Buffer.concat([d.update(b.subarray(12, -16)), d.final()]).toString("utf8");
+  },
+});
+
+/** One computer running Ritmo's main process; `from` starts it on a copy of another one's data folder. */
+function computer(google, server, label, { key, from } = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), `ritmo-drive-sync-${label}-`));
+  if (from) fs.cpSync(from, dir, { recursive: true });
   const handlers = new Map(), modules = new Map(), events = [], spotify = [];
   let account = "alice";
   const host = {
     hostApp: { getPath: () => dir, isPackaged: true },
-    hostSafeStorage: { isEncryptionAvailable: () => false },
+    hostSafeStorage: key ? keyring(key) : { isEncryptionAvailable: () => false },
     hostShell: { openExternal: (url) => google.approve(url, { account }) },
     getHostPath: () => dir,
     callHost: async () => undefined,
@@ -149,7 +167,7 @@ function computer(google, server, label) {
     vm.runInNewContext(code, {
       module, exports: module.exports, console, Buffer, URL, URLSearchParams, setTimeout, clearTimeout, fetch, AbortSignal,
       crypto: globalThis.crypto, TextEncoder, TextDecoder,
-      process: { env: { BYTUNE_SUPABASE_URL: "https://bytune-test.invalid", BYTUNE_SUPABASE_KEY: "sb_publishable_test", BYTUNE_SIDECAR_TEST: "1" }, on() {}, version: process.version, pid: process.pid, stderr: process.stderr, stdout: process.stdout, stdin: process.stdin },
+      process: { env: { RITMO_SUPABASE_URL: "https://ritmo-test.invalid", RITMO_SUPABASE_KEY: "sb_publishable_test", RITMO_SIDECAR_TEST: "1" }, on() {}, version: process.version, pid: process.pid, stderr: process.stderr, stdout: process.stdout, stdin: process.stdin },
       require(name) {
         if (name === "../host" || name === "./host") return host;
         if (name === "#runtime-default") return load(path.join(root, "backend", "runtime", "node-runtime.ts"));
@@ -181,6 +199,7 @@ function computer(google, server, label) {
   const sync = load(path.join(root, "backend", "services", "sync.ts"));
   const gauth = load(path.join(root, "backend", "services", "google-auth.ts"));
   const drive = load(path.join(root, "backend", "services", "drive.ts"));
+  const roomsAuth = load(path.join(root, "backend", "services", "rooms-auth.ts"));
   gauth.configureForTest({ endpoints: { auth: `${google.base}/o/oauth2/v2/auth`, token: `${google.base}/token` }, clientId: google.clientId, clientSecret: google.clientSecret });
   drive.configureForTest({ api: `${google.base}/drive/v3`, upload: `${google.base}/upload/drive/v3`, wait: async () => {} });
   transition.initializeOwner();
@@ -191,7 +210,7 @@ function computer(google, server, label) {
   sync.bindRestoredNotifier((stores) => events.push([...stores]));
   const invoke = (name, ...args) => main.dispatch(name, args);
   return {
-    dir, disk, auth, sync, transition, gauth, main, events, spotify, invoke,
+    dir, disk, auth, sync, transition, gauth, roomsAuth, main, events, spotify, invoke,
     as(next) { account = next; },
     async write(store, value) { await invoke("data:write", store, value, await invoke("data:scope")); },
     async read(store) { return invoke("data:read", store, await invoke("data:scope")); },
@@ -205,7 +224,7 @@ async function world() {
   const opened = [];
   return {
     google, server,
-    computer(label) { const c = computer(google, server, label); opened.push(c); return c; },
+    computer(label, opts) { const c = computer(google, server, label, opts); opened.push(c); return c; },
     driveLibrary() {
       const f = google.driveFiles().find((x) => x.name === "library.json.gz");
       return f ? JSON.parse(gunzipSync(f.content).toString()) : null;
@@ -230,7 +249,7 @@ test("a new Google account: the guest's library becomes its own, in its Drive", 
     assert.deepEqual(pc.spotify, ["guest→google:1001"]);
     const head = w.google.driveFiles().find((f) => f.name === "head.json");
     assert.equal(head.appProperties.n, "Al", "the name is kept with the library");
-    assert.deepEqual(w.server.db.created, [], "nobody new on ByTune's server without opening Rooms");
+    assert.deepEqual(w.server.db.created, [], "nobody new on Ritmo's server without opening Rooms");
     assert.equal(w.server.db.idTokenSignIns, 0, "no sign-in there at all");
     assert.equal(pc.auth.readProfile().lookForOld, undefined, "asked once, not again");
     assert.equal(pc.auth.readProfile().legacyUserId, undefined, "nothing to catch up with at launch");
@@ -272,7 +291,7 @@ test("a returning Drive account on another computer brings its library, not the 
   } finally { await w.close(); }
 });
 
-test("moving a ByTune account: the library goes to Drive, then the server copy goes", async () => {
+test("moving a Ritmo account: the library goes to Drive, then the server copy goes", async () => {
   const w = await world();
   try {
     const pc = w.computer("pc");
@@ -307,14 +326,14 @@ test("without the server's delete rule the move still completes and the copy sta
   } finally { await w.close(); }
 });
 
-test("after a move, what an older ByTune uploads to the server still comes in, once", async () => {
+test("after a move, what an older Ritmo uploads to the server still comes in, once", async () => {
   const w = await world();
   try {
     const pc = w.computer("pc");
     w.server.db.rows.push({ user_id: "legacy-alice", store_name: "library", payload: library("old"), updated_at: "2026-11-01T00:00:00Z" });
     await pc.invoke("auth:signIn", "alice", "pw");
     await pc.invoke("auth:moveToDrive");
-    // Another computer, still on an older ByTune, uploads a like to the server.
+    // Another computer, still on an older Ritmo, uploads a like to the server.
     w.server.db.rows.push({ user_id: "legacy-alice", store_name: "library", payload: library("old", "from-old-pc"), updated_at: later() });
     const legacy = pc.auth.legacyAccount();
     assert.equal(legacy.userId, "legacy-alice");
@@ -329,10 +348,10 @@ test("after a move, what an older ByTune uploads to the server still comes in, o
   } finally { await w.close(); }
 });
 
-test("signed out of a ByTune account: the old sign-in brings it back, then it moves", async () => {
+test("signed out of a Ritmo account: the old sign-in brings it back, then it moves", async () => {
   const w = await world();
   try {
-    // A reinstall: nothing on this computer, the library only on ByTune's server.
+    // A reinstall: nothing on this computer, the library only on Ritmo's server.
     w.server.db.rows.push({ user_id: "legacy-alice", store_name: "library", payload: library("from-server"), updated_at: "2026-11-01T00:00:00Z" });
     const pc = w.computer("pc");
     await pc.invoke("auth:signIn", "alice", "pw");
@@ -340,14 +359,14 @@ test("signed out of a ByTune account: the old sign-in brings it back, then it mo
     await pc.invoke("auth:moveToDrive");
     assert.deepEqual(likedIds(w.driveLibrary()), ["from-server"]);
     assert.equal(w.server.db.rows.length, 0);
-    assert.deepEqual(w.server.db.created, [], "no new account on ByTune's server");
+    assert.deepEqual(w.server.db.created, [], "no new account on Ritmo's server");
   } finally { await w.close(); }
 });
 
 test("signing in with Google brings an old Google account's library from the server, then it goes there", async () => {
   const w = await world();
   try {
-    // Alice's Google account had a ByTune account (the old "Continue with Google"); a new computer.
+    // Alice's Google account had a Ritmo account (the old "Continue with Google"); a new computer.
     w.server.db.google.set("1001", "old-google");
     w.server.db.rows.push({ user_id: "old-google", store_name: "library", payload: library("from-server"), updated_at: "2026-11-01T00:00:00Z" });
     const pc = w.computer("pc");
@@ -370,7 +389,7 @@ test("a Google sign-in merges an old account's server copy with what's already i
     await a.invoke("auth:signInDrive");
     await a.write("library", library("in-drive"));
     await a.sync.flushPending();
-    // An older ByTune, signed in with the same Google account, uploads to the server.
+    // An older Ritmo, signed in with the same Google account, uploads to the server.
     w.server.db.rows.push({ user_id: "old-google", store_name: "library", payload: library("from-old-pc"), updated_at: later() });
     const b = w.computer("b");
     await b.invoke("auth:signInDrive");
@@ -387,7 +406,7 @@ test("later uploads to an old Google account come in at launch, through the Goog
     w.server.db.rows.push({ user_id: "old-google", store_name: "library", payload: library("first"), updated_at: "2026-11-01T00:00:00Z" });
     const pc = w.computer("pc");
     await pc.invoke("auth:signInDrive");
-    // Another computer, still on an older ByTune with the same Google account, uploads a like.
+    // Another computer, still on an older Ritmo with the same Google account, uploads a like.
     w.server.db.rows.push({ user_id: "old-google", store_name: "library", payload: library("first", "late"), updated_at: later() });
     await pc.main.catchUpWithServer();
     assert.deepEqual(likedIds(w.driveLibrary()), ["first", "late"]);
@@ -407,7 +426,7 @@ test("an old Google account with nothing left on the server isn't signed in to",
   } finally { await w.close(); }
 });
 
-test("a Google sign-in that couldn't reach ByTune's server looks again at the next launch", async () => {
+test("a Google sign-in that couldn't reach Ritmo's server looks again at the next launch", async () => {
   const w = await world();
   try {
     w.server.db.google.set("1001", "old-google");
@@ -474,5 +493,58 @@ test("signing out of a Drive account forgets the Google and Rooms sign-ins here"
     assert.equal(pc.disk.readData("rooms-auth"), null);
     assert.equal(pc.auth.sessionInfo().mode, null);
     assert.equal(pc.transition.currentOwner(), "guest");
+  } finally { await w.close(); }
+});
+
+const KEY_A = Buffer.alloc(32, 1), KEY_B = Buffer.alloc(32, 2);
+const stored = (pc, name) => fs.readFileSync(path.join(pc.dir, "data", `${name}.json`));
+
+test("a Drive account's data folder sealed with another key: starts, keeps the library, asks for Google", async () => {
+  const w = await world();
+  try {
+    const old = w.computer("old", { key: KEY_A });
+    await old.invoke("auth:signInDrive");
+    await old.roomsAuth.roomsAccount("google:1001");
+    await old.write("library", library("mine"));
+    await old.write("settings", { state: { volume: 0.4 }, version: 1 });
+    await old.sync.flushPending();
+    await old.disk.drainWrites();
+    for (const name of ["google-auth", "rooms-auth"]) assert.match(stored(old, name).toString(), /enc:/, `${name} is sealed`);
+
+    const pc = w.computer("new", { key: KEY_B, from: old.dir });
+    await pc.auth.initAuth();
+    assert.equal((await pc.invoke("auth:getSession")).googleSignInNeeded, true);
+    assert.equal((await pc.invoke("sync:status")).state, "error");
+    await assert.rejects(pc.roomsAuth.roomsAccount("google:1001"), "Rooms can't open without a sign-in");
+    for (const name of ["library", "settings"]) assert.deepEqual(stored(pc, name), stored(old, name), `${name} is untouched`);
+
+    await pc.invoke("auth:signInDrive");
+    await pc.roomsAuth.roomsAccount("google:1001");
+    await pc.disk.drainWrites();
+    assert.deepEqual(likedIds(pc.disk.readData("library")), ["mine"]);
+    const again = w.computer("again", { key: KEY_B, from: pc.dir });
+    assert.equal((await again.invoke("auth:getSession")).googleSignInNeeded, false, "the new sign-in is saved and readable");
+  } finally { await w.close(); }
+});
+
+test("a username account's data folder sealed with another key: says sync is paused, and can still move", async () => {
+  const w = await world();
+  try {
+    const old = w.computer("old", { key: KEY_A });
+    await old.invoke("auth:signIn", "alice", "pw");
+    await old.write("library", library("mine"));
+    await old.disk.drainWrites();
+    assert.equal(old.auth.sessionInfo().signInNeeded, undefined, "nothing to ask while signed in");
+
+    const same = w.computer("same", { key: KEY_A, from: old.dir });
+    assert.equal(same.auth.sessionInfo().signInNeeded, undefined, "a saved sign-in that can be read (still starting, or offline)");
+
+    const pc = w.computer("new", { key: KEY_B, from: old.dir });
+    await pc.auth.initAuth();
+    assert.equal((await pc.invoke("auth:getSession")).signInNeeded, true);
+    assert.deepEqual(stored(pc, "library"), stored(old, "library"));
+    const info = await pc.invoke("auth:moveToDrive");
+    assert.equal(info.kind, "drive");
+    assert.deepEqual(likedIds(w.driveLibrary()), ["mine"]);
   } finally { await w.close(); }
 });

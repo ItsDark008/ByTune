@@ -5,17 +5,19 @@ import { hasBridge } from "./bridge";
 export interface SessionInfo {
   mode: "guest" | "account" | null;
   /**
-   * An account's kind: "drive" syncs through the person's own Google Drive; "supabase" is a ByTune
-   * account on ByTune's server, which can move to Drive until `moveBy` (config.ts ACCOUNTS_CLOSE).
+   * An account's kind: "drive" syncs through the person's own Google Drive; "supabase" is a Ritmo
+   * account on Ritmo's server, which can move to Drive until `moveBy` (config.ts ACCOUNTS_CLOSE).
    */
   kind?: "drive" | "supabase" | null;
   userId: string | null;
   /** A Drive account's Google address. */
   email?: string | null;
-  /** A ByTune-server account still open: the last day it can move (YYYY-MM-DD). */
+  /** A Ritmo-server account still open: the last day it can move (YYYY-MM-DD). */
   moveBy?: string;
   /** A Drive account whose Google sign-in lapsed: syncing waits for a fresh one. */
   googleSignInNeeded?: boolean;
+  /** A Ritmo-server account whose saved sign-in is gone or can't be read: nothing syncs until it moves. */
+  signInNeeded?: boolean;
   username: string | null;
   /** What people see (Rooms, the avatar). The username shows only in Settings. */
   displayName: string | null;
@@ -40,6 +42,7 @@ export const useSession = create<SessionState>((set) => ({
   email: null,
   moveBy: undefined,
   googleSignInNeeded: false,
+  signInNeeded: false,
   username: null,
   displayName: null,
   suggestedDisplayName: undefined,
@@ -49,7 +52,7 @@ export const useSession = create<SessionState>((set) => ({
   loaded: false,
   refresh: async () => {
     try {
-      const info = (await window.bytune?.authGetSession()) as SessionInfo | undefined;
+      const info = (await window.ritmo?.authGetSession()) as SessionInfo | undefined;
       set({
         mode: info?.mode ?? null,
         kind: info?.kind === "drive" || info?.kind === "supabase" ? info.kind : null,
@@ -57,6 +60,7 @@ export const useSession = create<SessionState>((set) => ({
         email: typeof info?.email === "string" ? info.email : null,
         moveBy: typeof info?.moveBy === "string" ? info.moveBy : undefined,
         googleSignInNeeded: info?.googleSignInNeeded === true,
+        signInNeeded: info?.signInNeeded === true,
         username: info?.username ?? null,
         displayName: typeof info?.displayName === "string" ? info.displayName : null,
         suggestedDisplayName: typeof info?.suggestedDisplayName === "string" ? info.suggestedDisplayName : undefined,
@@ -90,7 +94,7 @@ export function dayText(day: string): string {
 /** Subscribe once (App mount) so auth changes anywhere re-render the gate. */
 export function watchSession(): () => void {
   if (!hasBridge()) return () => undefined;
-  const off = window.bytune!.onAuthChanged(() => void useSession.getState().refresh());
+  const off = window.ritmo!.onAuthChanged(() => void useSession.getState().refresh());
   void useSession.getState().refresh();
   return off;
 }

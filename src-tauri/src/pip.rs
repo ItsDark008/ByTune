@@ -253,7 +253,7 @@ impl PipManager {
 
         #[allow(unused_mut)]
         let mut builder = WebviewWindowBuilder::new(app, "pip", WebviewUrl::App("index.html?window=pip".into()))
-            .title("ByTune Miniplayer")
+            .title("Ritmo Miniplayer")
             .inner_size(rect.w as f64, rect.h as f64)
             .min_inner_size(
                 if is_compact { PIP_BAR_W } else { PIP_MIN_W } as f64,

@@ -83,7 +83,7 @@ const REPEAT_LABEL: Record<MenuPlaybackState["repeat"], string> = {
   one: "Repeat One",
 };
 
-/** The full macOS menu: ByTune · File · Edit · View · Playback · Window. */
+/** The full macOS menu: Ritmo · File · Edit · View · Playback · Window. */
 export function buildAppMenu(state: MenuPlaybackState, wiring: MenuWiring, isDev: boolean): MenuTemplate {
   const cmd = (command: MenuCommand) => (): void => wiring.sendCommand(command);
 
@@ -128,9 +128,9 @@ export function buildAppMenu(state: MenuPlaybackState, wiring: MenuWiring, isDev
 
   return [
     {
-      label: "ByTune",
+      label: "Ritmo",
       submenu: [
-        { role: "about", label: "About ByTune" },
+        { role: "about", label: "About Ritmo" },
         { label: "Check for Updates", click: (): void => wiring.checkForUpdates() },
         { type: "separator" },
         {
@@ -141,11 +141,11 @@ export function buildAppMenu(state: MenuPlaybackState, wiring: MenuWiring, isDev
         { type: "separator" },
         { role: "services" },
         { type: "separator" },
-        { role: "hide", label: "Hide ByTune" },
+        { role: "hide", label: "Hide Ritmo" },
         { role: "hideOthers" },
         { role: "unhide" },
         { type: "separator" },
-        { role: "quit", label: "Quit ByTune" },
+        { role: "quit", label: "Quit Ritmo" },
       ],
     },
     {
@@ -210,7 +210,7 @@ export function buildAppMenu(state: MenuPlaybackState, wiring: MenuWiring, isDev
         { role: "zoom" },
         { type: "separator" },
         { label: "Main Window", click: (): void => wiring.showMainWindow() },
-        { label: "ByTune Miniplayer", click: cmd("miniplayer") },
+        { label: "Ritmo Miniplayer", click: cmd("miniplayer") },
         { type: "separator" },
         { role: "front" },
       ],

@@ -110,7 +110,7 @@ test("cloud validation strips scheme-unsafe thumbs and device-owned settings key
 });
 
 test("local-library scan bounds hostile tag strings and oversize artwork", async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bytune-sec-lib-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ritmo-sec-lib-"));
   const store = new Map();
   const { outputFiles } = await build({
     entryPoints: [fileURLToPath(new URL("../backend/services/local-library.ts", import.meta.url))],

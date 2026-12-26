@@ -28,10 +28,10 @@ const JUNK_ARTIST = "unknown artist";
  * the artist-page and first-pass sources omitted. */
 async function resolveAlbumBySongSearch(track: Track): Promise<string | null> {
   try {
-    if (!window.bytune?.search) return null;
+    if (!window.ritmo?.search) return null;
     const junkArtist = track.artist.trim().toLowerCase() === JUNK_ARTIST;
     const q = [track.title.trim(), junkArtist ? "" : track.artist.trim()].filter(Boolean).join(" ");
-    const res = (await window.bytune.search(q)) as {
+    const res = (await window.ritmo.search(q)) as {
       songs?: Array<{ title?: string; album?: string; artist?: string }>;
     } | null;
     const norm = (s: string): string => s.trim().toLowerCase();
@@ -59,8 +59,8 @@ async function resolve(track: Track): Promise<ArtistPanelData> {
   const needsAlbum = !track.album || track.album === "Unknown album";
   let out: ArtistPanelData = { artistImage: null, albumFill: null };
   try {
-    if (track.artistId && window.bytune?.getArtist) {
-      const page = (await window.bytune.getArtist(track.artistId)) as {
+    if (track.artistId && window.ritmo?.getArtist) {
+      const page = (await window.ritmo.getArtist(track.artistId)) as {
         artist?: { thumb?: string };
         songs?: Array<{ title?: string; album?: string }>;
       } | null;
@@ -68,8 +68,8 @@ async function resolve(track: Track): Promise<ArtistPanelData> {
       const norm = track.title.trim().toLowerCase();
       const match = page?.songs?.find((s) => (s.title ?? "").trim().toLowerCase() === norm);
       out.albumFill = match?.album ?? null;
-    } else if (track.artist && track.artist.trim().toLowerCase() !== JUNK_ARTIST && window.bytune?.search) {
-      const res = (await window.bytune.search(track.artist)) as {
+    } else if (track.artist && track.artist.trim().toLowerCase() !== JUNK_ARTIST && window.ritmo?.search) {
+      const res = (await window.ritmo.search(track.artist)) as {
         artists?: Array<{ thumb?: string }>;
         songs?: Array<{ title?: string; album?: string; artist?: string }>;
       } | null;

@@ -23,7 +23,7 @@ function runCommand(command: string): void {
     case "play-pause":
       player.toggle();
       break;
-    // The window closed to the Windows tray: ByTune keeps running, quiet.
+    // The window closed to the Windows tray: Ritmo keeps running, quiet.
     case "pause":
       player.setPlaying(false);
       break;
@@ -56,7 +56,7 @@ function runCommand(command: string): void {
       ui.toggleNowPlaying();
       break;
     case "miniplayer":
-      void window.bytune?.pipToggle();
+      void window.ritmo?.pipToggle();
       break;
     case "settings":
       ui.openSettings();
@@ -90,14 +90,14 @@ function runCommand(command: string): void {
  * Install the menu bridge. Returns an unsubscribe (React effect friendly).
  */
 export function watchMenuCommands(): () => void {
-  if (typeof window === "undefined" || !window.bytune?.onMenuCommand) return () => undefined;
+  if (typeof window === "undefined" || !window.ritmo?.onMenuCommand) return () => undefined;
 
-  const off = window.bytune.onMenuCommand(runCommand);
+  const off = window.ritmo.onMenuCommand(runCommand);
 
   // Checkmark truth: push once now, then on every relevant player change.
   const push = (): void => {
     const s = usePlayer.getState();
-    window.bytune?.menuPushState({ playing: s.playing, shuffle: s.shuffle, repeat: s.repeat });
+    window.ritmo?.menuPushState({ playing: s.playing, shuffle: s.shuffle, repeat: s.repeat });
   };
   push();
   const unsub = usePlayer.subscribe((s, prev) => {

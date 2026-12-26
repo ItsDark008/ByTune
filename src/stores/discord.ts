@@ -30,7 +30,7 @@ interface DiscordStoreState {
   setPendingJoin(pending: DiscordPendingJoin | null): void;
 }
 
-const PENDING_JOIN_KEY = "bytune:discord-pending-join";
+const PENDING_JOIN_KEY = "ritmo:discord-pending-join";
 const PENDING_JOIN_TTL_MS = 5 * 60_000;
 
 function readPersistedPendingJoin(): DiscordPendingJoin | null {

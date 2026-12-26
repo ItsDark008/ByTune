@@ -58,11 +58,11 @@ export interface LocalFolderEntry {
   path: string;
   /** the folder's own name at import time (fallback display name) */
   name: string;
-  /** ByTune-only display name set by a rename; the disk folder is untouched */
+  /** Ritmo-only display name set by a rename; the disk folder is untouched */
   displayName?: string;
   /** 0 for entries carried over from the pre-1.1 single-folder format */
   addedAt: number;
-  /** subfolders removed from ByTune while imported inside this folder: the scan leaves them out of it */
+  /** subfolders removed from Ritmo while imported inside this folder: the scan leaves them out of it */
   skip?: string[];
 }
 
@@ -147,10 +147,10 @@ export interface ReplaySummary {
 }
 
 /* ------------------------------------------------------------------ */
-/* Renderer bridge contract (`window.bytune`)                         */
+/* Renderer bridge contract (`window.ritmo`)                         */
 /* ------------------------------------------------------------------ */
 
-export interface ByTuneApi {
+export interface RitmoApi {
   platform: string;
   versions: {
     app: string;
