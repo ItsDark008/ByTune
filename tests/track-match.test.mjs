@@ -7,8 +7,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  artistNames, bestMatch, extendedSearchQueries, featuredArtistsInTitle, foldLatin, languageOf, matchScore, searchQueries, similarity, titleWords,
-  versionMarks,
+  IMPERFECT_MATCH_CAP, artistNames, bestMatch, extendedSearchQueries, featuredArtistsInTitle, foldLatin, languageOf, matchScore, searchQueries,
+  similarity, titleWords, versionMarks,
 } from "../.test-build/track-match.mjs";
 
 const { searches } = JSON.parse(readFileSync(new URL("./fixtures/match/yt-songs.json", import.meta.url), "utf8"));
@@ -101,8 +101,12 @@ test("diacritics, ligatures and stylized characters match while keeping non-Lati
     "m1",
   );
   assert.equal(
-    bestMatch({ title: "Perché", artist: "Guè", duration: 185 }, [t("g1", "Perche", "Gue Pequeno", 185)])?.id,
+    bestMatch({ title: "Perché", artist: "Guè", album: "Madreperla", duration: 185 }, [t("g1", "Perche", "Gue Pequeno", 185, "Madreperla")])?.id,
     "g1",
+  );
+  assert.equal(
+    bestMatch({ title: "Perché", artist: "Guè", duration: 185 }, [t("g2", "Perche", "Gue", 185)])?.id,
+    "g2",
   );
   assert.equal(
     bestMatch({ title: "See You Again", artist: "Tyler, The Creator, Kali Uchis", duration: 180 }, [t("ty1", "See You Again (feat. Kali Uchis)", "Tyler The Creator", 180)])?.id,
@@ -159,13 +163,19 @@ test("featured artists in title, alternate parenthetical titles and YouTube Arti
 
 test("compatible version sub-variants match with penalty while incompatible versions and originals stay separated", () => {
   const t = (id, title, artist, duration = 200) => ({ id, title, artist, duration, thumb: "" });
+  const slowedScore = matchScore({ title: "After Dark (Slowed + Reverb)", artist: "Mr.Kitty", duration: 260 }, t("sr1", "After Dark (Slowed)", "Mr.Kitty", 260));
+  assert.ok(slowedScore !== null && slowedScore <= IMPERFECT_MATCH_CAP, "slowed+reverb ↔ slowed matches below strong-match cap");
+  const unpluggedScore = matchScore({ title: "Layla - Unplugged", artist: "Eric Clapton", duration: 289 }, t("up1", "Layla (MTV Unplugged Live)", "Eric Clapton", 289));
+  assert.ok(unpluggedScore !== null && unpluggedScore <= IMPERFECT_MATCH_CAP, "unplugged ↔ MTV unplugged live matches below strong-match cap");
   assert.equal(
-    bestMatch({ title: "After Dark (Slowed + Reverb)", artist: "Mr.Kitty", duration: 260 }, [t("sr1", "After Dark (Slowed)", "Mr.Kitty", 260)])?.id,
-    "sr1",
+    matchScore({ title: "After Dark (Sped Up + Reverb)", artist: "Mr.Kitty", duration: 200 }, t("opp1", "After Dark (Slowed + Reverb)", "Mr.Kitty", 200)),
+    null,
+    "sped up + reverb must never match slowed + reverb",
   );
   assert.equal(
-    bestMatch({ title: "Layla - Unplugged", artist: "Eric Clapton", duration: 289 }, [t("up1", "Layla (MTV Unplugged Live)", "Eric Clapton", 289)])?.id,
-    "up1",
+    matchScore({ title: "Yellow (Live Acoustic)", artist: "Coldplay", duration: 266 }, t("la1", "Yellow (Live)", "Coldplay", 266)),
+    null,
+    "live acoustic must not match plain live",
   );
   assert.equal(
     matchScore({ title: "Yellow", artist: "Coldplay", duration: 266 }, t("yl1", "Yellow (Slowed + Reverb)", "Coldplay", 266)),
@@ -177,6 +187,36 @@ test("compatible version sub-variants match with penalty while incompatible vers
     null,
     "remix never matches acoustic",
   );
+});
+
+test("distinct artists sharing one word never match, while same-album full-name credits stay below strong-match cap", () => {
+  const t = (id, title, artist, duration = 200, album = "") => ({ id, title, artist, duration, thumb: "", ...(album ? { album } : {}) });
+  assert.equal(matchScore({ title: "Home", artist: "Drake", duration: 200 }, t("db1", "Home", "Drake Bell", 222)), null, "Drake ≠ Drake Bell");
+  assert.equal(matchScore({ title: "Tin Man", artist: "Future", duration: 200 }, t("fi1", "Tin Man", "Future Islands", 200)), null, "Future ≠ Future Islands");
+  assert.equal(matchScore({ title: "Tin Man", artist: "Future Islands", duration: 200 }, t("f1", "Tin Man", "Future", 200)), null, "reverse Future Islands ≠ Future");
+  assert.equal(matchScore({ title: "Try", artist: "Nelly", duration: 249 }, t("nf1", "Try", "Nelly Furtado", 249)), null, "Nelly ≠ Nelly Furtado");
+
+  const corroborated = matchScore(
+    { title: "Kesariya", artist: "Pritam", album: "Brahmastra", duration: 268 },
+    t("pr1", "Kesariya", "Pritam Chakraborty", 268, "Brahmastra"),
+  );
+  assert.ok(corroborated !== null && corroborated <= IMPERFECT_MATCH_CAP, "same-album partial artist matches but never counts as a strong match");
+});
+
+test("video fallback rejects tutorials, reactions, lessons, covers and loose durations from unrelated uploaders", () => {
+  const t = (id, title, artist, duration = 266) => ({ id, title, artist, duration, thumb: "" });
+  const target = { title: "Yellow", artist: "Coldplay", duration: 266 };
+  const opts = { allowVideoFallback: true };
+  assert.equal(matchScore(target, t("v1", "Coldplay - Yellow (Piano Tutorial)", "PianoGuy", 320), "", opts), null);
+  assert.equal(matchScore(target, t("v2", "Coldplay - Yellow (Piano Tutorial)", "PianoGuy", 266), "", opts), null);
+  assert.equal(matchScore(target, t("v3", "Coldplay - Yellow (REACTION)", "Some Reactor", 330), "", opts), null);
+  assert.equal(matchScore(target, t("v4", "Coldplay - Yellow - Guitar Lesson", "GuitarGuy", 320), "", opts), null);
+  assert.equal(matchScore(target, t("v5", "Coldplay - Yellow (Cover)", "Someone", 266), "", opts), null);
+  assert.equal(matchScore(target, t("v6", "Coldplay - Yellow", "RandomUploader", 320), "", opts), null, "unrelated uploader must keep tight 15s length limit");
+  // Repeated bracketed version checks never suffer from global regex lastIndex drift.
+  for (let i = 0; i < 4; i++) {
+    assert.equal(matchScore(target, t(`r${i}`, "Yellow (Live)", "Coldplay", 266), "", opts), null);
+  }
 });
 
 test("extendedSearchQueries covers secondary artists, album disambiguation and Latin folding", () => {

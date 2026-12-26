@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { build } from "esbuild";
 import { fileURLToPath } from "node:url";
-import { parseArtistPage, parsePlaylistContinuation, parsePlaylistShelf, parseRemotePlaylistPage } from "../.test-build/ytm.mjs";
+import { parseArtistPage, parsePlaylistContinuation, parsePlaylistShelf, parseRemotePlaylistPage, playlistBrowseId } from "../.test-build/ytm.mjs";
 
 const row = (n) => ({
   musicResponsiveListItemRenderer: {
@@ -36,6 +36,13 @@ test("the artist's top songs preview carries the full playlist browse endpoint",
   }] } } };
   assert.equal(parsePlaylistShelf(playlist)?.songs.length, 100);
   assert.equal(parsePlaylistShelf(playlist)?.songs.at(-1)?.title, "Song 100");
+});
+
+test("playlistBrowseId prefixes bare PL, OLAK5uy and RDCLAK5uy ids with VL without double-prefixing", () => {
+  assert.equal(playlistBrowseId("PLrAXtmErZgOeiKm4sgNOknGvNjby9efdf"), "VLPLrAXtmErZgOeiKm4sgNOknGvNjby9efdf");
+  assert.equal(playlistBrowseId("OLAK5uy_k1234567890"), "VLOLAK5uy_k1234567890");
+  assert.equal(playlistBrowseId("RDCLAK5uy_abc123"), "VLRDCLAK5uy_abc123");
+  assert.equal(playlistBrowseId("VLPLrAXtmErZgOeiKm4sgNOknGvNjby9efdf"), "VLPLrAXtmErZgOeiKm4sgNOknGvNjby9efdf");
 });
 
 test("the artist's recent release comes from the discography and can be a single or album", () => {

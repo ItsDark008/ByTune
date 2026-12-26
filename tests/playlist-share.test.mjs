@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parsePlaylistFile, playlistToCsv, playlistToJson, playlistToM3u8, youtubePlaylistLink } from "../.test-build/playlist-share.mjs";
+import { parsePlaylistFile, parsePlaylistFileAll, playlistToCsv, playlistToJson, playlistToM3u8, youtubePlaylistLink } from "../.test-build/playlist-share.mjs";
 
 const songs = [
   { id: "dQw4w9WgXcQ", title: "Never", artist: "Rick", duration: 213, thumb: "", album: "Whenever" },
@@ -109,4 +109,53 @@ test("non-YouTube M3U8 entries and generic/Spotify GDPR JSON files become unmatc
   assert.deepEqual(fromGdpr.unmatched, [
     { title: "Blinding Lights", artist: "The Weeknd", album: "After Hours", duration: 0, spotifyId: "0VjIjW4GlUZAMYd2vXMi3b" },
   ]);
+});
+
+test("mixed M3U8 and generic JSON preserve exact file order in entries", () => {
+  const m3u = [
+    "#EXTM3U",
+    "#PLAYLIST:Exact Order",
+    "#EXTINF:200,Artist One - Song One",
+    "C:\\Music\\one.mp3",
+    "#EXTINF:213,Artist Two - Song Two",
+    "https://music.youtube.com/watch?v=dQw4w9WgXcQ",
+    "#EXTINF:180,Artist Three - Song Three",
+    "https://open.spotify.com/track/3AJwUDP919kvQ9QcozQPxg",
+  ].join("\n");
+  const fromM3u = parsePlaylistFile(m3u, "fallback");
+  assert.deepEqual(fromM3u.entries.map((e) => [e.title, e.matchedTrack?.id ?? null]), [
+    ["Song One", null],
+    ["Song Two", "dQw4w9WgXcQ"],
+    ["Song Three", null],
+  ]);
+
+  const mixedJson = JSON.stringify({
+    name: "JSON Order",
+    tracks: [
+      { title: "First Unmatched", artist: "A" },
+      { id: "dQw4w9WgXcQ", title: "Second Matched", artist: "B" },
+      { title: "Third Unmatched", artist: "C" },
+    ],
+  });
+  const fromJson = parsePlaylistFile(mixedJson, "fallback");
+  assert.deepEqual(fromJson.entries.map((e) => [e.title, e.matchedTrack?.id ?? null]), [
+    ["First Unmatched", null],
+    ["Second Matched", "dQw4w9WgXcQ"],
+    ["Third Unmatched", null],
+  ]);
+});
+
+test("Spotify GDPR Playlist1.json with multiple playlists parses every playlist instead of dropping the rest", () => {
+  const multi = JSON.stringify({
+    playlists: [
+      { name: "Playlist A", items: [{ track: { trackName: "Song A", artistName: "Artist A" } }] },
+      { name: "Playlist B", items: [{ track: { trackName: "Song B1", artistName: "Artist B" } }, { track: { trackName: "Song B2", artistName: "Artist B" } }] },
+    ],
+  });
+  const all = parsePlaylistFileAll(multi, "fallback");
+  assert.equal(all.length, 2);
+  assert.equal(all[0].name, "Playlist A");
+  assert.deepEqual(all[0].entries.map((e) => e.title), ["Song A"]);
+  assert.equal(all[1].name, "Playlist B");
+  assert.deepEqual(all[1].entries.map((e) => e.title), ["Song B1", "Song B2"]);
 });

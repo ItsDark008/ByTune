@@ -471,26 +471,23 @@ async function slot<T>(run: () => Promise<T>): Promise<T> {
   }
 }
 
-/** Runs one YTM search with a single brief retry on transient network/rate-limit errors. */
+/** Hard cap on YouTube Music search requests per song so missing tracks cannot trigger rate limits. */
+const MAX_MATCH_SEARCHES = 4;
+
+/** Runs one YTM search (`music.searchPage` already handles transient retries internally). */
 async function searchCandidates(q: string, filter: "songs" | "all" | "videos"): Promise<Track[]> {
-  for (let attempt = 0; ; attempt++) {
-    try {
-      const { rows } = await music.searchPage(q, filter);
-      return rows.flatMap((r) => (r.kind === "track" || r.kind === "top" ? [r.song] : []));
-    } catch (err) {
-      if (attempt >= 1) throw err;
-      await sleep(600);
-    }
-  }
+  const { rows } = await music.searchPage(q, filter);
+  return rows.flatMap((r) => (r.kind === "track" || r.kind === "top" ? [r.song] : []));
 }
 
 /**
- * Multi-stage YouTube Music track matcher:
- *  1. Songs filter with primary queries, short-circuiting as soon as a high-confidence match lands;
- *     falls through to extended queries (secondary artist, album, diacritic-folded) if needed.
+ * Multi-stage YouTube Music track matcher (capped at 4 searches per song):
+ *  1. Songs filter with primary + best fallback query (secondary artist / album / folded / bare title),
+ *     short-circuiting immediately when a high-confidence match lands.
  *  2. "All" filter fallback (Top Result + Songs + Videos) for tracks missing from the Songs shelf.
  *  3. "Videos" filter fallback for tracks only published as official videos or topic uploads.
  * Remembered for a month (misses for an hour); `force = true` bypasses the cache.
+ * Any network/search error while no match was found is rethrown and never cached as "not found".
  */
 export async function matchSong(song: ImportSong, prefer: string, force = false): Promise<Track | null> {
   const lang = (MATCH_LANGUAGES as readonly string[]).includes(prefer) ? prefer : "";
@@ -504,8 +501,8 @@ export async function matchSong(song: ImportSong, prefer: string, force = false)
   const search = slot(async () => {
     let best: Track | null = null;
     let bestSc = -Infinity;
-    let anySucceeded = false;
     let lastError: unknown = null;
+    let used = 0;
 
     const consider = (candidates: Track[], allowVideoFallback = false): boolean => {
       const opts = allowVideoFallback ? { allowVideoFallback: true } : undefined;
@@ -519,48 +516,41 @@ export async function matchSong(song: ImportSong, prefer: string, force = false)
       return !allowVideoFallback && bestSc >= STRONG_MATCH_SCORE;
     };
 
-    const primary = searchQueries(song);
-    const extended = extendedSearchQueries(song);
-
-    // Stage 1: YouTube Music "songs" catalogue search (primary, then extended queries).
-    for (const q of [...primary, ...extended]) {
+    const runSearch = async (q: string, filter: "songs" | "all" | "videos", allowVideoFallback: boolean): Promise<boolean> => {
+      if (used >= MAX_MATCH_SEARCHES) return false;
+      used++;
       try {
-        const candidates = await searchCandidates(q, "songs");
-        anySucceeded = true;
-        if (consider(candidates, false)) break;
+        const candidates = await searchCandidates(q, filter);
+        return consider(candidates, allowVideoFallback);
       } catch (err) {
         lastError = err;
+        return false;
       }
+    };
+
+    const primary = searchQueries(song);
+    const extended = extendedSearchQueries(song);
+    // At most 2 "songs" queries (primary, then best secondary/album/folded query or bare title),
+    // leaving budget for "all" and "videos" fallbacks while capping total requests at 4.
+    const songQueries = [...new Set([primary[0], extended[0] ?? primary[1]].filter((q): q is string => !!q))];
+
+    // Stage 1: YouTube Music "songs" catalogue search.
+    for (const q of songQueries) {
+      if (await runSearch(q, "songs", false)) break;
     }
 
     // Stage 2: "all" filter fallback (catches Top Result & hybrid shelves missed by the Songs tab).
     if (!best && primary[0]) {
-      try {
-        const candidates = await searchCandidates(primary[0], "all");
-        anySucceeded = true;
-        consider(candidates, true);
-      } catch (err) {
-        lastError = err;
-      }
+      await runSearch(primary[0], "all", true);
     }
 
     // Stage 3: "videos" filter fallback (catches Official Audio/Music Video/Topic uploads).
     if (!best && primary[0]) {
-      const videoQueries = [...new Set([primary[0], ...extended.slice(0, 1)])];
-      for (const q of videoQueries) {
-        try {
-          const candidates = await searchCandidates(q, "videos");
-          anySucceeded = true;
-          consider(candidates, true);
-          if (best) break;
-        } catch (err) {
-          lastError = err;
-        }
-      }
+      await runSearch(primary[0], "videos", true);
     }
 
-    // If every search errored (offline / rate-limited), surface the failure instead of caching a miss.
-    if (!best && !anySucceeded && lastError) throw lastError;
+    // Never cache a miss when any search errored — surface the failure so the listener can retry.
+    if (!best && lastError) throw lastError;
     remember(key, best);
     return best;
   }).finally(() => matching.delete(key));

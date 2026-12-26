@@ -163,3 +163,44 @@ test("publicPlaylist paginates past 100 songs even when a page contains only non
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("network errors during matching are rethrown (never cached as not found) and missing songs are capped at 4 searches", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bytune-sperr-"));
+  let songsFail = true;
+  let missingCalls = 0;
+  const searchPage = async (q, filter) => {
+    if (q.startsWith("Flaky Song")) {
+      if (filter === "songs") {
+        if (songsFail) throw new Error("network down");
+        return {
+          rows: [{ kind: "track", song: { id: "vidFlaky123", title: "Flaky Song", artist: "Flaky Artist", duration: 200, thumb: "" } }],
+          continuation: null,
+        };
+      }
+      // Even when fallback stages return empty instead of throwing, the earlier songs error must not be cached as a miss.
+      return { rows: [], continuation: null };
+    }
+    missingCalls++;
+    return { rows: [], continuation: null };
+  };
+
+  const { spotify, disk } = loadSpotify(dir, searchPage);
+  try {
+    await assert.rejects(
+      () => spotify.matchSong({ title: "Flaky Song", artist: "Flaky Artist", duration: 200 }, ""),
+      /network down/,
+      "partial search failure throws instead of returning null",
+    );
+    songsFail = false;
+    const recovered = await spotify.matchSong({ title: "Flaky Song", artist: "Flaky Artist", duration: 200 }, "");
+    assert.equal(recovered?.id, "vidFlaky123", "not cached as a miss, so next call succeeds once network returns");
+
+    // A genuinely missing song with multiple artists, album and diacritics must make at most 4 searches.
+    const gone = await spotify.matchSong({ title: "Perché Mai", artist: "Guè, Marracash", album: "Madreperla", duration: 200 }, "");
+    assert.equal(gone, null);
+    assert.ok(missingCalls <= 4, `expected at most 4 searches for a missing song, got ${missingCalls}`);
+  } finally {
+    await disk.drainWrites();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

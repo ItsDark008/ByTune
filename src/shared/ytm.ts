@@ -49,6 +49,12 @@ export const SEARCH_FILTER_PARAMS: Record<string, string | null> = {
 
 /* ---------------- raw endpoint calls ---------------- */
 
+/** YouTube Music's `browse` endpoint requires the "VL" prefix on playlist ids (including PL… and OLAK5uy…). */
+export function playlistBrowseId(playlistId: string): string {
+  const id = playlistId.trim();
+  return id.startsWith("VL") ? id : `VL${id}`;
+}
+
 export async function callSearch(yt: any, query: string, params: string | null): Promise<any> {
   const res = await yt.actions.execute("search", {
     query,

@@ -36,9 +36,14 @@ const LANGUAGE_WORDS = [...MATCH_LANGUAGES, "bengali", "marathi", "punjabi", "gu
 
 /** Words that make a different recording; they must agree on both sides. */
 const VERSION = /\b(remix|live|acoustic|instrumental|unplugged|karaoke|slowed|reverb|sped|nightcore|lo-?fi|cover|reprise|mashup|8d)\b/gu;
+/** Non-song video labels (tutorials, reactions, lessons, covers/parodies…) rejected unless the target itself asks for them. */
+const NON_SONG_VIDEO =
+  /\b(tutorial|lessons?|reactions?|reacts?|reacting|review|breakdown|explained|how\s+to\s+play|(?:guitar|piano|bass|drum)\s+tabs?|sheet\s+music|chords?|backing\s+track|drum\s+track|bass\s+track|vocal\s+coach|analysis|parody|tribute|synthesia|gameplay|walkthrough|trailer|interview|podcast|shorts?)\b/iu;
 /** How far apart two lengths may be and still be one recording by default. */
 const MAX_LENGTH_GAP = 15;
 const MIN_TITLE_SIMILARITY = 0.85;
+/** Score cap for imperfect matches (single-word partial artist or compatible sub-version) so search never short-circuits on them. */
+export const IMPERFECT_MATCH_CAP = 115;
 
 /** Packaging / edition tails that may appear at the end of a title without brackets or a dash. */
 const EDITION_TAIL =
@@ -113,7 +118,7 @@ function bracketedAltTitles(title: string): string[] {
   const out: string[] = [];
   for (const m of title.matchAll(/[([{【「『]([^()[\]{}【】「」『』]{2,80})[)\]}】」』]/g)) {
     const inner = m[1].trim();
-    if (!inner || PACKAGING_GROUP.test(inner) || VERSION.test(foldLatin(inner).toLocaleLowerCase())) continue;
+    if (!inner || PACKAGING_GROUP.test(inner) || versionMarks(inner) !== "" || NON_SONG_VIDEO.test(foldLatin(inner))) continue;
     const words = titleWords(inner);
     if (words.length >= 3) out.push(words);
   }
@@ -142,31 +147,35 @@ export function versionMarks(title: string): string {
   return [...new Set(found.map((w) => w.replace("-", "")))].sort().join(" ");
 }
 
-const COMPATIBLE_FAMILIES: ReadonlyArray<ReadonlySet<string>> = [
-  new Set(["slowed", "reverb", "sped", "lofi"]),
-  new Set(["acoustic", "unplugged", "live"]),
-];
-
 /**
  * Compares version markers on both sides:
  * - `0`: exact agreement (both original, or identical version set)
- * - negative penalty: both are variants within one compatible family (e.g. "slowed + reverb" vs "slowed")
- * - `null`: incompatible (original vs variant, or unrelated variants like remix vs acoustic)
+ * - negative penalty: narrowly compatible sub-variant (never crosses opposite speed edits like
+ *   `sped` vs `slowed`, nor merges distinct arrangements like `live acoustic` vs `live`)
+ * - `null`: incompatible (original vs variant, opposite speeds, or unrelated variants)
  */
 function versionPenalty(targetTitle: string, songTitle: string): number | null {
   const a = versionMarks(targetTitle);
   const b = versionMarks(songTitle);
   if (a === b) return 0;
   if (!a || !b) return null;
+
   const setA = new Set(a.split(" "));
   const setB = new Set(b.split(" "));
-  for (const family of COMPATIBLE_FAMILIES) {
-    const allInFamily = [...setA, ...setB].every((m) => family.has(m));
-    if (!allInFamily) continue;
-    const overlap = [...setA].some((m) => setB.has(m));
-    const acousticPair = (setA.has("acoustic") && setB.has("unplugged")) || (setA.has("unplugged") && setB.has("acoustic"));
-    if (overlap || acousticPair) return -15;
+
+  // Opposite speed directions must never match, even when both carry "reverb".
+  if (setA.has("sped") !== setB.has("sped") || setA.has("slowed") !== setB.has("slowed")) return null;
+
+  // Same speed direction differing only by optional "reverb" (e.g. "slowed + reverb" ↔ "slowed").
+  const symDiff = [...setA].filter((x) => !setB.has(x)).concat([...setB].filter((x) => !setA.has(x)));
+  if (symDiff.length === 1 && symDiff[0] === "reverb" && (setA.has("slowed") || setA.has("sped"))) {
+    return -35;
   }
+
+  // "unplugged" ↔ "unplugged + live" (MTV Unplugged Live) or "acoustic" ↔ "unplugged".
+  if ((a === "unplugged" && b === "live unplugged") || (a === "live unplugged" && b === "unplugged")) return -35;
+  if ((a === "acoustic" && b === "unplugged") || (a === "unplugged" && b === "acoustic")) return -35;
+
   return null;
 }
 
@@ -206,7 +215,7 @@ function wholeArtistKeys(artist: string): string[] {
   return [...new Set([full, withoutAnd].filter((s) => s.length >= 3))];
 }
 
-/** Space-separated normalized artist word tokens for boundary-safe containment ("pritam" inside "pritam chakraborty"). */
+/** Space-separated normalized artist word tokens for boundary-safe partial containment. */
 function artistWordTokens(artist: string): string[] {
   return normalizeTitle(foldStylized(foldLatin(stripChannelSuffix(artist))))
     .split(/\s+/)
@@ -278,19 +287,16 @@ function titleSimilarity(a: string, b: string): number {
   return best;
 }
 
-/** Returns true if a single artist key matches any key in the other side's normalized artist profile. */
-function oneArtistMatches(
+/** Returns exact/alias artist match quality (0 if not an exact/alias match). */
+function oneArtistExactMatches(
   wanted: string,
   creditedSet: ReadonlySet<string>,
   creditedNoThe: ReadonlySet<string>,
   creditedList: readonly string[],
-  creditedWords: ReadonlySet<string>,
 ): number {
   if (creditedSet.has(wanted)) return 1;
   const noThe = dropLeadingThe(wanted);
   if (creditedNoThe.has(noThe)) return 0.95;
-  // Whole-word containment: "pritam" matches "pritam chakraborty", "gue" matches "gue pequeno".
-  if (wanted.length >= 3 && !GENERIC_ARTIST_TOKENS.has(wanted) && creditedWords.has(wanted)) return 0.88;
   // High-similarity fuzzy match for minor spelling differences on longer artist names.
   if (wanted.length >= 5) {
     for (const c of creditedList) {
@@ -300,11 +306,24 @@ function oneArtistMatches(
   return 0;
 }
 
-/** Evaluates artist agreement between target and candidate; returns 0 when both name artists and none agree. */
-function artistMatchQuality(target: MatchTarget, song: Track): { matched: number; total: number; quality: number } {
+/**
+ * Evaluates artist agreement between target and candidate:
+ * - Strong matches: exact folded credit, leading-"the" stripped, featured crossover, whole unsplit
+ *   comma/slash name ("Tyler, The Creator", "AC/DC"), or >=0.86 Dice similarity on 5+ char names.
+ * - Partial single-word containment ("Pritam" ⊂ "Pritam Chakraborty", "Guè" ⊂ "Guè Pequeno"):
+ *   ONLY accepted when corroborated by the same album and tight duration (`partial: true`),
+ *   so distinct artists sharing one word ("Drake" / "Drake Bell", "Future" / "Future Islands",
+ *   "Nelly" / "Nelly Furtado") never match.
+ */
+function artistMatchQuality(
+  target: MatchTarget,
+  song: Track,
+  sameAlbum: boolean,
+  allowPartial: boolean,
+): { matched: number; total: number; quality: number; partial: boolean } {
   const wanted = artistNames(target.artist);
   const credited = artistNames(song.artist);
-  if (!wanted.length || !credited.length) return { matched: 0, total: wanted.length, quality: 0 };
+  if (!wanted.length || !credited.length) return { matched: 0, total: wanted.length, quality: 0, partial: false };
 
   const targetFeats = featuredArtistsInTitle(target.title);
   const songFeats = featuredArtistsInTitle(song.title);
@@ -314,28 +333,15 @@ function artistMatchQuality(target: MatchTarget, song: Track): { matched: number
 
   const creditedSet = new Set(allCredited);
   const creditedNoThe = new Set(allCredited.map(dropLeadingThe));
-  const creditedWords = new Set(artistWordTokens(song.artist));
-  const wantedWords = new Set(artistWordTokens(target.artist));
 
   let matched = 0;
   let qualitySum = 0;
 
   for (const w of allWanted) {
-    const q = oneArtistMatches(w, creditedSet, creditedNoThe, allCredited, creditedWords);
+    const q = oneArtistExactMatches(w, creditedSet, creditedNoThe, allCredited);
     if (q > 0) {
       matched++;
       qualitySum += q;
-    }
-  }
-
-  // Reverse whole-word containment (e.g. target "Pritam Chakraborty", candidate "Pritam").
-  if (matched === 0) {
-    for (const c of allCredited) {
-      if (c.length >= 3 && !GENERIC_ARTIST_TOKENS.has(c) && wantedWords.has(c)) {
-        matched = 1;
-        qualitySum = 0.88;
-        break;
-      }
     }
   }
 
@@ -352,7 +358,23 @@ function artistMatchQuality(target: MatchTarget, song: Track): { matched: number
     }
   }
 
-  return { matched, total: wanted.length, quality: matched ? qualitySum / matched : 0 };
+  if (matched > 0) {
+    return { matched, total: wanted.length, quality: qualitySum / matched, partial: false };
+  }
+
+  // Single-word containment requires same album corroboration (e.g. "Pritam" / "Pritam Chakraborty"
+  // on the same soundtrack) so unrelated artists sharing a first name never collide.
+  if (sameAlbum && allowPartial) {
+    const creditedWords = new Set(artistWordTokens(song.artist));
+    const wantedWords = new Set(artistWordTokens(target.artist));
+    const forward = allWanted.some((w) => w.length >= 3 && !GENERIC_ARTIST_TOKENS.has(w) && creditedWords.has(w));
+    const reverse = allCredited.some((c) => c.length >= 3 && !GENERIC_ARTIST_TOKENS.has(c) && wantedWords.has(c));
+    if (forward || reverse) {
+      return { matched: 1, total: wanted.length, quality: 0.45, partial: true };
+    }
+  }
+
+  return { matched: 0, total: wanted.length, quality: 0, partial: false };
 }
 
 /**
@@ -378,6 +400,14 @@ function stripArtistPrefixFromTitle(songTitle: string, target: MatchTarget, song
   return null;
 }
 
+/** Returns true when the candidate title names a non-song video (tutorial, reaction, lesson…) that the target did not ask for. */
+function hasUnwantedNonSongTag(targetTitle: string, songTitle: string): boolean {
+  const targetFolded = foldLatin(targetTitle);
+  const songFolded = foldLatin(songTitle);
+  if (!NON_SONG_VIDEO.test(songFolded)) return false;
+  return !NON_SONG_VIDEO.test(targetFolded);
+}
+
 /** The first language a title or album names ("Maari 2 [Telugu]", "(Hindi Version)"), or null. */
 export function languageOf(text: string): string | null {
   const folded = foldLatin(text).toLocaleLowerCase();
@@ -388,6 +418,7 @@ export function languageOf(text: string): string | null {
 export function matchScore(target: MatchTarget, song: Track, prefer = "", opts?: MatchOptions): number | null {
   const vPenalty = versionPenalty(target.title, song.title);
   if (vPenalty === null) return null;
+  if (hasUnwantedNonSongTag(target.title, song.title)) return null;
 
   const targetCore = titleWords(target.title);
   const candCore = titleWords(song.title);
@@ -416,9 +447,13 @@ export function matchScore(target: MatchTarget, song: Track, prefer = "", opts?:
 
   if (sim < MIN_TITLE_SIMILARITY) return null;
 
+  const sameAlbum = !!(target.album && song.album && titleWords(target.album) === titleWords(song.album));
+  const gap = target.duration && song.duration ? Math.abs(target.duration - song.duration) : null;
+
   const wanted = artistNames(target.artist);
   const credited = artistNames(song.artist);
-  const artistCheck = artistMatchQuality(target, song);
+  const allowPartial = !opts?.allowVideoFallback && (gap === null || gap <= 5);
+  const artistCheck = artistMatchQuality(target, song, sameAlbum, allowPartial);
 
   // Also check if a YouTube video's title contains the target artist ("Coldplay - Yellow") when the uploader channel differs.
   let titleCarriedArtist = false;
@@ -433,19 +468,21 @@ export function matchScore(target: MatchTarget, song: Track, prefer = "", opts?:
   // is exactly that, sung by someone else.
   if (wanted.length && credited.length && !artistCheck.matched && !titleCarriedArtist) return null;
 
-  const gap = target.duration && song.duration ? Math.abs(target.duration - song.duration) : null;
-  const strongMeta = sim >= 0.92 && (artistCheck.matched > 0 || titleCarriedArtist || !wanted.length || !credited.length);
-  const maxGap = opts?.allowVideoFallback && strongMeta
-    ? Math.max(30, Math.min(75, Math.round((target.duration || 0) * 0.25)))
-    : strongMeta
-      ? Math.max(20, Math.min(45, Math.round((target.duration || 0) * 0.12)))
-      : MAX_LENGTH_GAP;
+  // Keep length checks tight when the uploader isn't the artist or artist match is only partial.
+  const strongExactArtist = sim >= 0.92 && !artistCheck.partial && (artistCheck.matched > 0 || !wanted.length || !credited.length);
+  const maxGap = titleCarriedArtist || artistCheck.partial
+    ? MAX_LENGTH_GAP
+    : opts?.allowVideoFallback && strongExactArtist
+      ? Math.max(20, Math.min(45, Math.round((target.duration || 0) * 0.15)))
+      : strongExactArtist
+        ? Math.max(20, Math.min(45, Math.round((target.duration || 0) * 0.12)))
+        : MAX_LENGTH_GAP;
   if (gap !== null && gap > maxGap) return null;
 
   let score = sim * 100 + vPenalty;
   if (artistCheck.matched) {
     const ratio = artistCheck.total ? Math.min(1, artistCheck.matched / artistCheck.total) : 1;
-    score += 30 * artistCheck.quality + 10 * ratio;
+    score += 30 * artistCheck.quality + (artistCheck.partial ? 0 : 10 * ratio);
   } else if (titleCarriedArtist) {
     score += 18;
   }
@@ -456,7 +493,7 @@ export function matchScore(target: MatchTarget, song: Track, prefer = "", opts?:
     else if (gap > MAX_LENGTH_GAP) score -= opts?.allowVideoFallback ? 20 : 15;
   }
 
-  if (target.album && song.album && titleWords(target.album) === titleWords(song.album)) score += 10;
+  if (sameAlbum) score += 10;
   // The song's own words ("(Telugu)", an album "[Telugu]") beat the general preference.
   const lang = languageOf(`${target.title} ${target.album ?? ""}`) || prefer;
   if (lang) {
@@ -465,6 +502,10 @@ export function matchScore(target: MatchTarget, song: Track, prefer = "", opts?:
     else if (got) score -= 40;
   }
   if (opts?.allowVideoFallback) score -= 8;
+  // Partial artist matches and imperfect sub-version matches never count as a strong match.
+  if (artistCheck.partial || vPenalty < 0 || titleCarriedArtist) {
+    score = Math.min(score, IMPERFECT_MATCH_CAP);
+  }
   return score;
 }
 
