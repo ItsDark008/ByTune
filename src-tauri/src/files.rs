@@ -21,7 +21,7 @@ use tauri_plugin_opener::OpenerExt;
 
 use crate::AppState;
 
-const PLAYLIST_FILE_MAX: usize = 5 * 1024 * 1024;
+const PLAYLIST_FILE_MAX: usize = 15 * 1024 * 1024;
 const REPLAY_IMAGE_MAX: usize = 20 * 1024 * 1024;
 
 const KNOWN_AUDIO_EXTS: &[&str] = &[
@@ -448,22 +448,30 @@ pub async fn playlist_export(
     name: String,
     m3u8: String,
     json: String,
+    csv: Option<String>,
 ) -> Result<ExportResult, String> {
     crate::require_main_window(&window)?;
-    if m3u8.len() > PLAYLIST_FILE_MAX || json.len() > PLAYLIST_FILE_MAX {
+    if m3u8.len() > PLAYLIST_FILE_MAX
+        || json.len() > PLAYLIST_FILE_MAX
+        || csv.as_ref().map_or(false, |c| c.len() > PLAYLIST_FILE_MAX)
+    {
         return Err("Playlist too large to export".to_string());
     }
     let safe = sanitize_filename(&name, "playlist");
+    let has_csv = csv.is_some();
     let dialogs = app.clone();
     let chosen = tokio::task::spawn_blocking(move || {
-        dialogs
+        let mut dialog = dialogs
             .dialog()
             .file()
             .set_title("Export playlist")
             .set_file_name(format!("{safe}.m3u8"))
             .add_filter("Playlist (M3U8)", &["m3u8"])
-            .add_filter("ByTune playlist (JSON)", &["json"])
-            .blocking_save_file()
+            .add_filter("ByTune playlist (JSON)", &["json"]);
+        if has_csv {
+            dialog = dialog.add_filter("Playlist (CSV)", &["csv"]);
+        }
+        dialog.blocking_save_file()
     })
     .await
     .map_err(|e| e.to_string())?;
@@ -475,8 +483,11 @@ pub async fn playlist_export(
         });
     };
     let dest_str = chosen_name(&app, &file_path).await.to_string_lossy().into_owned();
-    let content = if dest_str.to_ascii_lowercase().ends_with(".json") {
+    let lower = dest_str.to_ascii_lowercase();
+    let content = if lower.ends_with(".json") {
         json
+    } else if lower.ends_with(".csv") {
+        csv.unwrap_or(m3u8)
     } else {
         m3u8
     };

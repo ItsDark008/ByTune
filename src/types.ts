@@ -211,6 +211,8 @@ export interface ImportSong {
   explicit?: boolean;
   /** Spotify's track id, when the song came from Spotify */
   spotifyId?: string;
+  /** Already-resolved YouTube Music track (e.g. from a YouTube playlist link or mixed M3U8/CSV/JSON file) */
+  matchedTrack?: Track;
 }
 
 /** A playlist from outside ByTune, as read: its songs, and how many the source lists. */

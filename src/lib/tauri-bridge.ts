@@ -390,8 +390,8 @@ export function createTauriApi(runtime?: InjectedRuntime): ByTuneApi {
     // Backup & Playlist export/import
     backupExport: () => sidecar("backup:export"),
     backupImport: () => sidecar("backup:import"),
-    playlistExport: (name: string, m3u8: string, json: string): Promise<{ path?: string; cancelled?: boolean }> =>
-      invoke("playlist_export", { name, m3u8, json }),
+    playlistExport: (name: string, m3u8: string, json: string, csv?: string): Promise<{ path?: string; cancelled?: boolean }> =>
+      invoke("playlist_export", { name, m3u8, json, csv: csv ?? null }),
     playlistImport: (): Promise<{ name: string; ext: string; text: string } | null> => invoke("playlist_import"),
 
     // Spotify & Apple Music
@@ -417,7 +417,8 @@ export function createTauriApi(runtime?: InjectedRuntime): ByTuneApi {
     spotifyDisconnect: (): Promise<SpotifyStatus> => sidecar("spotify:disconnect"),
     spotifyPlaylists: (): Promise<SpotifyPlaylistInfo[]> => sidecar("spotify:playlists"),
     spotifyPlaylist: (id: string): Promise<ImportedPlaylist> => sidecar("spotify:playlist", id),
-    matchSong: (song: ImportSong, prefer: string): Promise<Track | null> => sidecar("match:song", song, prefer),
+    matchSong: (song: ImportSong, prefer: string, force?: boolean): Promise<Track | null> =>
+      force ? sidecar("match:song", song, prefer, true) : sidecar("match:song", song, prefer),
 
     // Rooms
     roomCurrent: (): Promise<RoomView> => sidecar("room:current"),

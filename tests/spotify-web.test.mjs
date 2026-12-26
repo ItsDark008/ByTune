@@ -164,3 +164,33 @@ test("Canvas: canvaz-cache's protobuf, both ways, with the scan for renumbered f
   assert.equal(canvazClip(Uint8Array.from([0x0a, 0x01, 0x00]), uri), null, "the empty answer a logged-out token gets");
   assert.equal(canvazClip(Uint8Array.from(canvas(mine, uri).slice(0, 20)), uri), null, "truncated, without throwing");
 });
+
+test("parsePlaylistPage keeps LocalTrack items, skips Episodes, and reports raw read count for pagination", () => {
+  const page = parsePlaylistPage({
+    data: {
+      playlistV2: {
+        name: "My Mix",
+        content: {
+          totalCount: 150,
+          items: [
+            { itemV2: { data: { __typename: "Episode", name: "Podcast Ep", uri: "spotify:episode:123" } } },
+            {
+              itemV2: {
+                data: {
+                  __typename: "LocalTrack",
+                  name: "My Demo",
+                  artistName: "Indie Me",
+                  albumName: "Tape 1",
+                  localTrackDuration: { totalMilliseconds: 184000 },
+                },
+              },
+            },
+          ],
+        },
+      },
+    },
+  });
+  assert.equal(page.read, 2, "raw item count includes skipped episodes so pagination advances cleanly");
+  assert.equal(page.total, 150);
+  assert.deepEqual(page.songs, [{ title: "My Demo", artist: "Indie Me", album: "Tape 1", duration: 184 }]);
+});

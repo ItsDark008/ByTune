@@ -20,7 +20,7 @@ import * as music from "./music-service";
 import * as persist from "./persist";
 import { openSecret, sealSecret } from "./secrets";
 import * as web from "./spotify-web";
-import { MATCH_LANGUAGES, bestMatch, searchQueries } from "../../src/shared/track-match";
+import { MATCH_LANGUAGES, bestMatch, extendedSearchQueries, matchScore, searchQueries } from "../../src/shared/track-match";
 import type { ImportedPlaylist, ImportSong, SpotifyPlaylistInfo, SpotifyStatus, Track } from "../../src/types";
 
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
@@ -123,34 +123,49 @@ function readPlayer(): Promise<Player> {
 const known = (): Player | null => player ?? saved().player ?? null;
 const hashOf = (op: Operation): string => known()?.hashes[op] ?? KNOWN_HASHES[op];
 
-/** One web player query. A retired hash rereads the script once; 401 is the session's to handle. */
-async function query(op: Operation, variables: Record<string, unknown>, token: string, retried = false): Promise<unknown> {
+const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+
+/** One web player query. A retired hash rereads the script once; 429/5xx retry briefly; 401 is the session's to handle. */
+async function query(op: Operation, variables: Record<string, unknown>, token: string, retried = false, attempt = 0): Promise<unknown> {
   const res = await get(PATHFINDER, {
     method: "POST",
     headers: { Authorization: `Bearer ${token}`, Accept: "application/json", "Content-Type": "application/json;charset=UTF-8", "App-Platform": "WebPlayer" },
     body: JSON.stringify({ variables, operationName: op, extensions: { persistedQuery: { version: 1, sha256Hash: hashOf(op) } } }),
   });
   if (res.status === 401) throw new SpotifySessionError(EXPIRED);
-  if (res.status === 408 || res.status === 429 || res.status >= 500) throw new SpotifyNetworkError(OFFLINE);
+  if (res.status === 408 || res.status === 429 || res.status >= 500) {
+    if (attempt < 2) {
+      const retryAfter = Number(res.headers.get("retry-after"));
+      const delay = Number.isFinite(retryAfter) && retryAfter > 0 ? Math.min(retryAfter * 1000, 5000) : 500 * (attempt + 1);
+      await sleep(delay);
+      return query(op, variables, token, retried, attempt + 1);
+    }
+    throw new SpotifyNetworkError(OFFLINE);
+  }
   const body = (await res.json().catch(() => null)) as { errors?: { message?: string }[]; data?: unknown } | null;
   if (!retried && body?.errors?.some((e) => /PersistedQueryNotFound/i.test(e?.message ?? ""))) {
     await readPlayer();
-    return query(op, variables, token, true);
+    return query(op, variables, token, true, attempt);
   }
   if (!res.ok || !body?.data) throw new web.SpotifyFormatError(`Spotify's ${op} answered ${res.status}`);
   return body;
 }
 
 /** Every page of a playlist (or Liked Songs), 100 at a time, up to YouTube's playlist maximum. */
-async function allSongs(read: (offset: number) => Promise<ImportedPlaylist>): Promise<ImportedPlaylist> {
+async function allSongs(read: (offset: number) => Promise<ImportedPlaylist & { read?: number }>): Promise<ImportedPlaylist> {
   const first = await read(0);
   const songs = [...first.songs];
-  for (let offset = 100; offset < Math.min(first.total, MAX_SONGS); offset += 100) {
+  const target = Math.min(first.total, MAX_SONGS);
+  let offset = first.read ?? first.songs.length;
+  while (offset > 0 && offset < target && songs.length < MAX_SONGS) {
     const page = await read(offset);
-    if (!page.songs.length) break;
+    const step = page.read ?? page.songs.length;
+    if (!step) break;
     songs.push(...page.songs);
+    offset += step;
   }
-  return { ...first, songs: songs.slice(0, MAX_SONGS) };
+  const { read: _read, ...rest } = first;
+  return { ...rest, songs: songs.slice(0, MAX_SONGS) };
 }
 
 const readPlaylist = (id: string, token: string) =>
@@ -175,13 +190,26 @@ export async function publicPlaylist(link: string): Promise<ImportedPlaylist> {
   if (!res.ok) throw new Error(`Spotify didn't answer (HTTP ${res.status}). Try again in a moment.`);
   const { token, ...embed } = web.parseEmbedPage(await res.text());
   // The embed lists only the first 100 songs, without albums or covers; the web player's
-  // query, with the token the embed hands out, has all of them.
+  // query, with the token the embed hands out (or the listener's own connected session as
+  // fallback), has all of them.
   if (token) {
     try {
       const full = await readPlaylist(id, token);
-      return { ...embed, songs: full.songs, total: full.total };
+      if (full.songs.length >= embed.songs.length) {
+        return { ...embed, songs: full.songs, total: full.total };
+      }
     } catch (err) {
-      console.warn("[bytune] spotify: reading the whole playlist failed, keeping the embed's songs:", err instanceof Error ? err.message : err);
+      console.warn("[bytune] spotify: anonymous full-playlist read failed:", err instanceof Error ? err.message : err);
+    }
+  }
+  if (account().cookie) {
+    try {
+      const full = await signedIn((userTok) => readPlaylist(id, userTok));
+      if (full.songs.length >= embed.songs.length) {
+        return { ...embed, songs: full.songs, total: full.total };
+      }
+    } catch (err) {
+      console.warn("[bytune] spotify: signed-in full-playlist fallback failed, keeping the embed's songs:", err instanceof Error ? err.message : err);
     }
   }
   return embed;
@@ -406,8 +434,12 @@ interface Remembered {
   at: number;
 }
 const FOUND_MS = 30 * 86_400_000;
-const MISSED_MS = 86_400_000;
-const MAX_REMEMBERED = 5000;
+const MISSED_MS = 3_600_000;
+const MAX_REMEMBERED = 15_000;
+/** Bumped whenever the matching algorithm upgrades so stale cached misses are re-checked. */
+const MATCH_CACHE_VERSION = "v2";
+/** High-confidence song score threshold that stops extra fallback searches immediately. */
+const STRONG_MATCH_SCORE = 130;
 let matches: Record<string, Remembered> | null = null;
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
 const matching = new Map<string, Promise<Track | null>>();
@@ -439,25 +471,89 @@ async function slot<T>(run: () => Promise<T>): Promise<T> {
   }
 }
 
-/** The YouTube Music song a song from elsewhere is, or null; remembered for a month (a miss for a day). */
-export async function matchSong(song: ImportSong, prefer: string): Promise<Track | null> {
+/** Hard cap on YouTube Music search requests per song so missing tracks cannot trigger rate limits. */
+const MAX_MATCH_SEARCHES = 4;
+
+/** Runs one YTM search (`music.searchPage` already handles transient retries internally). */
+async function searchCandidates(q: string, filter: "songs" | "all" | "videos"): Promise<Track[]> {
+  const { rows } = await music.searchPage(q, filter);
+  return rows.flatMap((r) => (r.kind === "track" || r.kind === "top" ? [r.song] : []));
+}
+
+/**
+ * Multi-stage YouTube Music track matcher (capped at 4 searches per song):
+ *  1. Songs filter with primary + best fallback query (secondary artist / album / folded / bare title),
+ *     short-circuiting immediately when a high-confidence match lands.
+ *  2. "All" filter fallback (Top Result + Songs + Videos) for tracks missing from the Songs shelf.
+ *  3. "Videos" filter fallback for tracks only published as official videos or topic uploads.
+ * Remembered for a month (misses for an hour); `force = true` bypasses the cache.
+ * Any network/search error while no match was found is rethrown and never cached as "not found".
+ */
+export async function matchSong(song: ImportSong, prefer: string, force = false): Promise<Track | null> {
   const lang = (MATCH_LANGUAGES as readonly string[]).includes(prefer) ? prefer : "";
-  const key = `${song.spotifyId ? `sp:${song.spotifyId}` : `t:${song.title}|${song.artist}|${song.duration}`.toLowerCase()}|${lang}`;
+  const key = `${MATCH_CACHE_VERSION}:${song.spotifyId ? `sp:${song.spotifyId}` : `t:${song.title}|${song.artist}|${song.duration}`.toLowerCase()}|${lang}`;
   matches ??= (persist.readData(MATCHES) as Record<string, Remembered> | null) ?? {};
   const hit = matches[key];
-  if (hit && Date.now() - hit.at < (hit.t ? FOUND_MS : MISSED_MS)) return hit.t;
+  if (!force && hit && Date.now() - hit.at < (hit.t ? FOUND_MS : MISSED_MS)) return hit.t;
   // Two pages asking for the same song share one search.
   const running = matching.get(key);
   if (running) return running;
   const search = slot(async () => {
-    let found: Track | null = null;
-    for (const q of searchQueries(song)) {
-      const { rows } = await music.searchPage(q, "songs");
-      found = bestMatch(song, rows.flatMap((r) => (r.kind === "track" || r.kind === "top" ? [r.song] : [])), lang);
-      if (found) break;
+    let best: Track | null = null;
+    let bestSc = -Infinity;
+    let lastError: unknown = null;
+    let used = 0;
+
+    const consider = (candidates: Track[], allowVideoFallback = false): boolean => {
+      const opts = allowVideoFallback ? { allowVideoFallback: true } : undefined;
+      const cand = bestMatch(song, candidates, lang, opts);
+      if (!cand) return false;
+      const sc = matchScore(song, cand, lang, opts) ?? -Infinity;
+      if (sc > bestSc) {
+        best = cand;
+        bestSc = sc;
+      }
+      return !allowVideoFallback && bestSc >= STRONG_MATCH_SCORE;
+    };
+
+    const runSearch = async (q: string, filter: "songs" | "all" | "videos", allowVideoFallback: boolean): Promise<boolean> => {
+      if (used >= MAX_MATCH_SEARCHES) return false;
+      used++;
+      try {
+        const candidates = await searchCandidates(q, filter);
+        return consider(candidates, allowVideoFallback);
+      } catch (err) {
+        lastError = err;
+        return false;
+      }
+    };
+
+    const primary = searchQueries(song);
+    const extended = extendedSearchQueries(song);
+    // Always keep both primary queries (title+artist and title-only, matching `main`) plus the top
+    // extended query (secondary artist / album / folded) on "songs", leaving budget for "all"
+    // (which includes songs and videos) while strictly capping total requests at 4.
+    const songQueries = [...new Set([primary[0], primary[1], extended[0]].filter((q): q is string => !!q))];
+
+    // Stage 1: YouTube Music "songs" catalogue search.
+    for (const q of songQueries) {
+      if (await runSearch(q, "songs", false)) break;
     }
-    remember(key, found);
-    return found;
+
+    // Stage 2: "all" filter fallback (Top Result + Songs + Videos).
+    if (!best && primary[0]) {
+      await runSearch(primary[0], "all", true);
+    }
+
+    // Stage 3: "videos" filter fallback when budget remains (e.g. no extended query).
+    if (!best && primary[0]) {
+      await runSearch(primary[0], "videos", true);
+    }
+
+    // Never cache a miss when any search errored — surface the failure so the listener can retry.
+    if (!best && lastError) throw lastError;
+    remember(key, best);
+    return best;
   }).finally(() => matching.delete(key));
   matching.set(key, search);
   return search;

@@ -848,7 +848,7 @@ export function createIosBackendHost(opts: IosBackendHostOptions) {
       case "apple:playlist":
         return s.appleMusic.applePlaylist(strArg(params[0]));
       case "match:song":
-        return s.spotify.matchSong(params[0] as never, strArg(params[1]));
+        return s.spotify.matchSong(params[0] as never, strArg(params[1]), params[2] === true);
 
       // Rooms
       case "room:current":

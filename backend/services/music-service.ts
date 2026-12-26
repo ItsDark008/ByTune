@@ -23,7 +23,7 @@ import { largestThumbUrl, upgradeThumb } from "../../src/shared/artwork";
 import { getPoToken, invalidatePoToken } from "./po-token";
 import { DEFAULT_MARKET, rejectsMarket, resolveMarket, type ResolvedMarket } from "./market";
 import { resolveRecentRelease, youtubeReleaseDate } from "./artist-release";
-import { SEARCH_FILTER_PARAMS, callBrowse, callBrowseContinuation, callSearch, callSearchContinuation, callSearchSuggestions, callTrackLyrics, parseArtistPage, parseChartsShelves, pageCredit, parseMoodCovers, parseMoodPage, parseMoods, parsePodcastEpisodes, parsePodcastPage, parsePodcastShelves, parsePlaylistContinuation, parsePlaylistShelf, parseQueueCredits, parseRadioPage, parseRemotePlaylistPage, parseReleasePage, parseSearchPage, parseSearchSuggestions } from "../../src/shared/ytm";
+import { SEARCH_FILTER_PARAMS, callBrowse, callBrowseContinuation, callSearch, callSearchContinuation, callSearchSuggestions, callTrackLyrics, parseArtistPage, parseChartsShelves, pageCredit, parseMoodCovers, parseMoodPage, parseMoods, parsePodcastEpisodes, parsePodcastPage, parsePodcastShelves, parsePlaylistContinuation, parsePlaylistShelf, parseQueueCredits, parseRadioPage, parseRemotePlaylistPage, parseReleasePage, parseSearchPage, parseSearchSuggestions, playlistBrowseId } from "../../src/shared/ytm";
 import type { Credits, ParsedSong } from "../../src/shared/ytm";
 import type { MoodEntry } from "../../src/shared/moods";
 import type {
@@ -751,7 +751,7 @@ export async function getAlbum(albumId: string): Promise<{ album: Album; tracks:
  */
 export async function getPlaylistPage(playlistId: string): Promise<RemotePlaylistPage> {
   const yt = await getYT();
-  const id = /^VL|^PL|^OLAK5uy/.test(playlistId) ? playlistId : `VL${playlistId}`;
+  const id = playlistBrowseId(playlistId);
   const response = await withRetry(() => callBrowse(yt, id));
   const more = await restOfShelf(yt, parsePlaylistShelf(response)?.continuation ?? null, pageCredit(response));
   return parseRemotePlaylistPage(response, id, more);

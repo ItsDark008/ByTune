@@ -5,14 +5,15 @@
  * the playlist's own numbered track rows.
  */
 import { useEffect, useState } from "react";
-import { MoreHorizontal, Play, Shuffle } from "lucide-react";
+import { FileDown, MoreHorizontal, Play, Plus, Shuffle } from "lucide-react";
 import { ErrorState, HeroSkeleton, ListSkeleton, TrackRow } from "../components/primitives";
 import { HERO_PILL, HERO_ROUND, PlaylistHero } from "../components/PlaylistHero";
 import { trackMenuItems } from "../lib/trackActions";
 import { downloadAll } from "../lib/downloads";
-import { copyLink, youtubePlaylistLink } from "../lib/playlistShare";
+import { copyLink, exportPlaylist, youtubePlaylistLink } from "../lib/playlistShare";
 import { useDrag } from "../lib/dnd";
 import { pageColors, useArtworkPalette } from "../lib/palette";
+import { useLibrary } from "../stores/library";
 import { usePlayer, useTrackPlayback } from "../stores/player";
 import { useUI } from "../stores/ui";
 import type { RemotePlaylistPage, Track } from "../types";
@@ -128,6 +129,17 @@ export function RemotePlaylistView({ playlistId }: { playlistId: string }) {
                   toast("Playlist added to queue");
                 },
               },
+              {
+                label: "Save to library",
+                icon: Plus,
+                disabled: !tracks.length,
+                action: () => {
+                  const saved = useLibrary.getState().importPlaylist(page.title, tracks);
+                  toast(`Saved “${saved.name}” to your library`, "success");
+                  useUI.getState().navigate({ name: "playlist", param: saved.id });
+                },
+              },
+              { label: "Export playlist", icon: FileDown, disabled: !tracks.length, action: () => void exportPlaylist(page.title, tracks) },
               { label: "Download all", action: () => downloadAll(tracks, "this playlist") },
               { label: "Copy link", action: () => copyLink(youtubePlaylistLink(playlistId)) },
             ])

@@ -346,7 +346,8 @@ function createDevPreviewApi(platform: string): ByTuneApi {
     spotifyDisconnect: (): Promise<SpotifyStatus> => rpc("spotify:disconnect"),
     spotifyPlaylists: (): Promise<SpotifyPlaylistInfo[]> => rpc("spotify:playlists"),
     spotifyPlaylist: (id: string): Promise<ImportedPlaylist> => rpc("spotify:playlist", id),
-    matchSong: (song: ImportSong, prefer: string): Promise<Track | null> => rpc("match:song", song, prefer),
+    matchSong: (song: ImportSong, prefer: string, force?: boolean): Promise<Track | null> =>
+      force ? rpc("match:song", song, prefer, true) : rpc("match:song", song, prefer),
 
     // Rooms
     roomCurrent: (): Promise<RoomView> => rpc("room:current"),
