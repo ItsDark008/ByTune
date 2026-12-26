@@ -8,14 +8,14 @@
 YouTube Music and your local library in one lightweight app, with word-synced lyrics, Rooms, Discord Rich Presence, and zero ads.
 
 <p>
-  <a href="https://github.com/ItsDark008/ByTune/releases/latest">
-    <img src="https://img.shields.io/github/v/release/ItsDark008/ByTune?style=for-the-badge&label=release&color=e11d48&labelColor=18181b" alt="Latest release" />
+  <a href="https://github.com/TaxPhobiaDevs/ByTune/releases/latest">
+    <img src="https://img.shields.io/github/v/release/TaxPhobiaDevs/ByTune?style=for-the-badge&label=release&color=e11d48&labelColor=18181b" alt="Latest release" />
   </a>
-  <a href="https://github.com/ItsDark008/ByTune/actions/workflows/release.yml">
-    <img src="https://img.shields.io/github/actions/workflow/status/ItsDark008/ByTune/release.yml?branch=main&style=for-the-badge&label=build&labelColor=18181b" alt="Build status" />
+  <a href="https://github.com/TaxPhobiaDevs/ByTune/actions/workflows/release.yml">
+    <img src="https://img.shields.io/github/actions/workflow/status/TaxPhobiaDevs/ByTune/release.yml?branch=main&style=for-the-badge&label=build&labelColor=18181b" alt="Build status" />
   </a>
-  <a href="https://github.com/ItsDark008/ByTune/releases">
-    <img src="https://img.shields.io/github/downloads/ItsDark008/ByTune/total?style=for-the-badge&label=downloads&color=e11d48&labelColor=18181b" alt="Downloads" />
+  <a href="https://github.com/TaxPhobiaDevs/ByTune/releases">
+    <img src="https://img.shields.io/github/downloads/TaxPhobiaDevs/ByTune/total?style=for-the-badge&label=downloads&color=e11d48&labelColor=18181b" alt="Downloads" />
   </a>
   <a href="#installation">
     <img src="https://img.shields.io/badge/Windows_10%2F11_x64-0078D6?style=for-the-badge&logo=windows11&logoColor=white" alt="Windows 10/11 x64" />
@@ -23,12 +23,12 @@ YouTube Music and your local library in one lightweight app, with word-synced ly
     <img src="https://img.shields.io/badge/Android_8%2B-3DDC84?style=for-the-badge&logo=android&logoColor=black" alt="Android 8 or later" />
   </a>
   <a href="LICENSE">
-    <img src="https://img.shields.io/github/license/ItsDark008/ByTune?style=for-the-badge&color=27272a&labelColor=18181b" alt="GPL-3.0 License" />
+    <img src="https://img.shields.io/github/license/TaxPhobiaDevs/ByTune?style=for-the-badge&color=27272a&labelColor=18181b" alt="GPL-3.0 License" />
   </a>
 </p>
 
 <p>
-  <a href="https://github.com/ItsDark008/ByTune/releases/latest"><strong>Download Latest</strong></a> ·
+  <a href="https://github.com/TaxPhobiaDevs/ByTune/releases/latest"><strong>Download Latest</strong></a> ·
   <a href="#features">Features</a> ·
   <a href="#screenshots">Screenshots</a> ·
   <a href="#installation">Installation</a> ·
@@ -125,7 +125,7 @@ YouTube Music and your local library in one lightweight app, with word-synced ly
 
 ## Installation
 
-Download the latest version from **[GitHub Releases](https://github.com/ItsDark008/ByTune/releases/latest)**:
+Download the latest version from **[GitHub Releases](https://github.com/TaxPhobiaDevs/ByTune/releases/latest)**:
 
 | Installer | Notes |
 | --- | --- |
@@ -165,7 +165,7 @@ Rust Core (src-tauri/src/)
   ├─ discord_rpc    native Windows named-pipe Discord Rich Presence & Room invites
   ├─ files          localart:// protocol, native dialogs & OS file opener
   ├─ deeplink       bytune:// OAuth & Room invite deep links
-  └─ updater        signed GitHub Releases auto-updater (ItsDark008/ByTune)
+  └─ updater        signed GitHub Releases auto-updater (TaxPhobiaDevs/ByTune)
         │  NDJSON-RPC over stdio
 Node 24 SEA Sidecar (backend/entry.ts + backend/services/)
   ├─ music-service  youtubei.js (InnerTube), BotGuard PO tokens, 13 lyric sources
@@ -190,7 +190,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for deeper technical details.
 ### Quick Start
 
 ```bash
-git clone https://github.com/ItsDark008/ByTune.git
+git clone https://github.com/TaxPhobiaDevs/ByTune.git
 cd ByTune
 npm install
 npm run dev
@@ -247,7 +247,7 @@ ByTune collects **no telemetry or analytics**. Your library and listening histor
 ## Credits & License
 
 - **Upstream project:** [rishiteja21/ByTune](https://github.com/rishiteja21/ByTune) — Copyright © 2026 Rishiteja Thabeti and contributors.
-- **Tauri v2 fork:** maintained at [ItsDark008/ByTune](https://github.com/ItsDark008/ByTune).
+- **Tauri v2 fork:** maintained at [TaxPhobiaDevs/ByTune](https://github.com/TaxPhobiaDevs/ByTune).
 - **License:** **GNU General Public License v3.0** — see [LICENSE](LICENSE) and [NOTICE](NOTICE).
 
 <sub>ByTune is not affiliated with or endorsed by YouTube, Google, Spotify, Apple, or Discord.</sub>

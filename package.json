@@ -5,13 +5,13 @@
   "version": "1.7.1",
   "author": "ByTune",
   "description": "ByTune — Tauri v2 desktop music player for Windows and Linux",
-  "homepage": "https://github.com/ItsDark008/ByTune#readme",
+  "homepage": "https://github.com/TaxPhobiaDevs/ByTune#readme",
   "repository": {
     "type": "git",
-    "url": "https://github.com/ItsDark008/ByTune.git"
+    "url": "https://github.com/TaxPhobiaDevs/ByTune.git"
   },
   "bugs": {
-    "url": "https://github.com/ItsDark008/ByTune/issues"
+    "url": "https://github.com/TaxPhobiaDevs/ByTune/issues"
   },
   "license": "GPL-3.0-only",
   "imports": {
