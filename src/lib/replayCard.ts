@@ -243,7 +243,7 @@ export async function renderReplayCard(input: ReplayCardInput): Promise<Blob> {
 
     // ---- header: the Ritmo mark, and what this card is ----
     if (logo) ctx.drawImage(logo, PAD, 92, 56 * (1700 / 1994), 56);
-    if (wordmark) ctx.drawImage(wordmark, PAD + 64, 100, 40 * (1891 / 493), 40);
+    if (wordmark) ctx.drawImage(wordmark, PAD + 64, 100, 40 * (1456 / 493), 40);
     ctx.textAlign = "right";
     ctx.fillStyle = "#fff";
     ctx.font = `800 30px ${display}`;

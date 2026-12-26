@@ -50,9 +50,9 @@ function boot({ search = "", target = true, visible = true, reduce = false } = {
   // Where things sit (jsdom does no layout): the intro centred, the top bar's logo top left.
   const rects = new Map([
     [".intro-tile", { left: 500, top: 400, width: 96, height: 96 }],
-    [".intro-word svg", { left: 633, top: 413, width: 268.5, height: 70 }],
+    [".intro-word svg", { left: 633, top: 413, width: 206.7, height: 70 }],
     [".to-mark", { left: 20, top: 14, width: 23.87, height: 28 }],
-    [".to-word", { left: 51.87, top: 18.5, width: 72.88, height: 19 }],
+    [".to-word", { left: 51.87, top: 18.5, width: 56.11, height: 19 }],
   ]);
   w.Element.prototype.getBoundingClientRect = function () {
     for (const [sel, r] of rects) if (this.matches(sel)) return { ...r, right: r.left + r.width, bottom: r.top + r.height };
@@ -132,12 +132,12 @@ test("its markup: the tile with the light's canvas and the mark, then the wordma
     assert.ok(doc.querySelector("#intro .intro-lockup > .intro-tile > canvas.intro-light[data-size]"));
     assert.ok(doc.querySelector("#intro .intro-lockup > .intro-tile > svg.intro-mark"));
     const letters = [...doc.querySelectorAll("#intro .intro-lockup > .intro-word svg path.intro-l")];
-    assert.equal(letters.length, 6, "B y T u n e");
+    assert.equal(letters.length, 5, "R i t m o");
     const order = letters.map((l) => Number(/--i:\s*(\d+)/.exec(l.getAttribute("style"))[1]));
-    assert.deepEqual(order, [0, 1, 2, 3, 4, 5]);
+    assert.deepEqual(order, [0, 1, 2, 3, 4]);
     const starts = letters.map((l) => Number(/^M(\d+)/.exec(l.getAttribute("d"))[1]));
     assert.deepEqual([...starts].sort((a, b) => a - b), starts, "each letter starts right of the one before");
-    // A letter drawn with holes (the B's two counters) fills even-odd, as in the app's wordmark; otherwise the holes fill in.
+    // A letter drawn with holes (the R's counter, or the i's dot) fills even-odd, as in the app's wordmark; otherwise the holes fill in.
     const holed = letters.filter((l) => l.getAttribute("d").match(/M/g).length > 1);
     assert.ok(holed.length >= 1);
     for (const l of holed) assert.equal(l.getAttribute("fill-rule"), "evenodd", `--i ${l.style.getPropertyValue("--i")} keeps its holes`);
@@ -178,8 +178,8 @@ test("the light show keeps the brand kit's own clock and tracks", () => {
       else assert.ok(Math.abs(got[key] - v) < 1e-5, `${key} at ${t}s: ${got[key]} for the brand's ${v}`);
     }
   }
-  // Each head's track (Upper, Lower, Left): its length, and where its piece's outline begins.
-  assert.deepEqual(Array.from(TRACKS, (tr) => [Math.round(tr.length), Math.round(tr.l0)]), [[3554, 235], [3064, 270], [2711, 244]]);
+  // Each head's track (body, wedge, needle): its length, and where its piece's outline begins.
+  assert.deepEqual(Array.from(TRACKS, (tr) => [Math.round(tr.length), Math.round(tr.l0)]), [[5063, 59], [2679, 520], [4529, 148]]);
 });
 
 test("public/intro.js lights the mark in a worker on the intro's canvas, at the screen's pixels", () => {

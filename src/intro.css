@@ -86,7 +86,7 @@ html.intro:not(.intro-wait) #intro {
 .intro-lockup {
   --tile: clamp(44px, min(18vw, 18vh), 96px);
   --gap: calc(var(--tile) * 0.3854);
-  --word: calc(var(--tile) * 2.7969);
+  --word: calc(var(--tile) * 2.1536);
   display: flex;
   align-items: center;
   max-width: 100%;
