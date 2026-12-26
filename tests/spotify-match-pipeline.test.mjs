@@ -204,3 +204,28 @@ test("network errors during matching are rethrown (never cached as not found) an
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("title-only search still runs within the 4-search cap even when album or second artist is present", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bytune-sptitle-"));
+  const seen = [];
+  const searchPage = async (q, filter) => {
+    seen.push(`${filter}:${q}`);
+    if (filter === "songs" && q === "Srivalli") {
+      return {
+        rows: [{ kind: "track", song: { id: "vidSrivalli", title: "Srivalli", artist: "Devi Sri Prasad", album: "Pushpa", duration: 224, thumb: "" } }],
+        continuation: null,
+      };
+    }
+    return { rows: [], continuation: null };
+  };
+
+  const { spotify, disk } = loadSpotify(dir, searchPage);
+  try {
+    const hit = await spotify.matchSong({ title: "Srivalli", artist: "Devi Sri Prasad", album: "Pushpa", duration: 224 }, "");
+    assert.equal(hit?.id, "vidSrivalli", "finds song via title-only query even when an album is present");
+    assert.deepEqual(seen, ["songs:Srivalli Devi Sri Prasad", "songs:Srivalli"], "found on the 2nd search, matching main");
+  } finally {
+    await disk.drainWrites();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

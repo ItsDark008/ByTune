@@ -530,21 +530,22 @@ export async function matchSong(song: ImportSong, prefer: string, force = false)
 
     const primary = searchQueries(song);
     const extended = extendedSearchQueries(song);
-    // At most 2 "songs" queries (primary, then best secondary/album/folded query or bare title),
-    // leaving budget for "all" and "videos" fallbacks while capping total requests at 4.
-    const songQueries = [...new Set([primary[0], extended[0] ?? primary[1]].filter((q): q is string => !!q))];
+    // Always keep both primary queries (title+artist and title-only, matching `main`) plus the top
+    // extended query (secondary artist / album / folded) on "songs", leaving budget for "all"
+    // (which includes songs and videos) while strictly capping total requests at 4.
+    const songQueries = [...new Set([primary[0], primary[1], extended[0]].filter((q): q is string => !!q))];
 
     // Stage 1: YouTube Music "songs" catalogue search.
     for (const q of songQueries) {
       if (await runSearch(q, "songs", false)) break;
     }
 
-    // Stage 2: "all" filter fallback (catches Top Result & hybrid shelves missed by the Songs tab).
+    // Stage 2: "all" filter fallback (Top Result + Songs + Videos).
     if (!best && primary[0]) {
       await runSearch(primary[0], "all", true);
     }
 
-    // Stage 3: "videos" filter fallback (catches Official Audio/Music Video/Topic uploads).
+    // Stage 3: "videos" filter fallback when budget remains (e.g. no extended query).
     if (!best && primary[0]) {
       await runSearch(primary[0], "videos", true);
     }

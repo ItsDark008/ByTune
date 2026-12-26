@@ -281,15 +281,16 @@ function MissingSongs({ playlist }: { playlist: Playlist }) {
     if (retryingAll || !missing.length) return;
     setRetryingAll(true);
     const snapshot = [...missing];
-    let resolved = 0;
+    const foundByIndex: Array<Track | null> = new Array(snapshot.length).fill(null);
     let cursor = 0;
     try {
       const bridge = requireBridge();
       const worker = async (): Promise<void> => {
         while (cursor < snapshot.length) {
-          const song = snapshot[cursor++];
+          const idx = cursor++;
+          const song = snapshot[idx];
           try {
-            const track = await bridge.matchSong(
+            foundByIndex[idx] = await bridge.matchSong(
               {
                 title: song.title,
                 artist: song.artist,
@@ -300,19 +301,24 @@ function MissingSongs({ playlist }: { playlist: Playlist }) {
               prefer,
               true,
             );
-            if (track) {
-              useLibrary.getState().addToPlaylist(playlist.id, track);
-              const now = useLibrary.getState().playlists.find((p) => p.id === playlist.id)?.missing ?? [];
-              const at = now.findIndex((m) => m.title === song.title && m.artist === song.artist);
-              if (at >= 0) useLibrary.getState().dropMissing(playlist.id, at);
-              resolved++;
-            }
           } catch {
             // keep remaining songs on the missing list
           }
         }
       };
       await Promise.all(Array.from({ length: Math.min(4, snapshot.length) }, () => worker()));
+      // Commit matches in original missing-list order rather than worker completion order.
+      let resolved = 0;
+      for (let idx = 0; idx < snapshot.length; idx++) {
+        const track = foundByIndex[idx];
+        if (!track) continue;
+        const song = snapshot[idx];
+        useLibrary.getState().addToPlaylist(playlist.id, track);
+        const now = useLibrary.getState().playlists.find((p) => p.id === playlist.id)?.missing ?? [];
+        const at = now.findIndex((m) => m.title === song.title && m.artist === song.artist);
+        if (at >= 0) useLibrary.getState().dropMissing(playlist.id, at);
+        resolved++;
+      }
       ui.toast(
         resolved > 0
           ? `Found ${resolved} of ${snapshot.length} missing ${snapshot.length === 1 ? "song" : "songs"}`

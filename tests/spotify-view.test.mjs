@@ -30,6 +30,7 @@ const { outputFiles } = await build({
     contents: [
       `export { SpotifyView } from "./src/views/SpotifyView";`,
       `export { MatchedPlaylistView } from "./src/views/MatchedPlaylistView";`,
+      `export { PlaylistView } from "./src/views/PlaylistView";`,
       `export { MySpaceView } from "./src/views/MySpaceView";`,
       `export { AppleMusicView } from "./src/views/AppleMusicView";`,
       `export { useSpotify } from "./src/lib/spotify";`,
@@ -47,7 +48,7 @@ const { outputFiles } = await build({
 });
 const module = { exports: {} };
 new Function("require", "module", "exports", outputFiles[0].text)(require, module, module.exports);
-const { SpotifyView, MatchedPlaylistView, MySpaceView, AppleMusicView, useSpotify, importFromText, useUI, usePlayer, useLibrary } = module.exports;
+const { SpotifyView, MatchedPlaylistView, PlaylistView, MySpaceView, AppleMusicView, useSpotify, importFromText, useUI, usePlayer, useLibrary } = module.exports;
 
 globalThis.ResizeObserver = class {
   observe() {}
@@ -372,6 +373,51 @@ test("MatchedPlaylistView supports inline Find manual picking, Retry unmatched w
     assert.ok(calls.some(([t, f]) => t === "Missing Song" && f === true), "retry calls matchSong with force=true");
     assert.match(hero.textContent, /2 of 2 songs found on YouTube Music\./);
   } finally {
+    useUI.setState({ dialog: null, contextMenu: null });
+    await h.close();
+  }
+});
+
+test("PlaylistView Retry all runs searches in parallel but saves matched songs in original missing-list order", async () => {
+  const pl = {
+    id: "pl-retry-order",
+    name: "Spotify Extra",
+    tracks: [],
+    createdAt: 1,
+    missing: [
+      { title: "First", artist: "A", duration: 200 },
+      { title: "Second", artist: "B", duration: 200 },
+      { title: "Third", artist: "C", duration: 200 },
+      { title: "Fourth", artist: "D", duration: 200 },
+    ],
+  };
+  useLibrary.setState({ playlists: [pl] });
+  // Resolve in reverse completion order (Fourth finishes first, First finishes last).
+  const delays = { First: 70, Second: 45, Third: 20, Fourth: 5 };
+  const matchSong = async (s) => {
+    await new Promise((r) => setTimeout(r, delays[s.title] ?? 0));
+    if (s.title === "Third") return null;
+    return { id: `yt-${s.title}`, title: s.title, artist: s.artist, duration: 200, thumb: "" };
+  };
+  const h = await mount(React.createElement(PlaylistView, { playlistId: pl.id }), {
+    bridge: { matchSong },
+  });
+  try {
+    const retryBtn = h.$$("button").find((b) => /Retry all/.test(b.textContent));
+    assert.ok(retryBtn, "shows Retry all button");
+    await h.press(retryBtn);
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 120));
+    });
+    const updated = useLibrary.getState().playlists.find((p) => p.id === pl.id);
+    assert.deepEqual(
+      updated.tracks.map((t) => t.id),
+      ["yt-First", "yt-Second", "yt-Fourth"],
+      "tracks are saved in original order despite reverse completion timing",
+    );
+    assert.deepEqual(updated.missing, [{ title: "Third", artist: "C", duration: 200 }], "still-missing song stays on the list");
+  } finally {
+    useLibrary.setState({ playlists: [] });
     useUI.setState({ dialog: null, contextMenu: null });
     await h.close();
   }
