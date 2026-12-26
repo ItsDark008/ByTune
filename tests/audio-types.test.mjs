@@ -34,6 +34,8 @@ test("Tauri bundle file associations list exactly the files Ritmo plays, as View
   const [docs] = conf.bundle.fileAssociations;
   assert.deepEqual([...docs.ext].sort(), playable);
   assert.equal(docs.role, "Viewer");
+  // Windows keys the association by this name: a generic one would be shared with any other app that uses it.
+  assert.equal(docs.name, "Ritmo.Audio");
 });
 
 test("Tauri deep-link plugin registers the ritmo:// scheme once", () => {

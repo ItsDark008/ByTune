@@ -34,7 +34,8 @@
     },
     "fileAssociations": [
       {
-        "name": "Audio file",
+        "name": "Ritmo.Audio",
+        "description": "Audio file",
         "ext": ["mp3", "m4a", "aac", "flac", "ogg", "oga", "opus", "wav", "webm"],
         "role": "Viewer"
       }
